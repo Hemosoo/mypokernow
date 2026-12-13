@@ -4,7 +4,7 @@ import { getPreset } from '../animation/registry';
 import { SHOWPIECE_UPGRADES } from '../animation/presets/showpiece';
 import { builtInThemes, DEFAULT_THEME_ID, defaultEffects, LEGACY_BUILT_IN, ROOMS_SINCE_V4, ROOMS_SINCE_V5, ROOMS_SINCE_V6, RETIRED_ROOMS, BUILT_IN_TIMESTAMP, CLASSIC_COLOURWAYS, builtInTheme, colourwayOf } from './defaults';
 
-const hex = z.string().regex(/^#[0-9a-f]{6}$/i);
+const hex = z.string().regex(/^#[0-9a-f]{6}$/i, 'Use a 6-digit colour code such as #1a7f4b');
 const asset = z.string().regex(/^asset:[a-zA-Z0-9-]{1,80}$/).optional();
 const finite = (min: number, max: number) => z.number().finite().min(min).max(max);
 // Felt lettering is drawn into an SVG; keep it to plain words and light punctuation.

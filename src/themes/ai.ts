@@ -106,10 +106,18 @@ export function completeTheme(value: unknown): Theme {
   return validateTheme(theme);
 }
 
+/** One refused field in plain words: what is missing, or which choices are allowed. */
+function describe(issue: ZodError['issues'][number]): string {
+  if (issue.code === 'invalid_type' && /received undefined/.test(issue.message)) return 'missing';
+  if (issue.code === 'invalid_value') return `use one of ${issue.values.map((value) => `"${String(value)}"`).join(', ')}`;
+  if (issue.code === 'unrecognized_keys') return `not a theme field: ${issue.keys.join(', ')}`;
+  return issue.message;
+}
+
 /** Readable reasons a theme was refused, field by field. */
 export function explain(error: unknown): string {
   if (error instanceof ZodError) {
-    const issues = error.issues.slice(0, 3).map((issue) => `${issue.path.join('.') || 'theme'}: ${issue.message}`);
+    const issues = error.issues.slice(0, 3).map((issue) => `${issue.path.join('.') || 'theme'}: ${describe(issue)}`);
     return `This theme could not be used. ${issues.join('; ')}${error.issues.length > 3 ? `; and ${error.issues.length - 3} more` : ''}.`;
   }
   if (error instanceof SyntaxError) return 'This is not valid theme code. Paste the whole answer, from the first { to the last }.';
