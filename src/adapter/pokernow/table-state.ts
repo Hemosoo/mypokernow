@@ -41,10 +41,14 @@ export interface TableState {
   winning?: Rect[];
 }
 
-/** "1,250", "12.50", "3.4k" → number. Returns undefined for anything else. */
+/**
+ * "1,250", "12.50", "3.4k" → number. Returns undefined for anything else. A
+ * k, m or b counts as thousands, millions or billions only on its own: in
+ * "3BB" (big blinds) the B is a unit, so that reads as 3, not 3 billion.
+ */
 export function parseChips(text: string | null | undefined): number | undefined {
   if (!text) return undefined;
-  const match = /(-?\d[\d,]*(?:\.\d+)?)\s*([kmb])?/i.exec(text.replace(/\s+/g, ' '));
+  const match = /(-?\d[\d,]*(?:\.\d+)?)\s*(?:([kmb])(?![a-z]))?/i.exec(text.replace(/\s+/g, ' '));
   if (!match) return undefined;
   const value = Number(match[1]!.replace(/,/g, ''));
   if (!Number.isFinite(value)) return undefined;

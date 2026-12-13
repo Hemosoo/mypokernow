@@ -11,6 +11,8 @@ const state = (seats: SeatState[], pot = 0): TableState => ({ table:rect, boardC
 test('chip reader handles visible monetary notation without guessing missing values', () => {
  for (const [text, expected] of [['1,250',1250],['12.50',12.5],['3.4k',3400],['2M',2000000]] as const) assert.equal(parseChips(text),expected);
  assert.equal(parseChips('All In'),undefined); assert.equal(parseChips(''),undefined);
+ // Big-blind display: the BB is a unit, never "billion".
+ for (const [text, expected] of [['3BB',3],['2.5BB',2.5],['147 BB',147],['1.5b',1.5e9],['2k chips',2000]] as const) assert.equal(parseChips(text),expected,text);
 });
 test('bets, collection, split awards and tiers describe consecutive observations only', () => {
  assert.deepEqual(diffTable(state([seat()]),state([seat({bet:20})])),[{type:'bet',position:1,amount:20,added:20,first:true}]);
