@@ -235,6 +235,14 @@ try {
  await call('Input.dispatchMouseEvent',{type:'mousePressed',...control,button:'left',clickCount:1});
  await call('Input.dispatchMouseEvent',{type:'mouseReleased',...control,button:'left',clickCount:1});
  assert.equal(await evaluate('globalThis.__controlClicks'),1,'Overlay must not block game controls');
+ // Sizing a raise: PokerNow fits Raise and Back into a fixed strip beside its bet panel. The skin must not widen them over the panel.
+ const raiseForm=await evaluate(`(async()=>{const s=globalThis.__pncReplica.scenario;s.state.decisions={attention:true,buttons:[],raise:{value:40,max:2480}};s.render();await new Promise(r=>setTimeout(r,700));
+  const box=(sel)=>document.querySelector(sel).getBoundingClientRect();const panel=box('.raise-controller'),strip=box('.raise-controller-form .action-buttons'),back=box('.action-button.back'),raise=box('.action-button.raise');
+  const fits=(sel)=>{const e=document.querySelector(sel);return e.scrollWidth<=e.clientWidth+1;};
+  const result={clear:Math.round(back.left-panel.right),inStrip:back.left>=strip.left-1&&raise.right<=strip.right+1,labels:fits('.action-button.back')&&fits('.action-button.raise')};
+  s.state.decisions=undefined;s.render();return result;})()`);
+ console.log('Raise form:',raiseForm);
+ assert.ok(raiseForm.clear>=0,'Back must not overlap the bet panel'); assert.ok(raiseForm.inStrip,'Raise and Back must stay in their strip'); assert.ok(raiseForm.labels,'Raise and Back labels must fit');
  await evaluate(`(()=>{const select=document.querySelector('select');select.value='room-monte-carlo';select.dispatchEvent(new Event('change'));})()`);
  await sleep(400);
  assert.equal(await evaluate('globalThis.__pncReplica.runtime.companionDebug()'),undefined,'Switching skins must remove the puppy');
