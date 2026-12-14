@@ -6,7 +6,7 @@
  * hatched blush, an open smiling mouth. Same skeleton as the live companions.
  */
 import {
-  CapsuleGeometry, CircleGeometry, Color, Group, Mesh, ShaderMaterial, SphereGeometry, TorusGeometry, Vector2, Vector3, BackSide, ConeGeometry,
+  CapsuleGeometry, CircleGeometry, Color, Float32BufferAttribute, Group, Mesh, ShaderMaterial, SphereGeometry, TorusGeometry, Vector2, Vector3, BackSide, ConeGeometry,
   type BufferGeometry, type Material, type Object3D,
 } from 'three';
 import { Quaternion } from 'three';
@@ -35,6 +35,60 @@ function toon(bag: Bag, color: string, shadow = 0.84): ShaderMaterial {
     vertexShader: 'varying vec3 vN; void main(){ vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: 'uniform vec3 color; uniform float shade; uniform vec3 light; varying vec3 vN; void main(){ float d = dot(normalize(vN), light); float k = mix(shade, 1.0, smoothstep(-0.12, 0.08, d)); gl_FragColor = linearToOutputTexel(vec4(color * k, 1.0)); }',
   }));
+}
+
+/**
+ * Toon shading for a body with painted markings: each vertex carries how much of the
+ * second colour (cream bib and belly) and third colour (stripes) it wears, and the
+ * fragment snaps those to crisp edges, like fills in a drawing.
+ */
+function paintedToon(bag: Bag, base: string, second: string, third = base, shadow = 0.84): ShaderMaterial {
+  return bag.mat(new ShaderMaterial({
+    uniforms: { color: { value: new Color(base) }, second: { value: new Color(second) }, third: { value: new Color(third) }, shade: { value: shadow }, light: { value: new Vector3(-0.45, 0.7, 0.55).normalize() } },
+    vertexShader: 'attribute vec2 paint; varying vec2 vPaint; varying vec3 vN; void main(){ vPaint = paint; vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform vec3 color; uniform vec3 second; uniform vec3 third; uniform float shade; uniform vec3 light; varying vec2 vPaint; varying vec3 vN;
+      void main(){ vec3 c = mix(color, third, step(0.5, vPaint.y)); c = mix(c, second, step(0.5, vPaint.x));
+        float d = dot(normalize(vN), light); float k = mix(shade, 1.0, smoothstep(-0.12, 0.08, d)); gl_FragColor = linearToOutputTexel(vec4(c * k, 1.0)); }`,
+  }));
+}
+
+/**
+ * One sculpted torso instead of a capsule with patches stuck on: a rounded chest,
+ * fuller haunches, a soft belly, and the bib, belly and stripes painted on.
+ */
+function torso(bag: Bag, radius: number, length: number, opts: { haunch: number; chest: number; bib: number; stripes?: number[] }): BufferGeometry {
+  const g = bag.geo(new CapsuleGeometry(radius, length, 14, 36));
+  g.rotateX(Math.PI / 2);
+  const p = g.attributes.position!, count = p.count;
+  const smooth = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const half = length / 2 + radius;
+  for (let i = 0; i < count; i++) {
+    let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const rear = smooth(0.1, -0.85, z / half), front = smooth(0.1, 0.85, z / half);
+    // Haunches swell out and down at the back; the chest rounds out at the front; the belly sags a touch.
+    x *= 1 + opts.haunch * rear * (0.6 + 0.4 * smooth(0.6, -0.6, y / radius));
+    y *= 1 + opts.haunch * 0.35 * rear;
+    if (y < 0) y *= 1 + 0.08 * (1 - Math.abs(z / half));
+    z += opts.chest * front * radius * smooth(-0.4, 0.6, y / radius);
+    p.setXYZ(i, x, y, z);
+  }
+  g.computeVertexNormals();
+  const n = g.attributes.normal!, paint = new Float32Array(count * 2);
+  for (let i = 0; i < count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), nx = n.getX(i), ny = n.getY(i), nz = n.getZ(i);
+    // Each marking is a smooth inside-ness (above 0.5 inside), so the drawn edge follows a clean curve, not the triangles.
+    const clamp = (v: number): number => Math.min(1, Math.max(0, 0.5 + 0.5 * v));
+    // Bib: a rounded shield down the front of the chest, narrowing towards the belly.
+    const width = opts.bib * radius * (0.55 + 0.45 * smooth(-0.9, 0.5, y / radius));
+    const bib = clamp(Math.min((width - Math.abs(x)) / 0.025, (radius * 0.62 - y) / 0.03, (nz - 0.2) / 0.12));
+    // Belly: the underside, between the legs.
+    const belly = clamp(Math.min((-ny - 0.55) / 0.12, (0.5 - Math.abs(nx)) / 0.15, (z + half * 0.55) / 0.04));
+    // Stripes: bands over the back that taper away down the flanks.
+    const stripe = opts.stripes ? clamp(Math.max(...opts.stripes.map((band) => Math.min((0.06 * (0.3 + ny) - Math.abs(z / half - band)) / 0.012, (ny - 0.15) / 0.08)))) : 0;
+    paint[i * 2] = Math.max(bib, belly); paint[i * 2 + 1] = stripe;
+  }
+  g.setAttribute('paint', new Float32BufferAttribute(paint, 2));
+  return g;
 }
 
 /** The outline: the part drawn again from behind, pushed out along its normals by a fixed number of screen pixels. */
@@ -91,16 +145,14 @@ export function buildToonDog(): PuppyRig & { face(pose: { mouth: number; tongue:
   const { body, legs, tail, neck, head, jaw, eyes, ears } = dogSkeleton(root);
 
   // A soft pear of a body, cream bib down the chest.
-  part(body, bag.geo(new CapsuleGeometry(0.26, 0.3, 8, 22)), fur, [0, 0.04, -0.03], [Math.PI / 2, 0, 0], [1, 1, 0.95]);
-  part(body, sphere, cream, [0, 0.0, 0.2], [0.25, 0, 0], [0.16, 0.21, 0.12], 'none');
-  part(body, sphere, cream, [0, -0.16, 0.02], [0, 0, 0], [0.15, 0.08, 0.26], 'none');
+  const coat = paintedToon(bag, c.fur, c.cream);
+  part(body, torso(bag, 0.25, 0.3, { haunch: 0.16, chest: 0.12, bib: 0.62 }), coat, [0, 0.04, -0.03], [0, 0, 0], [1, 1, 0.95]);
 
   // Plain round legs with cream paw tips and two toe lines.
-  const thigh = bag.geo(new CapsuleGeometry(0.078, 0.11, 6, 16)), shin = bag.geo(new CapsuleGeometry(0.068, 0.08, 6, 16)), toe = bag.geo(new CapsuleGeometry(0.006, 0.03, 3, 6));
+  const thigh = bag.geo(new CapsuleGeometry(0.078, 0.11, 6, 16)), hindThigh = bag.geo(new CapsuleGeometry(0.09, 0.1, 6, 16)), shin = bag.geo(new CapsuleGeometry(0.068, 0.08, 6, 16)), toe = bag.geo(new CapsuleGeometry(0.006, 0.03, 3, 6));
   for (const [k, leg] of Object.entries(legs)) {
     const hind = k.startsWith('b');
-    if (hind) part(leg.hip, sphere, fur, [0, -0.02, -0.01], [0, 0, 0], [0.12, 0.14, 0.15]);
-    part(leg.hip, thigh, fur, [0, -0.08, 0]);
+    part(leg.hip, hind ? hindThigh : thigh, fur, [0, -0.075, 0]);
     part(leg.knee, shin, fur, [0, -0.05, 0]);
     part(leg.paw, sphere, cream, [0, -0.005, 0.02], [0, 0, 0], [0.085, 0.06, 0.105]);
     for (const x of [-0.022, 0.022]) stick(leg.paw, toe, dark, [0, -0.005, 0.02], [0.085, 0.06, 0.105], x, 0.0, 0.002);
@@ -161,7 +213,7 @@ export function buildToonDog(): PuppyRig & { face(pose: { mouth: number; tongue:
     viewport: setViewport,
     paint(settings) {
       const next = { ...DOG, ...(DOG_COATS[settings.coat ?? 'golden'] ?? {}) };
-      paints.fur.uniforms.color!.value.set(next.fur); paints.cream.uniforms.color!.value.set(next.cream); paints.ear.uniforms.color!.value.set(next.ear);
+      paints.fur.uniforms.color!.value.set(next.fur); paints.cream.uniforms.color!.value.set(next.cream); paints.ear.uniforms.color!.value.set(next.ear); coat.uniforms.color!.value.set(next.fur); coat.uniforms.second!.value.set(next.cream);
     },
     dispose() { root.removeFromParent(); bag.dispose(); },
   };
@@ -177,15 +229,13 @@ export function buildToonCat(): PuppyRig & { face(pose: { mouth: number; tongue:
   const root = new Group(); root.name = 'sticker-cat';
   const { body, legs, tail, neck, head, jaw, eyes, ears } = catSkeleton(root);
 
-  part(body, bag.geo(new CapsuleGeometry(0.21, 0.26, 8, 22)), fur, [0, 0.04, -0.03], [Math.PI / 2, 0, 0]);
-  part(body, sphere, cream, [0, 0.0, 0.16], [0.25, 0, 0], [0.12, 0.16, 0.1], 'none');
-  // Three stripes over the back, drawn as darker bands.
-  for (const z of [0.06, -0.06, -0.18]) part(body, bag.geo(new CapsuleGeometry(0.02, 0.2, 3, 8)), stripe, [0, 0.235, z], [0, 0, Math.PI / 2], [1, 1, 0.6], 'none');
+  // One soft body with a cream bib and belly and three tabby stripes painted across the back.
+  const coat = paintedToon(bag, CAT.fur, CAT.cream, CAT.stripe);
+  part(body, torso(bag, 0.205, 0.26, { haunch: 0.16, chest: 0.1, bib: 0.55, stripes: [0.12, -0.18, -0.46, -0.72] }), coat, [0, 0.04, -0.03]);
 
-  const thigh = bag.geo(new CapsuleGeometry(0.062, 0.08, 6, 16)), shin = bag.geo(new CapsuleGeometry(0.056, 0.05, 6, 16)), toe = bag.geo(new CapsuleGeometry(0.005, 0.022, 3, 6));
+  const thigh = bag.geo(new CapsuleGeometry(0.062, 0.08, 6, 16)), hindThigh = bag.geo(new CapsuleGeometry(0.074, 0.07, 6, 16)), shin = bag.geo(new CapsuleGeometry(0.056, 0.05, 6, 16)), toe = bag.geo(new CapsuleGeometry(0.005, 0.022, 3, 6));
   for (const [k, leg] of Object.entries(legs)) {
-    if (k.startsWith('b')) part(leg.hip, sphere, fur, [0, 0, -0.01], [0, 0, 0], [0.1, 0.12, 0.12]);
-    part(leg.hip, thigh, fur, [0, -0.065, 0]);
+    part(leg.hip, k.startsWith('b') ? hindThigh : thigh, fur, [0, -0.06, 0]);
     part(leg.knee, shin, fur, [0, -0.04, 0]);
     part(leg.paw, sphere, cream, [0, 0, 0.012], [0, 0, 0], [0.072, 0.05, 0.088]);
     for (const x of [-0.018, 0.018]) stick(leg.paw, toe, dark, [0, 0, 0.012], [0.072, 0.05, 0.088], x, 0.0, 0.002);
