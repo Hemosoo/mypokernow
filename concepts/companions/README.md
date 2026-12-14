@@ -1,9 +1,9 @@
 # Companion redesign prototypes
 
-Three design families for the table companions, each a dog and a cat built on the
+Four design families for the table companions, each a dog and a cat built on the
 live skeleton (`src/puppy/model.ts`, `src/puppy/cat-model.ts`), so `applyPose` and
 every trick drive them unchanged: **Origami** (`origami.ts`), **Automaton**
-(`automaton.ts`) and **Woodcarved** (`wood.ts`). Not part of the build.
+(`automaton.ts`), **Woodcarved** (`wood.ts`) and **Sticker** (`toon.ts`: flat toon shading and a constant-width inverted-hull outline, after a kawaii clip-art reference). Not part of the build.
 
 Render the pose strips (needs the repo's node_modules and Playwright):
 

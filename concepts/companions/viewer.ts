@@ -54,7 +54,10 @@ camera.lookAt(0, Number(params.get('look') ?? 0.5), 0);
 
 let triangles = 0, calls = 0;
 poses.forEach(([, pose], i) => {
-  applyPose(rig, { ...neutralPose(), ...pose });
+  const full = { ...neutralPose(), ...pose };
+  applyPose(rig, full);
+  (rig as { face?: (p: typeof full) => void }).face?.(full);
+  (rig as { viewport?: (h: number) => void }).viewport?.(H * 2);
   rig.root.updateMatrixWorld(true);
   renderer.setViewport(i * W, 0, W, H); renderer.setScissor(i * W, 0, W, H);
   renderer.info.reset();
