@@ -210,6 +210,11 @@ ${ROOT} .game-decisions-ctn .action-buttons .action-button:not(:disabled):active
 ${ROOT} .game-decisions-ctn .action-buttons .action-button:focus-visible{outline:.1rem solid var(--pnc-trim-hi);outline-offset:.14rem}
 ${ROOT} .game-decisions-ctn .action-buttons .action-button.highlighted{background:linear-gradient(180deg,rgba(var(--b),.92),rgba(var(--b),.7));color:#0d0d10;box-shadow:inset 0 .06rem 0 rgba(255,255,255,.45),0 0 0 .08rem rgba(var(--b),1),0 0 1.8rem rgba(var(--b),.45),0 .6rem 1.3rem rgba(0,0,0,.45)}
 ${ROOT} .game-decisions-ctn .action-buttons .action-button:disabled{opacity:.3}
+/* Sizing a raise, PokerNow fits Raise and Back into a fixed strip beside its bet panel (10rem wide, 5.4rem upright). Share it, never widen it. */
+${ROOT} .raise-controller-form .action-buttons{gap:.3rem}
+${ROOT} .raise-controller-form .action-buttons .action-button{flex:1 1 0;min-width:0;padding:0 .3rem;letter-spacing:.08em;overflow:hidden;text-overflow:clip}
+${ROOT}.portrait .raise-controller-form .action-buttons{gap:.15rem}
+${ROOT}.portrait .raise-controller-form .action-buttons .action-button{padding:0;font-size:.5rem;letter-spacing:.02em}
 ${ROOT} .game-decisions-ctn .action-buttons .action-button.with-tip::before{top:.3rem;right:.34rem;width:auto;min-width:.46rem;padding:.08rem .18rem;font:600 .36rem/1 var(--pnc-sans);letter-spacing:.04em;text-transform:uppercase;color:rgba(var(--b),1);background:rgba(0,0,0,.5);border:.03rem solid rgba(var(--b),.4);border-radius:.18rem}
 ${ROOT} .game-decisions-ctn:not(.low) .action-buttons .action-button{animation:pnc-rise .5s var(--pnc-spring) both}
 ${ROOT} .game-decisions-ctn:not(.low) .action-buttons .action-button:nth-child(2){animation-delay:.05s}

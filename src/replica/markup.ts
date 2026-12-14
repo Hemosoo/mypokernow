@@ -42,6 +42,8 @@ export interface ReplicaDecisions {
   /** Highlighted (attention) state when it is the local player's turn. */
   attention: boolean;
   buttons: { label: string; kind: 'check' | 'call' | 'raise' | 'fold' | 'bet'; color: 'green' | 'red' | 'gray' | 'blue'; disabled?: boolean }[];
+  /** Sizing a raise: PokerNow swaps the buttons for its bet form (amount, presets, slider, Raise and Back). */
+  raise?: { value: number; max: number };
 }
 
 export interface ReplicaState {
@@ -160,6 +162,30 @@ function seat(player: ReplicaSeat): VNode {
   return h('div', `seat-${player.id}`, className, children);
 }
 
+/** PokerNow's bet form: the amount, the preset and slider panel, then Raise and Back sharing a fixed strip on the right. */
+function raiseForm(raise: { value: number; max: number }): VNode {
+  return h('form', 'raise', 'raise-controller-form', [
+    h('div', 'value', 'raise-bet-value', [
+      h('p', 'label', 'label', 'Your bet'),
+      h('div', 'input', 'value-input-ctn', [h('input', 'v', 'value', [], { type: 'text', value: formatChips(raise.value), 'aria-label': 'Your bet' }), h('span', 'bb', 'bb-value', formatChips(raise.max))]),
+    ]),
+    h('div', 'controller', 'raise-controller', [
+      h('div', 'presets', 'default-bet-buttons', ['Min raise', '1/2 pot', '3/4 pot', 'Pot', 'All in'].map((label, index) =>
+        h('button', `p${index}`, 'button-1 default-bet-button', label, { type: 'button' }))),
+      h('div', 'slider', 'slider', [
+        h('button', 'minus', 'control-button decrease', '-', { type: 'button' }),
+        h('input', 'range', 'slider-control', [], { type: 'range', min: '0', max: String(raise.max), value: String(raise.value), 'aria-label': 'Bet size' }),
+        h('button', 'plus', 'control-button increase', '+', { type: 'button' }),
+      ]),
+    ]),
+    // Row-reversed by the site's styles: Raise shows on the right, Back on its left.
+    h('div', 'buttons', 'action-buttons', [
+      h('button', 'raise', 'button-1 action-button with-tip green raise', 'Raise', { type: 'submit' }),
+      h('button', 'back', 'button-1 action-button with-tip gray back', 'Back', { type: 'button' }),
+    ]),
+  ]);
+}
+
 function tree(state: ReplicaState): VNode[] {
   const seats: VNode[] = [];
   if (state.dealer) seats.push(h('div', 'dealer', `dealer-button-ctn dealer-position-${state.dealer}`, [h('div', 'b', 'button', 'Dealer')]));
@@ -191,7 +217,8 @@ function tree(state: ReplicaState): VNode[] {
     h('div', 'table', 'table', table),
     h('div', 'chat', 'chat', [h('button', 'b', 'chat-new-message-button with-tip', 'Message', { type: 'button' })]),
   ];
-  if (state.decisions) {
+  if (state.decisions?.raise) main.push(h('div', 'decisions', 'game-decisions-ctn', [raiseForm(state.decisions.raise)]));
+  else if (state.decisions) {
     main.push(h('div', 'decisions', `game-decisions-ctn ${state.decisions.attention ? '' : 'low'}`, [
       h('div', 'buttons', 'action-buttons', state.decisions.buttons.map((button) => h('button', button.kind,
         `button-1 action-button with-tip ${button.kind} ${button.color}`, button.label, { type: 'button', ...(button.disabled ? { disabled: '' } : {}) }))),
