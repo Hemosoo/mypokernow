@@ -484,6 +484,18 @@ body { background: var(--bg); color: var(--fg); font: var(--t-md)/1.45 var(--san
 .tp { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; background: radial-gradient(130% 100% at 50% 32%, var(--room-hi) 0%, var(--room) 52%, #000 115%); isolation: isolate }
 .tp::before { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse 55% 50% at 50% 44%, var(--light), transparent 72%); pointer-events: none }
 .tp img { pointer-events: none; user-select: none }
+/* Theme thumbnails (ThemeThumb.tsx): a still from the theme's recording, which plays in place while hovered. */
+.thumb { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 10px; background: #0a0c0b; isolation: isolate }
+.thumb > .tp { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0 }
+.thumb-still, .thumb video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; user-select: none }
+.thumb video { opacity: 0; transition: opacity var(--d-3) var(--ease) }
+.thumb video.ready { opacity: 1 }
+.thumb-time { position: absolute; right: 6px; bottom: 7px; z-index: 2; padding: 1px 5px; border-radius: 4px; background: rgb(0 0 0 / .78); color: #fff; font: 600 11px/1.45 var(--sans); font-variant-numeric: tabular-nums; letter-spacing: .02em; pointer-events: none }
+.thumb-progress { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; height: 3px; background: rgb(255 255 255 / .28); pointer-events: none }
+.thumb-progress i { display: block; height: 100%; background: var(--accent); transition: width .26s linear }
+.current-palettes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px }
+.current-palettes > small { color: var(--fg-3); font-size: var(--t-xs) }
+@media (prefers-reduced-motion: reduce) { .thumb video, .thumb-progress i { transition: none } }
 .tp-stage { position: absolute; left: 1%; right: 1%; top: 50%; aspect-ratio: 1889 / 892; transform: translateY(-54%) }
 .tp-table { position: absolute; inset: 0; width: 100%; height: 100% }
 .tp-board { position: absolute; left: 28%; top: 35%; width: 44.3%; display: flex; gap: 1.6% }
@@ -765,7 +777,7 @@ body { background: var(--bg); color: var(--fg); font: var(--t-md)/1.45 var(--san
 .simple-card:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1px var(--line), var(--shadow-2) }
 .simple-card.active { box-shadow: inset 0 0 0 2px var(--accent) }
 .simple-pick { position: relative; display: block; width: 100% }
-.simple-pick .tp { display: block; width: 100%; aspect-ratio: 16 / 10 }
+.simple-pick .thumb { border-radius: 0 }
 .simple-info { display: grid; gap: 3px; padding: 12px 14px 14px }
 .simple-info b { display: flex; align-items: center; gap: var(--s-2); font: 700 var(--t-lg)/1.25 var(--serif) }
 .simple-info small { color: var(--fg-2); font-size: var(--t-sm); line-height: 1.4 }
@@ -799,9 +811,9 @@ body { background: var(--bg); color: var(--fg); font: var(--t-md)/1.45 var(--san
 @media (max-width: 940px) { .simple-switch { display: none } }
 
 /* Simple view: a theme plays for real while you hover it */
-.simple-pick video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity var(--d-3) var(--ease); pointer-events: none }
-.simple-pick video.ready { opacity: 1 }
 .simple-watch { position: absolute; right: 10px; top: 10px; z-index: 2; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: var(--r-pill); background: rgb(10 12 11 / .72); color: var(--fg); font-size: var(--t-xs); font-weight: 600; backdrop-filter: blur(6px); opacity: .85; transition: opacity var(--d-1) }
 .simple-card:hover .simple-watch, .simple-watch:focus-visible, .simple-watch.on { opacity: 1 }
+/* With a mouse, resting on a card plays it (like a video thumbnail); the Watch button is for touch screens. */
+@media (hover: hover) and (pointer: fine) { .simple-watch { display: none } }
 .simple-card.watching { box-shadow: inset 0 0 0 1px var(--accent-line), var(--shadow-2) }
 .simple-card.active.watching { box-shadow: inset 0 0 0 2px var(--accent), var(--shadow-2) }

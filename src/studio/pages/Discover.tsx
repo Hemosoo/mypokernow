@@ -6,6 +6,8 @@ import { BeforeAfter, useCompareSource } from '../BeforeAfter';
 import { MOOD_LABEL, clipUrl, moodOf, posterUrl, presetName, seconds } from '../catalog';
 import type { Studio } from '../studio-types';
 import { ThemePreview } from '../ThemePreview';
+import { ThemeThumb, themeClip, useHoverPlay } from '../ThemeThumb';
+import type { Theme } from '../../types';
 import { Icon } from '../ui';
 
 const FEATURED: { id: string; street: Street }[] = [
@@ -77,8 +79,7 @@ export function Discover({ studio }: { studio: Studio }) {
       <div className="theme-row">
         {builtInThemes.map((room) => {
           const item = library.themes.find((candidate) => candidate.id === room.id) ?? room;
-          return <button type="button" key={item.id} className={`theme-tile ${item.id === theme.id ? 'active' : ''}`} onClick={() => previewTheme(item.id)} aria-label={`Preview ${item.name}`}>
-            <ThemePreview theme={item} /><span><b>{item.name}</b><small>{item.id === theme.id ? 'In use' : room.description}</small></span></button>;
+          return <ThemeTile key={item.id} item={item} note={item.id === theme.id ? 'In use' : room.description ?? ''} active={item.id === theme.id} motion={studio.motionAllowed} onPick={() => previewTheme(item.id)} />;
         })}
       </div>
     </section>
@@ -98,6 +99,13 @@ export function Discover({ studio }: { studio: Studio }) {
       </div>
     </section>
   </div>;
+}
+
+/** A theme on the shelf: its still, and its recording playing while the pointer rests on it. */
+function ThemeTile({ item, note, active, motion, onPick }: { item: Theme; note: string; active: boolean; motion: boolean; onPick: () => void }) {
+  const { playing, bind } = useHoverPlay(motion && Boolean(themeClip(item)));
+  return <button type="button" className={`theme-tile ${active ? 'active' : ''} ${playing ? 'watching' : ''}`} onClick={onPick} aria-label={`Preview ${item.name}`} {...bind}>
+    <ThemeThumb theme={item} playing={playing} motion={motion} /><span><b>{item.name}</b><small>{note}</small></span></button>;
 }
 
 function FeaturedEffect({ id, street, motion, onTry }: { id: string; street: Street; motion: boolean; onTry: () => void }) {

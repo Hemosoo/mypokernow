@@ -4,6 +4,8 @@ import type { Theme } from '../../types';
 import { assignmentLabel } from '../catalog';
 import type { Studio } from '../studio-types';
 import { ThemePreview } from '../ThemePreview';
+import { ThemeThumb, themeClip, useHoverPlay } from '../ThemeThumb';
+import { builtInTheme } from '../../themes/defaults';
 import { Icon, moveFocus, useDismiss } from '../ui';
 
 const modified = (theme: Theme): boolean => isBuiltIn(theme.id) && !isOriginal(theme);
@@ -64,7 +66,7 @@ function CurrentTheme({ studio }: { studio: Studio }) {
         onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); if (event.key === 'Escape') { event.currentTarget.value = theme.name; event.currentTarget.blur(); } }} />
         : <h3>{theme.name}<button type="button" className="icon-button tiny" aria-label="Rename this theme" title="Rename" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /></button></h3>}
       <p className="current-meta">{own ? 'Your theme' : changed ? 'Built-in, with your changes' : 'Built-in'}{theme.companion ? ` · with the ${theme.companion.kind}` : ''}{colourwayOf(theme) ? ` · ${colourwayOf(theme)!.name}` : ''}</p>
-      {theme.id === 'room-monte-carlo' && <Colourways theme={theme} studio={studio} />}
+      {theme.id === 'room-monte-carlo' && <div className="current-palettes"><small>Palettes</small><Colourways theme={theme} studio={studio} /></div>}
       <p className="current-effects"><Icon name="spark" size={14} />{effects.join(' · ')}</p>
       <div className="button-row">
         <button type="button" className="primary-button" onClick={() => studio.goTo('appearance')}><Icon name="brush" size={15} />Customize</button>
@@ -87,10 +89,11 @@ function ThemeCard({ item, studio, active }: { item: Theme; studio: Studio; acti
   const previewing = studio.previewing?.id === item.id;
   const changed = modified(item);
   const run = (action: () => void) => () => { setMenu(false); action(); };
-  return <article className={`theme-card ${active ? 'active' : ''} ${previewing ? 'previewing' : ''}`}>
+  const { playing, bind } = useHoverPlay(studio.motionAllowed && Boolean(themeClip(item)));
+  return <article className={`theme-card ${active ? 'active' : ''} ${previewing ? 'previewing' : ''} ${playing ? 'watching' : ''}`} {...bind}>
     <button type="button" className="theme-pick" aria-pressed={previewing} aria-label={active ? `${item.name}, in use` : `Preview ${item.name} on the table`}
       onClick={() => active ? studio.previewTheme(undefined) : studio.previewTheme(previewing ? undefined : item.id)} onDoubleClick={() => studio.applyTheme(item.id)}>
-      <ThemePreview theme={item} />
+      <ThemeThumb theme={item} playing={playing} motion={studio.motionAllowed} />
       {active && <span className="theme-flag"><Icon name="check" size={12} />In use</span>}
       {!active && previewing && <span className="theme-flag preview"><Icon name="eye" size={12} />Previewing</span>}
     </button>
@@ -99,8 +102,7 @@ function ThemeCard({ item, studio, active }: { item: Theme; studio: Studio; acti
         onBlur={(event) => { const name = event.target.value.trim(); if (name) studio.renameTheme(item.id, name); setRenaming(false); }}
         onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); if (event.key === 'Escape') { event.currentTarget.value = item.name; event.currentTarget.blur(); } }} />
         : <b title={item.description}>{item.name}</b>}
-      <small>{own ? 'Yours' : changed ? 'Edited' : item.id === 'room-monte-carlo' ? `${colourwayOf(item)?.name ?? 'Custom'} · 5 colourways` : item.description || 'Built-in'}</small>
-      {item.id === 'room-monte-carlo' && <Colourways theme={item} studio={studio} compact />}
+      <small>{own ? 'Yours' : changed ? 'Edited' : builtInTheme(item.id)?.description || 'Built-in'}</small>
     </div>
     <div className="theme-actions">
       {!active && <button type="button" className="secondary-button small" onClick={() => studio.applyTheme(item.id)} aria-label={`Use ${item.name}`}>Use</button>}
