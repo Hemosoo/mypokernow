@@ -485,6 +485,9 @@ export class PuppyCompanion implements Companion {
     const targetPx = this.layout.cardH * (SCALE[this.settings.scale] ?? 1.05);
     this.scaleWorld = targetPx / (this.rig.height * this.pxPerUnit);
     this.rig.root.scale.setScalar(this.scaleWorld);
+    // The drawn outline is about 2% of the character's height on screen, between 1.4 and 3.2 CSS pixels.
+    const buffer = this.renderer.getDrawingBufferSize(new Vector2());
+    this.rig.lines?.(buffer.y, Math.min(3.2, Math.max(1.4, targetPx * 0.022)) * this.renderer.getPixelRatio());
     this.outline = undefined;
   }
 

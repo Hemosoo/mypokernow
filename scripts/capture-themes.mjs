@@ -7,12 +7,15 @@
  *   node scripts/capture-themes.mjs [theme-key ...]
  *
  * Keys are theme ids (room-neon) or Classic colourways (room-monte-carlo.claret).
- * Writes public/media/theme-<key>.webm. Time runs on Playwright's fake clock and
+ * Writes public/media/theme-<key>.webm, a still of its last moment
+ * (theme-<key>.webp, the thumbnail) and every recording's length in
+ * public/media/themes.json. `--posters` only rebuilds the stills and lengths
+ * from the recordings already there. Time runs on Playwright's fake clock and
  * every Web Animation is stepped by hand, so frames are exact however slowly the
  * machine renders. Needs Playwright with Chromium and ffmpeg (libvpx-vp9).
  */
 import { createRequire } from 'node:module';
-import { mkdir, rm } from 'node:fs/promises';
+import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { build } from 'esbuild';
 
@@ -26,11 +29,12 @@ const { builtInThemes, CLASSIC_COLOURWAYS, withColourway } = await import('data:
 const targets = builtInThemes.flatMap((theme) => theme.id === 'room-monte-carlo'
   ? CLASSIC_COLOURWAYS.map((colourway) => ({ key: `${theme.id}.${colourway.id}`, theme: withColourway(theme, colourway) }))
   : [{ key: theme.id, theme }]);
-const wanted = process.argv.slice(2);
-const queue = targets.filter((target) => !wanted.length || wanted.includes(target.key));
+const postersOnly = process.argv.includes('--posters');
+const wanted = process.argv.slice(2).filter((arg) => !arg.startsWith('--'));
+const queue = postersOnly ? [] : targets.filter((target) => !wanted.length || wanted.includes(target.key));
 
 await mkdir(OUT, { recursive: true });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = queue.length ? await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }) : { close: async () => {} };
 
 async function capture({ key, theme }) {
   const dir = `${WORK}/${key}`;
@@ -98,3 +102,16 @@ await Promise.all([0, 1].map(async () => {
   }
 }));
 await browser.close();
+
+// Thumbnails: the last moment of each recording (the river's effect settled, the whole board out), and every length.
+// A companion room's still is taken mid-flop instead, where the character faces the camera with the cards.
+const STILL_AT = { 'room-puppy': 4.3, 'room-cat': 3.1 };
+const lengths = {};
+for (const file of (await readdir(OUT)).filter((name) => /^theme-.+\.webm$/.test(name)).sort()) {
+  const key = file.slice('theme-'.length, -'.webm'.length);
+  const seconds = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', `${OUT}/${file}`]).toString().trim());
+  lengths[key] = Math.round(seconds * 10) / 10;
+  execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-ss', String(Math.min(seconds - 0.1, STILL_AT[key] ?? Math.max(0, seconds - 0.45))), '-i', `${OUT}/${file}`, '-frames:v', '1', '-quality', '80', `${OUT}/theme-${key}.webp`]);
+}
+await writeFile(`${OUT}/themes.json`, `${JSON.stringify(lengths, null, 2)}\n`);
+console.log(`stills and lengths for ${Object.keys(lengths).length} recordings`);

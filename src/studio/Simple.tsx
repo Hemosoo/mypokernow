@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { aiPrompt } from '../themes/ai';
-import { colourwayOf, isBuiltIn, isOriginal } from '../themes/defaults';
+import { builtInTheme, isBuiltIn } from '../themes/defaults';
 import type { StudioMode, Theme } from '../types';
-import { Colourways } from './pages/Themes';
 import type { Studio } from './studio-types';
 import { ThemePreview } from './ThemePreview';
+import { ThemeThumb, themeClip, useHoverPlay } from './ThemeThumb';
 import { Icon } from './ui';
+
+export { themeClip };
 
 /**
  * The studio has two ways in. "Just pick a theme" is a single page of ready-made
@@ -75,50 +77,22 @@ export function SimpleHome({ studio }: { studio: Studio }) {
   </div>;
 }
 
-/**
- * A recording of the theme playing on a table (scripts/capture-themes.mjs): built-in
- * themes exactly as shipped, and Classic in each of its colourways. A theme someone
- * changed has no recording, since it would show the wrong look.
- */
-export function themeClip(theme: Theme): string | undefined {
-  if (!isBuiltIn(theme.id) || !isOriginal(theme)) return undefined;
-  const colourway = theme.id === 'room-monte-carlo' ? colourwayOf(theme)?.id : undefined;
-  if (theme.id === 'room-monte-carlo' && !colourway) return undefined;
-  return `./media/theme-${colourway ? `${theme.id}.${colourway}` : theme.id}.webm`;
-}
-
-/** React sets `muted` as a property only; Chrome needs the attribute to autoplay without a click. */
-function startMuted(video: HTMLVideoElement | null): void {
-  if (!video) return;
-  video.muted = true; video.defaultMuted = true; video.setAttribute('muted', '');
-  void video.play?.()?.catch(() => { /* The still preview stays. */ });
-}
-
 function SimpleCard({ item, studio, active, own }: { item: Theme; studio: Studio; active: boolean; own: boolean }) {
-  const classic = item.id === 'room-monte-carlo';
-  const note = classic ? `${colourwayOf(item)?.name ?? 'Your colours'} · choose a colourway below` : item.description || (own ? 'Your theme' : '');
+  // Built-ins describe themselves from the code, so a saved copy never shows an old description.
+  const note = (isBuiltIn(item.id) ? builtInTheme(item.id)?.description : item.description) || (own ? 'Your theme' : '');
   const clip = studio.motionAllowed ? themeClip(item) : undefined;
-  // Hovering (or focusing) a card plays the theme for real; the Watch button does the same on a touch screen.
-  const [watching, setWatching] = useState(false);
-  const [ready, setReady] = useState(false);
-  const timer = useRef<number>(0);
-  const watch = (): void => { window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setWatching(true), 120); };
-  const stop = (): void => { window.clearTimeout(timer.current); setWatching(false); setReady(false); };
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-  useEffect(() => { setReady(false); }, [clip]);
-  return <article className={`simple-card ${active ? 'active' : ''} ${watching && ready ? 'watching' : ''}`} onMouseEnter={clip ? watch : undefined} onMouseLeave={clip ? stop : undefined}
-    onFocus={clip ? watch : undefined} onBlur={clip ? (event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) stop(); } : undefined}>
+  // Hover (or focus) plays the theme for real, like a video thumbnail; the Watch button does the same on a touch screen.
+  const { playing, bind, toggle, stop } = useHoverPlay(Boolean(clip));
+  return <article className={`simple-card ${active ? 'active' : ''} ${playing ? 'watching' : ''}`} {...bind}>
     <button type="button" className="simple-pick" onClick={() => studio.applyTheme(item.id)} aria-pressed={active} aria-label={active ? `${item.name}, in use` : `Use ${item.name}`}>
-      <ThemePreview theme={item} />
-      {clip && watching && <video key={clip} ref={startMuted} className={ready ? 'ready' : ''} src={clip} autoPlay muted loop playsInline preload="auto" aria-hidden="true" onPlaying={() => setReady(true)} />}
+      <ThemeThumb theme={item} playing={playing} motion={studio.motionAllowed} />
       {active && <span className="theme-flag"><Icon name="check" size={12} />In use</span>}
     </button>
-    {clip && <button type="button" className={`simple-watch ${watching ? 'on' : ''}`} aria-pressed={watching} aria-label={watching ? `Stop the ${item.name} preview` : `Watch ${item.name} play`}
-      onClick={() => (watching ? stop() : setWatching(true))}><Icon name={watching ? 'pause' : 'play'} size={13} />{watching ? 'Playing' : 'Watch'}</button>}
+    {clip && <button type="button" className={`simple-watch ${playing ? 'on' : ''}`} aria-pressed={playing} aria-label={playing ? `Stop the ${item.name} preview` : `Watch ${item.name} play`}
+      onClick={() => (playing ? stop() : toggle())}><Icon name={playing ? 'pause' : 'play'} size={13} />{playing ? 'Playing' : 'Watch'}</button>}
     <div className="simple-info">
       <b>{item.name}{own && <span className="tag">Yours</span>}</b>
       <small>{note}</small>
-      {classic && <Colourways theme={item} studio={studio} />}
     </div>
   </article>;
 }

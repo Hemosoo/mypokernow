@@ -7,3 +7,5 @@ artifacts/
 *.tsbuildinfo
 *.zip
 .capture/
+concepts/companions/viewer.js
+concepts/companions/shots/

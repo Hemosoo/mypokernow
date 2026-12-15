@@ -57,7 +57,7 @@ test('Studio plays every effect through the engine, saves choices, and manages t
   assert.match(document.querySelector('.power')!.textContent!,/Preview only/,'A browser preview says it does not reach PokerNow');
   await clickText('.hero-actions .primary-button','Browse themes');
   assert.equal(document.querySelector('.rail-item[aria-current="page"]')!.textContent!.trim(),'Themes');
-  assert.equal(document.querySelectorAll('.theme-card').length,7,'Seven built-in themes: Classic and its colourways, then the rooms with a world of their own');
+  assert.equal(document.querySelectorAll('.theme-card').length,7,'Seven built-in themes: Classic, then the rooms with a world of their own');
 
   // Effects: event tabs, then cards for that moment, each with its own poster.
   await nav('Effects');
@@ -134,8 +134,10 @@ test('Studio plays every effect through the engine, saves choices, and manages t
   await save();assert.equal(stored().settings.activeThemeId,'room-neon','Previewing does not apply');
   await clickText('.stage-banner .primary-button','Use this theme');
   await save();assert.equal(stored().settings.activeThemeId,'room-arcade');
-  // Classic's colourways: one click dresses Classic and puts it in use.
-  await click('[aria-label="Classic colourway"] [aria-label="Claret"]');
+  // The gallery shows Classic alone; its palettes are in the in-use panel once Classic is in use.
+  assert.ok(!document.querySelector('.theme-card [aria-label="Classic colourway"]'),'No colourway swatches on the gallery cards');
+  await click('[aria-label="Use Classic"]');
+  await click('.current [aria-label="Classic colourway"] [aria-label="Claret"]');
   await save();assert.equal(stored().settings.activeThemeId,'room-monte-carlo');
   assert.equal(stored().themes.find(t=>t.id==='room-monte-carlo')!.table.feltColor,'#6a1626','Classic wears Claret');
   assert.equal(document.querySelector('[aria-label="Classic colourway"] [aria-checked="true"]')?.getAttribute('aria-label'),'Claret');
@@ -224,8 +226,8 @@ test('Studio plays every effect through the engine, saves choices, and manages t
   assert.equal(document.querySelector('.simple-card video')?.getAttribute('src'),'./media/theme-room-neon.webm');
   await click('[aria-label="Stop the Neon preview"]');
   assert.ok(!document.querySelector('.simple-card video'),'Stopping removes the clip');
-  await click('.simple [aria-label="Classic colourway"] [aria-label="Midnight"]');
-  await save();assert.equal(stored().settings.activeThemeId,'room-monte-carlo');assert.equal(stored().themes.find(t=>t.id==='room-monte-carlo')!.table.feltColor,'#133a60');
+  assert.ok(!document.querySelector('.simple .colourways'),'The main screen shows Classic alone, without its colourways');
+  assert.ok(document.querySelector('.simple-card .thumb-still'),'Built-in themes show a still from their recording');
   await click('.simple-import');
   assert.match(document.querySelector('.import-dialog')!.textContent!,/Make one with AI.*Copy the prompt/);
   const code=document.querySelector<HTMLTextAreaElement>('#theme-code')!;

@@ -76,7 +76,7 @@ export const withColourway = (theme: Theme, colourway: Colourway): Theme => ({ .
  * their own felt, deck, chips, ambience and effects.
  */
 export const builtInThemes: Theme[] = [
-  { ...room({ id: 'room-monte-carlo', name: 'Classic', description: 'Classic felt and cards in five colourways: Emerald, Obsidian, Claret, Midnight and Sakura.',
+  { ...room({ id: 'room-monte-carlo', name: 'Classic', description: 'Green felt, a gold inlay and engraved serif cards; the signature effects.',
     felt: '#0e5a41', rail: '#1c1613', trim: '#d4b274', room: '#0a0e0c', back: '#0c3a2c', backStyle: 'crosshatch', face: 'classic', paper: '#fbf7ec', red: '#b8242f',
     black: '#16181b', edge: '#e6dcc4', emblem: 'spade', glow: '#f2d08a' }), ...structuredClone(CLASSIC_COLOURWAYS[0]!.look) },
   room({ id: 'room-neon', name: 'Neon', description: 'Night-city felt with a lit grid, glowing cards and digital reveals.', felt: '#121a3a', rail: '#07070d', trim: '#43e3ff', room: '#05040c',

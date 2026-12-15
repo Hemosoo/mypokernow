@@ -203,6 +203,9 @@ export function applyPose(rig: PuppyRig, pose: PuppyPose): void {
     });
   }
 
+  // Drawn faces change shape with the pose (a smile opens), after the joints have moved.
+  rig.face?.(pose);
+
   // Shadow tightens and darkens as the puppy nears the felt.
   const height = Math.max(0, pose.lift);
   rig.shadow.scale.setScalar(1 - Math.min(0.45, height * 0.8));

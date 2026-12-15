@@ -229,19 +229,25 @@ test('a theme written by an AI imports from its whole answer, and refusals say w
  assert.match(explain(new SyntaxError('x')), /first \{ to the last \}/);
 });
 
-test('every built-in theme, and Classic in each colourway, has a recording for the simple view to play', async () => {
- const { existsSync } = await import('node:fs');
+test('every built-in theme, and Classic in each colourway, has a recording, a thumbnail still and a length for its hover preview', async () => {
+ const { existsSync, readFileSync } = await import('node:fs');
  const { builtInThemes, CLASSIC_COLOURWAYS, withColourway } = await import('../src/themes/defaults');
- const { themeClip } = await import('../src/studio/Simple');
+ const { themeClip, themePoster } = await import('../src/studio/ThemeThumb');
+ const lengths = JSON.parse(readFileSync('public/media/themes.json', 'utf8')) as Record<string, number>;
  const looks = builtInThemes.flatMap((theme) => theme.id === 'room-monte-carlo' ? CLASSIC_COLOURWAYS.map((colourway) => withColourway(theme, colourway)) : [theme]);
  for (const theme of looks) {
   const clip = themeClip(theme);
   assert.ok(clip, `${theme.name} has a clip`);
   assert.ok(existsSync(`public/${clip!.replace('./', '')}`), `${clip} was recorded`);
+  const poster = themePoster(theme)!;
+  assert.ok(existsSync(`public/${poster.replace('./', '')}`), `${poster} exists`);
+  const key = clip!.slice('./media/theme-'.length, -'.webm'.length);
+  assert.ok(lengths[key]! > 2, `${key} has a length`);
  }
  assert.equal(themeClip(withColourway(builtInThemes[0]!, CLASSIC_COLOURWAYS[2]!)), './media/theme-room-monte-carlo.claret.webm');
  // A theme someone changed, or made, has no recording: it would show the wrong look.
  const edited = { ...structuredClone(builtInThemes[1]!), table: { ...builtInThemes[1]!.table, feltColor: '#123456' } };
  assert.equal(themeClip(edited), undefined);
+ assert.equal(themePoster(edited), undefined, 'and keeps its drawn preview');
  assert.equal(themeClip({ ...structuredClone(builtInThemes[1]!), id: 'theme-mine' }), undefined);
 });

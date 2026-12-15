@@ -17,7 +17,7 @@ Open the localhost URL printed by Vite. The studio runs independently of PokerNo
 
 The first time it opens, the studio asks how you would like to start:
 
-- **Just pick a theme** is a single page of ready-made tables. Hover a theme (or press its **Watch** button on a touch screen) and it plays for real: a recording of its flop and river on the table, with its own deck, effects, ambience and companion. Click one to use it, choose Classic's colourway, switch PokerNow on or off, or **Import a theme**. **Customize** (top right) opens the full studio.
+- **Just pick a theme** is a single page of ready-made tables. Each shows a still from its recording with its length in the corner, like a video thumbnail; rest the pointer on it (or focus it, or press **Watch** on a touch screen) and the recording plays in place, muted, with a progress bar: its flop and river on the table, with its own deck, effects, ambience and companion. Click one to use it, switch PokerNow on or off, or **Import a theme**. **Customize** (top right) opens the full studio.
 - **Customize everything** is the full studio below. **Simple view** in its top bar goes back.
 
 **Import a theme** takes a file someone exported, or theme code pasted from anywhere, including an AI assistant's whole answer (anything around the theme is ignored). **Make one with AI** copies a prompt that lists every field and allowed value; paste it into ChatGPT, Claude, Gemini or any assistant, add what you want ("a deep-sea table with glowing jellyfish colours"), and paste the answer back. The import is forgiving about form (short colours, a missing board, an effect that does not exist falls back to the house one) and strict about content: only colours, fixed choices and known effects, never code, links or images. A refusal names the field that is wrong.
@@ -35,7 +35,7 @@ The player under the table plays, pauses, replays and resets, plays any moment o
 
 Keys: **⌘K** or **/** search, **⌘Z** / **⇧⌘Z** undo and redo, **Space** play or pause, **1–4** play a moment, **[** and **]** try the previous or next effect, **H** a whole hand, **F** heart the effect on the table, **R** replay, **Esc** stop previewing a theme, **?** the full list.
 
-The simple view's theme clips (`public/media/theme-*.webm`) are recorded by `scripts/capture-themes.mjs`: every built-in theme, and Classic in each colourway, playing its flop and river on the replica table. A theme someone changed has no clip, since it would show the wrong look. Effect posters and clips in `public/media/` are recorded from the replica table by `scripts/capture-media.mjs` (Playwright and ffmpeg), which hands the frames to `scripts/frame-media.py` (numpy, Pillow) to crop each one to its own motion and pick its poster. Run it again after changing a preset; each room's own effects are recorded in that room. The comparison clips are `public/media/compare-*.webm`.
+Theme thumbnails behave the same way everywhere (the simple view, Discover and the Themes gallery; `src/studio/ThemeThumb.tsx`). Their recordings (`public/media/theme-*.webm`), stills (`theme-*.webp`) and lengths (`themes.json`) come from `scripts/capture-themes.mjs`: every built-in theme, and Classic in each colourway, playing its flop and river on the replica table (`--posters` rebuilds only the stills and lengths). A theme someone changed has no recording, since it would show the wrong look, and keeps its drawn preview. Effect posters and clips in `public/media/` are recorded from the replica table by `scripts/capture-media.mjs` (Playwright and ffmpeg), which hands the frames to `scripts/frame-media.py` (numpy, Pillow) to crop each one to its own motion and pick its poster. Run it again after changing a preset; each room's own effects are recorded in that room. The comparison clips are `public/media/compare-*.webm`.
 
 ### Record the comparison on PokerNow
 
@@ -82,7 +82,7 @@ Seven built-in themes:
 
 | Theme | Look | Effects |
 | --- | --- | --- |
-| Classic | Classic felt and cards in five colourways. **Emerald**: green felt, gold inlay, engraved deck. **Obsidian**: charcoal felt, brushed silver, flat modern deck. **Claret**: deep red felt, warm gold, laurel emblem. **Midnight**: midnight-blue felt, rose-gold inlay. **Sakura**: dusk-blue felt with petals, cherry-wood rail set with blossoms, washi-paper deck, falling petals | Each colourway has its own pace: signature, restrained, theatrical, fluid or gentle |
+| Classic | Green felt, a gold inlay and engraved serif cards. Four more palettes (**Obsidian**, **Claret**, **Midnight**, **Sakura**) are in the in-use panel while Classic is in use | Signature; each palette has its own pace |
 | Neon | Night-city felt with a lit grid, a neon tube around the rail, glowing cards on black, circuit backs, flickering pixels | Digital: Dealer's Storm, Crystal Spread, Fragment Assembly, Crystallization |
 | Arcade | Dithered blue pixel felt, a marquee of gold and magenta bulbs, pixel cards in plain red and black, pixel-coin backs, twinkling pixels | Stepped, 12 frames a second: Pixel Deal, Pixel Flop, Pixel Drop |
 | Rain District | Wet asphalt felt with sign light pooled in puddles, scuffed chrome rail with hazard marks, holographic glass cards, foil backs with the room's own sigil, rain | Projected: Dealer Flick, Hologram Flop, Hologram Boot |
@@ -90,7 +90,7 @@ Seven built-in themes:
 | Puppy | Walnut and forest felt with paw prints, puppy deck, the 3D puppy | The puppy deals and reveals every street |
 | Cat Café | Teal felt with cat paws and yarn, warm wood, a strand of yarn round the rail, cat deck, the 3D grey tabby | The cat deals and reveals every street |
 
-Classic's colourways are a row of swatches on its card, in the studio's Themes page and in the simple view; one click dresses Classic in that colourway and puts it in use.
+The main screen and the theme gallery show Classic alone. Its other palettes are a row of swatches in the studio's in-use panel while Classic is in use; one click dresses Classic in that palette.
 
 Libraries gain new rooms once, after every theme the owner made; nothing is replaced, a room deleted later stays deleted, and a library already holding 100 themes keeps all of them. Version 7 folds Obsidian, Rouge, Riviera and Sakura (separate rooms until then) into Classic: copies exactly as shipped go, any the owner changed stay as their own themes, and if one was in use, Classic takes over wearing that colourway so the table looks the same. An untouched Cat Café gets the new grey tabby.
 
@@ -108,7 +108,7 @@ A win is celebrated in steps that grow with what happened, and your own wins cou
 
 ## Cat
 
-Choose **Cat Café** in the theme switcher, or the cat on the **Companion** page (in any room). The cat is built on the same rig as the puppy and cute in its own way: one smooth, round head that widens at the cheeks, big glossy eyes, a soft loaf of a body, short legs with white mitten paws, a plump tail and a bell on its collar. Its markings (the tabby's bands and forehead "M", a calico's patches) are painted into the fur, so it stays one soft shape:
+Choose **Cat Café** in the theme switcher, or the cat on the **Companion** page (in any room). The cat is built on the same rig as the puppy and drawn the same way, as a kawaii sticker: a big round head with pointed ears (pink inside), forehead stripes, round eyes in the chosen colour round a big dark pupil, blush, whisker strokes and a little "ω" mouth, one soft body with a cream bib, cream mittens, and stripes painted over its back and round its tail:
 
 - **Deal:** it sits up by the deck and flicks each card out to its player.
 - **Flop:** it paws the three cards out face down, trots to the end of the row, crouches and bats a ball of yarn along it. Each card flips as the ball rolls over it, and the strand it trails fades.
@@ -121,7 +121,7 @@ Coats: grey tabby (the default), black, tuxedo, calico and orange tabby; eyes am
 
 ## Puppy skin
 
-Choose **Puppy** in the theme switcher or under **Themes**, or choose the puppy on the **Companion** page. A procedurally modelled 3D puppy (Three.js, rendered on a transparent, click-through canvas) lives on the table:
+Choose **Puppy** in the theme switcher or under **Themes**, or choose the puppy on the **Companion** page. A 3D puppy drawn like a kawaii sticker (Three.js, rendered on a transparent, click-through canvas) lives on the table. Both companions use the same drawing kit (`src/puppy/sticker.ts`): flat fills with one soft shade lit from the screen's top left, a brown outline of constant pixel width (an inverted hull, about 2% of the character's height), faces drawn onto the surfaces, and one sculpted body with its bib, belly and stripes painted on. The puppy has long darker floppy ears, a cream muzzle, bib and mittens, small dark eyes with one highlight, brows, hatched blush and an open smile that widens when it's excited; asleep, both close their eyes to ^ ^:
 
 - It rests where it covers no cards, chips or name plates, and idles: wagging, blinking, looking around, tilting its head, scratching an ear, play-bowing.
 - It runs the card animations itself. It trots to the deck and paws each hole card out, noses the flop across the felt and paws the cards apart, fetches the turn in its mouth, and slides the river into place with a paw before celebrating. Cards and puppy sample one shared plan at the animation's own progress, so each card moves exactly when it is touched.
