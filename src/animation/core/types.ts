@@ -59,6 +59,8 @@ export interface AnimationPreset {
   reducedMotion: 'immediate';
   /** Performed by a table companion (the puppy): only plays when the companion can join in. */
   companion?: boolean;
+  /** A 3D shot by the cinema (src/cinema); plays a regular effect until the cinema has loaded. */
+  cinema?: boolean;
   build: (context: AnimationContext) => TimelineTrack[];
 }
 

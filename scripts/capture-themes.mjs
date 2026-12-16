@@ -64,6 +64,7 @@ async function capture({ key, theme }) {
   await page.evaluate((theme) => { const replica = globalThis.__pncReplica; replica.configure(theme, { ...replica.settings, enabled: true }); replica.rest('flop'); }, theme);
   for (let frame = 0; frame < 50; frame++) await step();
   if (theme.companion) await page.waitForFunction(() => globalThis.__pncReplica.runtime.companionDebug?.(), null, { timeout: 20000 });
+  await page.waitForFunction(() => globalThis.__pncReplica.cinemaReady?.() ?? true, null, { timeout: 20000 });
   for (let frame = 0; frame < 10; frame++) await step();
 
   const clip = { x: 90, y: 6, width: 1100, height: 619 };

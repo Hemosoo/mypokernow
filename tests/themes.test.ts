@@ -80,7 +80,7 @@ test('version 3 moves untuned house presets to the showpieces once and keeps del
  v2.themes[0]!.animations = { deal: { preset: 'deal.pitch', parameters: pitchDefaults }, flop: { preset: 'flop.cascade', parameters: {} },
    turn: { preset: 'reveal.turnover', parameters: { duration: 1200 } }, river: { preset: 'reveal.slam', parameters: {} } };
  const upgraded = validateLibrary(v2);
- assert.equal(upgraded.version, 7);
+ assert.equal(upgraded.version, 8);
  assert.equal(upgraded.themes[0]!.animations.deal.preset, 'deal.storm');
  assert.equal(upgraded.themes[0]!.animations.flop.preset, 'flop.grand');
  assert.equal(upgraded.themes[0]!.animations.turn.preset, 'reveal.turnover', 'tuned choices are kept');
@@ -101,7 +101,7 @@ test('library v5 adds Neon once (Sakura is now a Classic colourway), keeps every
  v4.themes.push(own);
  v4.settings.activeThemeId = 'mine-1';
  const upgraded = validateLibrary(v4);
- assert.equal(upgraded.version, 7);
+ assert.equal(upgraded.version, 8);
  assert.deepEqual(upgraded.settings.recent, [], 'Older libraries gain an empty recent list');
  assert.equal(upgraded.settings.activeThemeId, 'mine-1', 'The owner keeps their theme');
  assert.equal(upgraded.themes.filter((theme) => theme.id === 'room-neon').length, 1);
@@ -134,7 +134,7 @@ test('library v6 adds Arcade, Rain District, Breach and Cat Café once, keeps ev
  v5.themes.push(own);
  v5.settings.activeThemeId = 'mine-2';
  const upgraded = validateLibrary(v5);
- assert.equal(upgraded.version, 7);
+ assert.equal(upgraded.version, 8);
  assert.equal(upgraded.settings.activeThemeId, 'mine-2', 'The owner keeps their theme');
  assert.deepEqual(upgraded.settings.effects, { chips: true, celebrations: false, moments: true, ambience: false, winSize: 'balanced', othersWins: true }, 'Earlier choices stay; the new settings take their defaults');
  for (const id of added) assert.equal(upgraded.themes.filter((theme) => theme.id === id).length, 1, `${id} added once`);
@@ -174,7 +174,7 @@ test('library v7 folds Obsidian, Rouge, Riviera and Sakura into Classic, keeping
  v6.settings.activeThemeId = 'room-rouge';
  v6.settings.recent = ['room-rouge', 'room-obsidian', 'room-neon'];
  const upgraded = validateLibrary(v6);
- assert.equal(upgraded.version, 7);
+ assert.equal(upgraded.version, 8);
  const ids = upgraded.themes.map((theme) => theme.id);
  for (const gone of ['room-obsidian', 'room-rouge', 'room-riviera']) assert.ok(!ids.includes(gone), `${gone} folds into Classic`);
  assert.ok(ids.includes('room-sakura'), 'A room its owner changed stays');
@@ -250,4 +250,23 @@ test('every built-in theme, and Classic in each colourway, has a recording, a th
  assert.equal(themeClip(edited), undefined);
  assert.equal(themePoster(edited), undefined, 'and keeps its drawn preview');
  assert.equal(themeClip({ ...structuredClone(builtInThemes[1]!), id: 'theme-mine' }), undefined);
+});
+
+test('library v8 adds the Anime room once, after every saved theme, and keeps the theme in use', () => {
+ const v7 = structuredClone(createDefaultLibrary()) as unknown as { version: number; settings: { activeThemeId: string }; themes: Record<string, unknown>[] };
+ v7.version = 7;
+ v7.themes = v7.themes.filter((theme) => theme.id !== 'room-anime');
+ const own: Record<string, unknown> = { ...structuredClone(v7.themes[0]!), id: 'mine-3', name: 'Friday game' };
+ v7.themes.push(own);
+ v7.settings.activeThemeId = 'mine-3';
+ const upgraded = validateLibrary(v7);
+ assert.equal(upgraded.version, 8);
+ assert.equal(upgraded.settings.activeThemeId, 'mine-3', 'The owner keeps their theme');
+ assert.equal(upgraded.themes.filter((theme) => theme.id === 'room-anime').length, 1, 'Anime is added once');
+ assert.ok(upgraded.themes.findIndex((theme) => theme.id === 'room-anime') > upgraded.themes.findIndex((theme) => theme.id === 'mine-3'), 'after the owner\'s own themes');
+ const anime = upgraded.themes.find((theme) => theme.id === 'room-anime')!;
+ assert.deepEqual([anime.animations.deal.preset, anime.animations.flop.preset, anime.animations.turn.preset, anime.animations.river.preset], ['deal.afterimage', 'flop.skyfall', 'reveal.thunder', 'reveal.final-strike']);
+ assert.equal(anime.table.motif, 'anime'); assert.equal(anime.card.back, 'burst');
+ // A library that already has it is not changed again.
+ assert.equal(validateLibrary(structuredClone(upgraded)).themes.filter((theme) => theme.id === 'room-anime').length, 1);
 });

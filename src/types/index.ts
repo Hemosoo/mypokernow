@@ -20,12 +20,12 @@ export interface ParameterSchema {key: string; label: string; min: number; max: 
 export interface CardAppearance {
   aura: { enabled: boolean; color: string; strength: number };
   face: 'classic' | 'modern' | 'midnight' | 'native' | 'puppy' | 'neon' | 'sakura' | 'pixel' | 'holo' | 'cipher' | 'cat';
-  back: 'crosshatch' | 'diamonds' | 'solid' | 'image' | 'paws' | 'circuit' | 'petals' | 'pixel' | 'holo' | 'glyph' | 'yarn'; backColor: string; backImage?: string;
+  back: 'crosshatch' | 'diamonds' | 'solid' | 'image' | 'paws' | 'circuit' | 'petals' | 'pixel' | 'holo' | 'glyph' | 'yarn' | 'burst'; backColor: string; backImage?: string;
   faceColor: string; redColor: string; blackColor: string; borderColor: string; borderRadius: number; shadow: number;
 }
 export type TableEmblem = 'spade' | 'crown' | 'laurel' | 'paw' | 'blossom' | 'bolt' | 'coin' | 'sigil' | 'chip' | 'yarn' | 'none';
 /** Decorative family for the felt, rail, chips and dealer button. */
-export type TableMotif = 'classic' | 'puppy' | 'neon' | 'sakura' | 'arcade' | 'rain' | 'breach' | 'cat';
+export type TableMotif = 'classic' | 'puppy' | 'neon' | 'sakura' | 'arcade' | 'rain' | 'breach' | 'cat' | 'anime';
 export interface TableAppearance {
   feltColor: string; railColor: string; backgroundColor: string; backgroundImage?: string;
   /** Polished metal used for the table inlay, plates, chips and every accent. */
@@ -92,6 +92,6 @@ export interface Settings {enabled: boolean; reducedMotion: boolean; speed: numb
   /** How the studio opens: just picking themes, or the full workspace. Absent until the owner chooses. */
   mode?: StudioMode}
 export type StudioMode = 'simple' | 'studio';
-export interface Library {version: 7; settings: Settings; themes: Theme[]}
+export interface Library {version: 8; settings: Settings; themes: Theme[]}
 export const streetForEvent = (type: VisualEventType): Street | undefined => ({HOLE_CARDS_APPEARED: 'deal', FLOP_REVEALED: 'flop', TURN_REVEALED: 'turn', RIVER_REVEALED: 'river'} as Partial<Record<VisualEventType, Street>>)[type];
 export const eventForStreet: Record<Street, VisualEventType> = {deal: 'HOLE_CARDS_APPEARED', flop: 'FLOP_REVEALED', turn: 'TURN_REVEALED', river: 'RIVER_REVEALED'};

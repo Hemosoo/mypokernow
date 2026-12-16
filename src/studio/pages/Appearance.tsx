@@ -20,9 +20,9 @@ const FACES: { id: Face; name: string; note: string; style: Partial<Theme['card'
   { id: 'native', name: 'PokerNow', note: 'The site’s own artwork', style: { faceColor: '#fffdf7', redColor: '#be354a', blackColor: '#24282f', borderColor: '#d7d5cb', borderRadius: 6 } },
 ];
 const BACKS: [Theme['card']['back'], string][] = [['crosshatch', 'Guilloché'], ['diamonds', 'Harlequin'], ['solid', 'Plain'], ['circuit', 'Circuit'], ['petals', 'Petals'], ['paws', 'Paws'],
-  ['pixel', 'Pixel coin'], ['holo', 'Hologram foil'], ['glyph', 'Glyph block'], ['yarn', 'Yarn']];
+  ['pixel', 'Pixel coin'], ['holo', 'Hologram foil'], ['glyph', 'Glyph block'], ['yarn', 'Yarn'], ['burst', 'Speed burst']];
 const MOTIFS: [Theme['table']['motif'], string][] = [['classic', 'Plain'], ['puppy', 'Paw prints'], ['cat', 'Paws and yarn'], ['neon', 'Lit grid'], ['sakura', 'Petals'],
-  ['arcade', 'Pixel marquee'], ['rain', 'Wet street'], ['breach', 'Circuit traces']];
+  ['arcade', 'Pixel marquee'], ['rain', 'Wet street'], ['breach', 'Circuit traces'], ['anime', 'Screentone']];
 const EMBLEMS: [Theme['table']['emblem'], string][] = [['spade', 'Spade'], ['crown', 'Crown'], ['laurel', 'Laurel'], ['blossom', 'Blossom'], ['bolt', 'Bolt'], ['paw', 'Paw'],
   ['yarn', 'Yarn'], ['coin', 'Coin'], ['sigil', 'Sigil'], ['chip', 'Chip'], ['none', 'None']];
 const TRIMS = [...METALS, { name: 'Neon', trim: '#43e3ff', aura: '#8af4ff' }, { name: 'Magenta', trim: '#ff3d8b', aura: '#ffb84a' }, { name: 'Acid', trim: '#b7ff3c', aura: '#c8ff6a' }];
@@ -227,7 +227,7 @@ function MoodPad({ felt, onChange }: { felt: string; onChange: (palette: ReturnT
 function RoomTab({ studio }: { studio: Studio }) {
   const { theme, baseline, library } = studio;
   const table = theme.table;
-  const particles = table.motif === 'sakura' ? 'Petals drift down' : table.motif === 'neon' ? 'Pixels flicker' : table.motif === 'arcade' ? 'Pixels twinkle'
+  const particles = table.motif === 'sakura' || table.motif === 'anime' ? 'Petals drift down' : table.motif === 'neon' ? 'Pixels flicker' : table.motif === 'arcade' ? 'Pixels twinkle'
     : table.motif === 'rain' ? 'Rain falls through the light' : table.motif === 'breach' ? 'Data packets run along the traces' : 'Dust drifts in the light';
   return <>
     <Section title="Room colour" note="The space around the table.">

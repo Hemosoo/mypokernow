@@ -28,7 +28,7 @@ const bundled = await build({ entryPoints: ['src/animation/registry/index.ts'], 
 const registry = await import('data:text/javascript;base64,' + Buffer.from(bundled.outputFiles[0].text).toString('base64'));
 const wanted = process.argv.slice(2);
 const catalogue = registry.presets.filter((preset) => !wanted.length || wanted.includes(preset.id))
-  .map((preset) => ({ id: preset.id, duration: preset.duration, street: preset.supportedEvents[0], companion: Boolean(preset.companion) }));
+  .map((preset) => ({ id: preset.id, duration: preset.duration, street: preset.supportedEvents[0], companion: Boolean(preset.companion), cinema: Boolean(preset.cinema) }));
 
 /** Each room's own effects are recorded in that room, so their thumbnails show its deck and felt. */
 function roomFor(id) {
@@ -37,6 +37,7 @@ function roomFor(id) {
   if (/\.pixel$/.test(id)) return 'room-arcade';
   if (/\.hologram$/.test(id)) return 'room-rain';
   if (/\.(packet|decrypt)$/.test(id)) return 'room-breach';
+  if (/\.(afterimage|skyfall|thunder|final-strike)$/.test(id)) return 'room-anime';
   return 'room-monte-carlo';
 }
 
@@ -82,6 +83,8 @@ async function capture(preset) {
   // Let fonts, artwork and (for the puppy) the 3D model settle at rest.
   for (let frame = 0; frame < 75; frame++) await step();
   if (preset.companion) await page.waitForFunction(() => globalThis.__pncReplica.runtime.companionDebug?.(), null, { timeout: 20000 });
+  // A cinematic effect needs the cinema (the 3D module) loaded, or it would record its stand-in.
+  if (preset.cinema) await page.waitForFunction(() => globalThis.__pncReplica.cinemaReady?.(), null, { timeout: 20000 });
   for (let frame = 0; frame < 15; frame++) await step();
 
   await page.evaluate((street) => {

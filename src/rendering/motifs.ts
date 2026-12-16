@@ -14,6 +14,8 @@ export const PETAL = '<path d="M0-.5L.1-.42C.32-.2 .3 .22 0 .5C-.3 .22-.32-.2-.1
 
 /** A lightning bolt, about 1 unit tall. */
 export const BOLT = '<path d="M.12-.5L-.3 .06H-.02L-.14 .5L.3-.08H.02Z"/>';
+/** The anime sparkle ("kira"): a four-pointed star with a small one beside it. */
+export const KIRA = '<path d="M-.06-.5C-.02-.12 .02-.08 .38-.04C.02 0-.02 .04-.06 .42C-.1 .04-.14 0-.5-.04C-.14-.08-.1-.12-.06-.5Z"/><path d="M.3-.42C.32-.3 .34-.28 .46-.26C.34-.24 .32-.22 .3-.1C.28-.22 .26-.24 .14-.26C.26-.28 .28-.3 .3-.42Z"/>';
 
 const n = (value: number): string => Number(value.toFixed(2)).toString();
 const place = (shape: string, x: number, y: number, size: number, rotate = 0): string =>

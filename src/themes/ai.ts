@@ -15,9 +15,9 @@ import { validateTheme } from './schema';
 
 const STREETS: Street[] = ['deal', 'flop', 'turn', 'river'];
 const FACES = ['classic', 'modern', 'midnight', 'neon', 'sakura', 'pixel', 'holo', 'cipher', 'puppy', 'cat'];
-const BACKS = ['crosshatch', 'diamonds', 'solid', 'paws', 'circuit', 'petals', 'pixel', 'holo', 'glyph', 'yarn'];
+const BACKS = ['crosshatch', 'diamonds', 'solid', 'paws', 'circuit', 'petals', 'pixel', 'holo', 'glyph', 'yarn', 'burst'];
 const EMBLEMS = ['spade', 'crown', 'laurel', 'paw', 'blossom', 'bolt', 'coin', 'sigil', 'chip', 'yarn', 'none'];
-const MOTIFS = ['classic', 'puppy', 'cat', 'neon', 'sakura', 'arcade', 'rain', 'breach'];
+const MOTIFS = ['classic', 'puppy', 'cat', 'neon', 'sakura', 'arcade', 'rain', 'breach', 'anime'];
 const effectsFor = (street: Street): string => presets.filter((preset) => preset.supportedEvents.includes(street) && !preset.companion).map((preset) => preset.id).join(', ');
 
 /** A prompt to paste into an AI assistant, followed by what you would like. Built from the real lists, so it never drifts. */

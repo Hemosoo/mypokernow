@@ -78,6 +78,7 @@ function sharedDefs(m: Materials, feltClip: string): string {
 <clipPath id="feltClip">${feltClip}</clipPath>
 <pattern id="grid" width="64" height="64" patternUnits="userSpaceOnUse"><path d="M0 .5H64M.5 0V64" fill="none" stroke="${m.high}" stroke-opacity=".34" stroke-width="1"/><circle cx=".5" cy=".5" r="2" fill="${m.spec}" fill-opacity=".55"/></pattern>
 <pattern id="petalfelt" width="170" height="170" patternUnits="userSpaceOnUse" patternTransform="rotate(8)"><g fill="${m.high}" fill-opacity=".5">${fallingPetal(30, 36, 16, -30)}${fallingPetal(120, 70, 13, 40)}${fallingPetal(70, 140, 15, 110)}${fallingPetal(150, 150, 11, -70)}</g><g fill="${m.high}" fill-opacity=".34">${blossom(96, 22, 20, 12)}${blossom(22, 112, 17, -20)}</g></pattern>
+<pattern id="tonefelt" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><circle cx="6" cy="6" r="1.8" fill="${m.high}" fill-opacity=".5"/></pattern>
 <pattern id="pixelfelt" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="4" height="4" fill="${m.feltHigh}" fill-opacity=".55"/><rect x="8" y="8" width="4" height="4" fill="${m.feltHigh}" fill-opacity=".55"/><rect x="8" width="4" height="4" fill="${m.feltLow}" fill-opacity=".35"/><rect y="8" width="4" height="4" fill="${m.feltLow}" fill-opacity=".35"/></pattern>
 <pattern id="scanfelt" width="8" height="6" patternUnits="userSpaceOnUse"><rect width="8" height="2" fill="#000" fill-opacity=".22"/></pattern>
 <pattern id="tracefelt" width="200" height="200" patternUnits="userSpaceOnUse"><g fill="none" stroke="${m.high}" stroke-opacity=".38" stroke-width="2.2" stroke-linejoin="round"><path d="M0 40H60L80 60V130L100 150H200M40 200V170L70 140M120 0V30L140 50H200M0 100H30L45 115V200M150 200V180L170 160H200"/></g><g fill="${m.high}" fill-opacity=".55"><circle cx="70" cy="140" r="5"/><circle cx="60" cy="40" r="4"/><circle cx="140" cy="50" r="4"/><circle cx="30" cy="100" r="4"/><circle cx="170" cy="160" r="4"/></g><g fill="none" stroke="${m.high}" stroke-opacity=".2" stroke-width="1.4"><rect x="150" y="80" width="30" height="30" rx="3"/></g></pattern>
@@ -174,6 +175,8 @@ function feltPattern(motif: TableAppearance['motif'], shape: (attrs: string) => 
   if (motif === 'arcade') return `${shape('fill="url(#pixelfelt)" clip-path="url(#feltClip)" opacity=".8"')}${shape('fill="url(#scanfelt)" clip-path="url(#feltClip)" opacity=".7"')}`;
   if (motif === 'breach') return shape('fill="url(#tracefelt)" clip-path="url(#feltClip)" opacity=".75"');
   if (motif === 'cat') return shape('fill="url(#catfelt)" clip-path="url(#feltClip)" opacity=".5"');
+  // Anime: a manga screentone of fine dots over the felt.
+  if (motif === 'anime') return shape('fill="url(#tonefelt)" clip-path="url(#feltClip)" opacity=".55"');
   return '';
 }
 

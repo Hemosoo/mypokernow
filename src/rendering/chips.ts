@@ -1,7 +1,7 @@
 import { darken, metal, mix, safeHex, svgDataUrl } from './color';
 import { CAP_HEIGHT, glyphs } from './glyphs';
 import { PAW } from './puppy-art';
-import { BLOSSOM, BOLT, CHIP_MARK, COIN, SIGIL } from './motifs';
+import { BLOSSOM, BOLT, CHIP_MARK, COIN, KIRA, SIGIL } from './motifs';
 import { CAT_PAW } from './cat-art';
 import type { TableMotif } from '../types';
 
@@ -17,6 +17,7 @@ function motifMark(motif: ChipMotif): string {
     case 'rain': return `<g fill="none" stroke="currentColor" stroke-width=".09">${SIGIL}</g>`;
     case 'breach': return CHIP_MARK;
     case 'cat': return CAT_PAW;
+    case 'anime': return KIRA;
     default: return '';
   }
 }
