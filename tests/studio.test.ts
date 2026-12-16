@@ -57,7 +57,7 @@ test('Studio plays every effect through the engine, saves choices, and manages t
   assert.match(document.querySelector('.power')!.textContent!,/Preview only/,'A browser preview says it does not reach PokerNow');
   await clickText('.hero-actions .primary-button','Browse themes');
   assert.equal(document.querySelector('.rail-item[aria-current="page"]')!.textContent!.trim(),'Themes');
-  assert.equal(document.querySelectorAll('.theme-card').length,7,'Seven built-in themes: Classic, then the rooms with a world of their own');
+  assert.equal(document.querySelectorAll('.theme-card').length,8,'Eight built-in themes: Classic, then the rooms with a world of their own');
 
   // Effects: event tabs, then cards for that moment, each with its own poster.
   await nav('Effects');
@@ -144,13 +144,13 @@ test('Studio plays every effect through the engine, saves choices, and manages t
   const count=()=>document.querySelectorAll('.theme-card').length;
   await clickText('.head-actions .primary-button','New theme');
   assert.equal(document.querySelector('.rail-item[aria-current="page"]')!.textContent!.trim(),'Appearance','A new theme opens Appearance');
-  await nav('Themes');assert.equal(count(),8);
-  await clickText('.current .secondary-button','Duplicate');assert.equal(count(),9);
+  await nav('Themes');assert.equal(count(),9);
+  await clickText('.current .secondary-button','Duplicate');assert.equal(count(),10);
   await click('[aria-label="More actions for Classic"]');
   assert.ok(!document.querySelector('.card-menu .danger'),'Built-in themes cannot be deleted');
   await click('[aria-label="More actions for My theme"]');
-  await clickText('.card-menu button','Delete…');assert.equal(count(),9,'Delete asks first');
-  await clickText('.confirm .danger-button','Delete');assert.equal(count(),8);
+  await clickText('.card-menu button','Delete…');assert.equal(count(),10,'Delete asks first');
+  await clickText('.confirm .danger-button','Delete');assert.equal(count(),9);
   await save();assert.ok(!stored().themes.some(t=>t.name==='My theme'));
 
   // Appearance: faces, backs and table colours reach the preview artwork; undo puts them back.
@@ -256,7 +256,7 @@ test('Studio plays every effect through the engine, saves choices, and manages t
   root=createRoot(document.getElementById('root')!);await act(async()=>{root.render(createElement(App));});await save();
   assert.ok(document.querySelector('.recovery-banner'));assert.equal(localStorage.getItem(KEY),broken,'Invalid data was overwritten without recovery');
   await click('.recovery-banner .primary-button');await save();
-  assert.ok(!document.querySelector('.recovery-banner'));assert.equal(stored().version,7);
+  assert.ok(!document.querySelector('.recovery-banner'));assert.equal(stored().version,8);
 
   // Uploaded assets can take longer than a frame. A preview waits for the exact resolved theme, then plays.
   await act(async()=>root.unmount());

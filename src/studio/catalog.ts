@@ -17,6 +17,7 @@ const MOODS: Record<string, Mood> = {
   'reveal.turnover': 'clean', 'reveal.squeeze': 'clean', 'reveal.spotlight': 'showstopper', 'reveal.showdown': 'showstopper',
   'turn.puppy': 'puppy', 'river.puppy': 'puppy',
   'deal.pixel': 'clean', 'flop.pixel': 'clean', 'reveal.pixel': 'clean', 'deal.packet': 'showstopper',
+  'flop.skyfall': 'showstopper', 'reveal.thunder': 'showstopper', 'reveal.final-strike': 'showstopper', 'deal.afterimage': 'showstopper',
   'flop.hologram': 'showstopper', 'reveal.hologram': 'showstopper', 'flop.decrypt': 'showstopper', 'reveal.decrypt': 'showstopper',
 };
 export const moodOf = (preset: AnimationPreset): Mood => preset.companion ? 'puppy' : MOODS[preset.id] ?? 'clean';

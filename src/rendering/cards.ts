@@ -2,7 +2,7 @@ import type { CardAppearance, CardIdentity, Suit, Theme, VisualCard } from '../t
 import { darken, lighten, luminance, metal, mix, rgba, safeHex, svgDataUrl } from './color';
 import { CAP_HEIGHT, glyphs } from './glyphs';
 import { bone, dogPortrait, paw } from './puppy-art';
-import { BLOSSOM, BOLT, CHIP_MARK, CIRCUIT_TILE, PIXEL_SUITS, SIGIL, bitmap, blossom, dotText, fallingPetal, pixelText } from './motifs';
+import { BLOSSOM, BOLT, CHIP_MARK, CIRCUIT_TILE, KIRA, PIXEL_SUITS, SIGIL, bitmap, blossom, dotText, fallingPetal, pixelText } from './motifs';
 import { YARN, catPaw, catPortrait, yarn } from './cat-art';
 
 /**
@@ -327,13 +327,23 @@ function backArt(appearance: CardAppearance, colors: Palette, radius: number): s
   } else if (appearance.back === 'glyph') {
     field = glyphBlock(colors.accent, colors.red);
   } else if (appearance.back === 'yarn') {
-    field = `<rect x="5" y="5" width="80" height="100" fill="url(#yarnfield)" clip-path="url(#panel)"/>`;
+    field = `<rect x="5" y="5" width="80" height="100" fill="url(#yarnfield)" clip-path="url(#panel)"/>`;  } else if (appearance.back === 'burst') {
+    // Anime speed lines bursting from the centre, thicker and fainter towards the edge.
+    let lines = '';
+    for (let i = 0; i < 48; i++) {
+      const a1 = (i / 48) * Math.PI * 2 + ((i * 37) % 7) * 0.012, w = 0.018 + ((i * 13) % 5) * 0.006, r0 = 10 + ((i * 11) % 6) * 2.4;
+      const p = (r: number, a: number): string => `${n(45 + Math.cos(a) * r)} ${n(55 + Math.sin(a) * r)}`;
+      lines += `<path d="M${p(r0, a1 - w * 0.2)}L${p(80, a1 - w)}L${p(80, a1 + w)}L${p(r0, a1 + w * 0.2)}Z"/>`;
+    }
+    field = `<g clip-path="url(#panel)" fill="${line}" fill-opacity=".34">${lines}</g>`;
   }
   const medallion = appearance.back === 'image' && image ? '' : appearance.back === 'glyph' ? ''
     : appearance.back === 'pixel' ? `<g shape-rendering="crispEdges"><rect x="25" y="35" width="40" height="40" fill="${darken(colors.back, 0.45)}"/><rect x="28" y="38" width="34" height="34" fill="${colors.back}"/><g fill="${colors.accent}">${bitmap(PIXEL_COIN, 28.5, 38.5, 3)}</g></g>`
     : appearance.back === 'holo' ? `<g transform="translate(45 55)">
 <circle r="18" fill="${darken(colors.back, 0.3)}" fill-opacity=".85" stroke="${line}" stroke-width=".8" filter="url(#bglow)"/>
 <g transform="scale(24)" fill="${line}" stroke="${line}" stroke-width=".07" filter="url(#bglow)">${SIGIL}</g></g>`
+    : appearance.back === 'burst' ? `<g transform="translate(45 55)">
+<circle r="15" fill="${colors.back}" stroke="${line}" stroke-width=".9"/><g transform="scale(22)" fill="${line}">${KIRA}</g></g>`
     : appearance.back === 'yarn' ? `<g transform="translate(45 55)">
 <circle r="19" fill="${colors.back}" stroke="${line}" stroke-width=".9"/><circle r="16.2" fill="none" stroke="${line}" stroke-opacity=".55" stroke-width=".45" stroke-dasharray="1 1.4"/>
 <g transform="scale(24)" fill="${line}" stroke="${darken(colors.back, 0.25)}" stroke-width=".05">${YARN}</g></g>`

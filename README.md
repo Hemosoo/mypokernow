@@ -78,7 +78,7 @@ Table settings include metal trim, inscription and emblem; Settings independentl
 
 ## Rooms
 
-Seven built-in themes:
+Eight built-in themes:
 
 | Theme | Look | Effects |
 | --- | --- | --- |
@@ -89,10 +89,22 @@ Seven built-in themes:
 | Breach | Graphite felt with circuit traces, a data line around the rail, black dot-matrix cards with corner brackets, glyph-block backs, data packets | Encrypted: Packet Deal, Decrypt Flop, Decrypt |
 | Puppy | Walnut and forest felt with paw prints, puppy deck, the 3D puppy | The puppy deals and reveals every street |
 | Cat Café | Teal felt with cat paws and yarn, warm wood, a strand of yarn round the rail, cat deck, the 3D grey tabby | The cat deals and reveals every street |
+| Anime | Dusk-violet felt with a manga screentone, a hot-pink rail, speed-burst backs with a sparkle, drifting petals | 3D cinematic: Afterimage Deal, Skyfall, Thunder Drop, Final Strike |
+
+### Anime: 3D cinematic shots
+
+The Anime room's flop, turn and river are real 3D shots, drawn by the cinema (`src/cinema`), a WebGL director that ships in the lazily loaded 3D module with the companions (so other themes never download it):
+
+- **Skyfall** (flop): at dusk the camera dives through a field of rim-lit rock shards and petals as three cards tumble out of the sky, flip and lock into a row; two ribbons of light race after them; a double impact frame.
+- **Thunder Drop** (turn): in a storm the card falls end over end through the clouds as lightning strikes twice.
+- **Final Strike** (river): slow motion in crimson and gold; the camera circles the card as an aura pillar rises and ribbons spiral round it, the focus pulls onto the card, then a whip-zoom and a double impact.
+- **Afterimage Deal**: drawn in the page; cards dash to each seat leaving anime afterimages and a smear of motion, and a slash streak cuts across each as it lands.
+
+Each shot is rendered with bloom, depth of field and a film grade (colour grade, chromatic aberration, vignette, grain, anime speed lines, ink-and-paper impact frames, letterbox) in a frame over the board that irises open and melts into the table at its edges; the table dims a little behind it. A soft cut returns to the table, where the real-size cards slam into their slots with a shockwave and sparkles and come to rest exactly where the page shows them. Shots are pure functions of progress, so they scrub and record frame-exactly. One shot plays at a time, rendering is capped at 1.5×, and if the cinema has not loaded yet (or WebGL is unavailable) a regular showpiece plays instead. Reduced motion skips them, as it does every effect.
 
 The main screen and the theme gallery show Classic alone. Its other palettes are a row of swatches in the studio's in-use panel while Classic is in use; one click dresses Classic in that palette.
 
-Libraries gain new rooms once, after every theme the owner made; nothing is replaced, a room deleted later stays deleted, and a library already holding 100 themes keeps all of them. Version 7 folds Obsidian, Rouge, Riviera and Sakura (separate rooms until then) into Classic: copies exactly as shipped go, any the owner changed stay as their own themes, and if one was in use, Classic takes over wearing that colourway so the table looks the same. An untouched Cat Café gets the new grey tabby.
+Libraries gain new rooms once, after every theme the owner made (version 8 adds Anime); nothing is replaced, a room deleted later stays deleted, and a library already holding 100 themes keeps all of them. Version 7 folds Obsidian, Rouge, Riviera and Sakura (separate rooms until then) into Classic: copies exactly as shipped go, any the owner changed stay as their own themes, and if one was in use, Classic takes over wearing that colourway so the table looks the same. An untouched Cat Café gets the new grey tabby.
 
 ## Wins
 

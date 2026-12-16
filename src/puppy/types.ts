@@ -1,3 +1,4 @@
+import type { Cinema } from '../animation/cinema';
 import type { AnimationHandle } from '../animation/core/coordinator';
 import type { SeatState, TableState } from '../adapter/pokernow/table-state';
 import type { CompanionAction, CompanionKind, Rect, Settings, Theme, VisualEvent } from '../types';
@@ -54,4 +55,6 @@ export interface Companion {
 export interface CompanionModule {
   /** Returns undefined when the browser cannot render the companion (no WebGL). */
   createCompanion(surface: HTMLElement, document: Document): Companion | undefined;
+  /** The cinema behind the Anime room's 3D shots (src/cinema), shipped in the same 3D module. */
+  createCinema?(): Cinema;
 }

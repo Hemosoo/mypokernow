@@ -7,6 +7,8 @@ import { streetForEvent, type CompanionAction, type Settings, type Theme, type V
 import type { Companion, CompanionModule } from '../puppy/types';
 import { planForEvent } from '../puppy/plan';
 import { isCompanionPreset, presetSpecies } from '../animation/presets/puppy';
+import { getPreset } from '../animation/registry';
+import { getCinema, setCinema } from '../animation/cinema';
 
 /** Marks a card the extension has finished deciding about; see `pnc-hold` in the skin. */
 const RELEASED = 'data-pnc-released';
@@ -38,6 +40,8 @@ export interface RuntimeOptions {
    * companion call it, so other skins never download or run the 3D renderer.
    */
   loadCompanion?(): Promise<CompanionModule>;
+  /** Load the cinema (the Anime room's 3D shots) up front, so any effect can be tried at once: the studio's preview. */
+  preloadCinema?: boolean;
 }
 
 /**
@@ -124,6 +128,7 @@ export class Runtime {
     this.skin.apply(this.theme, settings.reducedMotion);
     this.stage.configure(this.theme, settings.effects, settings.reducedMotion);
     this.syncCompanion(this.theme, settings);
+    this.syncCinema(this.theme);
     // Cards hold for a beat on entry only while an animation could take them over.
     if (settings.reducedMotion) { root.removeAttribute('data-pnc-cards'); this.watchCards(false); }
     else { root.setAttribute('data-pnc-cards', 'animated'); this.watchCards(true); warmArtwork(this.theme); }
@@ -186,6 +191,23 @@ export class Runtime {
     this.cardWatch.observe(this.options.document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] });
   }
 
+  /**
+   * Load the cinema when a theme uses a cinematic effect (or always, in the studio's
+   * preview). It ships in the 3D module with the companions, so other themes never
+   * download it. Until it arrives those effects play a regular effect instead.
+   */
+  private ownsCinema = false;
+  private syncCinema(theme: Theme): void {
+    const wanted = this.options.preloadCinema || Object.values(theme.animations).some((assignment) => getPreset(assignment.preset)?.cinema);
+    if (!wanted || getCinema() || !this.options.loadCompanion) return;
+    this.companionModule ??= this.options.loadCompanion();
+    this.companionModule.then((module) => {
+      if (this.disposed || getCinema() || !module.createCinema) return;
+      setCinema(module.createCinema());
+      this.ownsCinema = true;
+    }, () => { this.companionModule = undefined; });
+  }
+
   private releaseCompanion(): void {
     this.companionRevision++;
     this.stage.setDirector(undefined);
@@ -201,6 +223,7 @@ export class Runtime {
     view.removeEventListener('scroll', this.onGeometry, true);
     this.adapter.stop();
     this.releaseCompanion();
+    if (this.ownsCinema) { setCinema(undefined); this.ownsCinema = false; }
     this.coordinator.dispose();
     this.stage.dispose();
     this.skin.clear();

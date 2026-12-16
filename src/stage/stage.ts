@@ -487,7 +487,7 @@ export class Stage {
   /** Step 3, the room's own flourish: leaf, petals, pixels, a sign, a stamp or a glitch. */
   private flourish(source: Point, winners: SeatState[], pot: number, delay: number): void {
     const motif = this.theme!.table.motif, rem = this.rem, plate = winners[0]!.plate, at = center(plate);
-    if (motif === 'sakura') { this.petals(source, at, delay); return; }
+    if (motif === 'sakura' || motif === 'anime') { this.petals(source, at, delay); return; }
     if (motif === 'arcade') { this.score(plate, pot, delay); return; }
     if (motif === 'rain') { this.sign(plate, delay); return; }
     if (motif === 'breach') { this.stamp(plate, delay); return; }
@@ -791,7 +791,7 @@ export class Stage {
     layer.style.height = `${table.height.toFixed(1)}px`;
     const rem = this.rem, tint = this.tones.trim.spec, high = this.tones.trim.high;
     // Sakura rooms drift petals down; Neon rooms flicker pixels; every other room has dust in the light.
-    const petals = motif === 'sakura', pixels = motif === 'neon';
+    const petals = motif === 'sakura' || motif === 'anime', pixels = motif === 'neon';
     if (motif === 'arcade' || motif === 'rain' || motif === 'breach') { this.roomAmbience(layer, motif, table, rem); this.motes = layer; this.root.prepend(layer); return; }
     for (let index = 0; index < 14; index++) {
       const mote = this.document.createElement('div');

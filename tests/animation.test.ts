@@ -33,10 +33,10 @@ test('motion endpoints and peel derivatives preserve continuity and zero landing
  near((at.x-left.x)/epsilon,(right.x-at.x)/epsilon,.2);near((at.y-left.y)/epsilon,(right.y-at.y)/epsilon,.2);
  const almost=peelFrom(path,departure,end,d,end-epsilon);assert.ok(Math.hypot(almost.x-d.x,almost.y-d.y)<1e-5);
 });
-test('all eight compositions remain finite across extreme schema values and 2/10-player layouts',()=>{
+test('every composition stays finite across extreme schema values and 2/10-player layouts, and ends on the resting boxes',()=>{
  const {JSDOM}=createRequire(import.meta.url)('jsdom');const dom=new JSDOM('<!doctype html><body></body>');
  Object.assign(globalThis,{document:dom.window.document,HTMLElement:dom.window.HTMLElement,DOMParser:dom.window.DOMParser,XMLSerializer:dom.window.XMLSerializer});
- const theme=createDefaultTheme();assert.equal(presets.length,32);assert.equal(new Set(presets.map(p=>p.id)).size,32);
+ const theme=createDefaultTheme();assert.equal(presets.length,36);assert.equal(new Set(presets.map(p=>p.id)).size,36);
  for(const preset of presets)for(const extreme of ['min','default','max'] as const)for(const seats of [2,10]) {
   const street=preset.supportedEvents[0];const length=street==='deal'?seats*2:street==='flop'?3:1;
   const cards:VisualCard[]=Array.from({length},(_,i)=>({id:`card-${i}`,seatId:`seat-${i%seats}`,round:Math.floor(i/seats),identity:street==='deal'&&i%seats!==0?undefined:{rank:i%2?'K':'8',suit:'hearts'} as CardIdentity,target:{x:250+i*25,y:350,width:65,height:91}}));
@@ -57,5 +57,37 @@ test('all eight compositions remain finite across extreme schema values and 2/10
   }
   for(const track of tracks)track.cleanup?.();layer.remove();
  }
+ dom.window.close();
+});
+
+test('a cinematic preset draws its 3D shot, cuts to the landing, frees the shot, and still ends on the resting boxes', async () => {
+ const {JSDOM}=createRequire(import.meta.url)('jsdom');const dom=new JSDOM('<!doctype html><body></body>');
+ Object.assign(globalThis,{document:dom.window.document,window:dom.window,HTMLElement:dom.window.HTMLElement,DOMParser:dom.window.DOMParser,XMLSerializer:dom.window.XMLSerializer});
+ const { setCinema } = await import('../src/animation/cinema');
+ const { getPreset } = await import('../src/animation/registry');
+ const calls:number[]=[];let disposed=0;let asked:{kind:string;cards:number}|undefined;
+ const canvas=document.createElement('canvas');
+ setCinema({ shot:(input)=>{asked={kind:input.kind,cards:input.cards.length};return {canvas,render:(p)=>{calls.push(p);},dispose:()=>{disposed++;}};}, dispose:()=>{} });
+ const theme=createDefaultTheme();
+ const cards:VisualCard[]=[0,1,2].map(i=>({id:`c${i}`,identity:{rank:'A',suit:'spades'} as CardIdentity,target:{x:300+i*80,y:300,width:70,height:98}}));
+ const event:VisualEvent={id:'cine',type:eventForStreet.flop,timestamp:Date.now(),origin:point(300,200),cards};
+ const layer=document.createElement('div');document.body.append(layer);
+ const preset=getPreset('flop.skyfall')!;assert.ok(preset.cinema);
+ const tracks=preset.build({event,theme,parameters:{},layer,intensity:1,center:point(400,350),card:card=>cardObject(card,theme,layer)});
+ assert.deepEqual(asked,{kind:'flop',cards:3},'It asks the cinema for a flop shot of the three cards');
+ assert.ok(layer.contains(canvas),'The shot is drawn in the overlay');
+ for(const t of [0,.2,.5,.66,.7,.9,1])for(const track of tracks)track.update(Math.max(0,Math.min(1,(t-track.start)/(track.end-track.start))));
+ assert.ok(calls.length>0&&calls.every(p=>p>=0&&p<=1),'The shot is drawn at progress 0-1');
+ assert.equal(Math.max(...calls),1,'The shot reaches its end before the cut');
+ for(const element of layer.querySelectorAll<HTMLElement>(':scope > [data-pnc-card]')){
+  const card=cards.find(c=>c.id===element.dataset.pncCard)!;
+  assert.ok(element.style.transform.startsWith(`translate3d(${card.target.x.toFixed(3)}px,${card.target.y.toFixed(3)}px,0.000px)`),'Each card lands on its resting box');
+ }
+ for(const track of tracks)track.cleanup?.();
+ assert.equal(disposed,1,'The shot is freed when the animation ends');
+ // Without a cinema (not loaded yet, or no WebGL) a regular showpiece plays instead.
+ setCinema(undefined);
+ const fallback=preset.build({event,theme,parameters:{},layer:document.createElement('div'),intensity:1,center:point(400,350),card:card=>cardObject(card,theme,layer)});
+ assert.ok(fallback.length>0);
  dom.window.close();
 });

@@ -2,6 +2,7 @@ import './replica.css';
 import { Scenario, type Street } from './scenario';
 import { fitReplica } from './markup';
 import { addChrome } from './chrome';
+import { getCinema } from '../animation/cinema';
 import { Runtime } from '../runtime';
 import { builtInThemes, createDefaultLibrary } from '../themes/defaults';
 import { validateTheme } from '../themes/schema';
@@ -32,7 +33,7 @@ if (params.get('chrome') === '1') addChrome(root);
 let settings: Settings = createDefaultLibrary().settings;
 type AnimationListener = (handle: AnimationHandle, event?: VisualEvent) => void;
 let animationListener: AnimationListener | undefined;
-const runtime = new Runtime({ document, fontBase: './fonts', allowAnyLocation: true, onAnimation: (handle, event) => animationListener?.(handle, event), loadCompanion: () => import('../puppy') });
+const runtime = new Runtime({ document, fontBase: './fonts', allowAnyLocation: true, preloadCinema: true, onAnimation: (handle, event) => animationListener?.(handle, event), loadCompanion: () => import('../puppy') });
 let theme = builtInThemes[0]!;
 runtime.configure(theme, settings);
 
@@ -144,7 +145,7 @@ function companionAt(): { x: number; y: number } | undefined { const debug = run
 /** The studio's close-up zoom, so the companion renders sharply while enlarged. */
 function companionZoom(factor: number): void { runtime.companionZoom(factor); }
 Object.assign(globalThis, { __pncReplica: {
-  scenario, runtime, get settings() { return settings; }, get theme() { return theme; }, play, hand, loop, stop, rest, configure, setPlayers, companion, companionAt, companionZoom, win,
+  scenario, runtime, cinemaReady: () => Boolean(getCinema()), get settings() { return settings; }, get theme() { return theme; }, play, hand, loop, stop, rest, configure, setPlayers, companion, companionAt, companionZoom, win,
   onAnimation(listener: AnimationListener | undefined) { animationListener = listener; },
 } });
 window.addEventListener('pagehide', () => { stop(); runtime.dispose(); }, { once: true });
