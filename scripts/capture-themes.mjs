@@ -105,8 +105,9 @@ await Promise.all([0, 1].map(async () => {
 await browser.close();
 
 // Thumbnails: the last moment of each recording (the river's effect settled, the whole board out), and every length.
-// A companion room's still is taken mid-flop instead, where the character faces the camera with the cards.
-const STILL_AT = { 'room-puppy': 4.3, 'room-cat': 3.1 };
+// A companion room's still is taken mid-flop instead, where the character faces the camera with the cards;
+// the Anime room's, mid-shot, with the flop locked in the 3D sky.
+const STILL_AT = { 'room-puppy': 4.3, 'room-cat': 3.1, 'room-anime': 2.25 };
 const lengths = {};
 for (const file of (await readdir(OUT)).filter((name) => /^theme-.+\.webm$/.test(name)).sort()) {
   const key = file.slice('theme-'.length, -'.webm'.length);
