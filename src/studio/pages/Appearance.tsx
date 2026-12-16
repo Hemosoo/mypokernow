@@ -17,10 +17,11 @@ const FACES: { id: Face; name: string; note: string; style: Partial<Theme['card'
   { id: 'cipher', name: 'Cipher', note: 'Black, dot-matrix index, corner brackets', style: { faceColor: '#0b0c0d', redColor: '#ff4646', blackColor: '#b7ff3c', borderColor: '#30353a', borderRadius: 2 } },
   { id: 'puppy', name: 'Puppy', note: 'Dog-portrait courts, paw trims', style: { faceColor: '#fffaf0', redColor: '#c8394a', blackColor: '#2a211c', borderColor: '#ecd9bc', borderRadius: 9 } },
   { id: 'cat', name: 'Cat', note: 'Cat-portrait courts, paw prints and yarn', style: { faceColor: '#fffaf2', redColor: '#c4374a', blackColor: '#2b2422', borderColor: '#ecdcc4', borderRadius: 9 } },
+  { id: 'cel', name: 'Cel Hero', note: 'Title-card ranks, cel-shaded suits, a dusk band', style: { faceColor: '#fffaf6', redColor: '#f0245a', blackColor: '#2b1d6e', borderColor: '#1a1033', borderRadius: 7 } },
   { id: 'native', name: 'PokerNow', note: 'The site’s own artwork', style: { faceColor: '#fffdf7', redColor: '#be354a', blackColor: '#24282f', borderColor: '#d7d5cb', borderRadius: 6 } },
 ];
 const BACKS: [Theme['card']['back'], string][] = [['crosshatch', 'Guilloché'], ['diamonds', 'Harlequin'], ['solid', 'Plain'], ['circuit', 'Circuit'], ['petals', 'Petals'], ['paws', 'Paws'],
-  ['pixel', 'Pixel coin'], ['holo', 'Hologram foil'], ['glyph', 'Glyph block'], ['yarn', 'Yarn'], ['burst', 'Speed burst']];
+  ['pixel', 'Pixel coin'], ['holo', 'Hologram foil'], ['glyph', 'Glyph block'], ['yarn', 'Yarn'], ['burst', 'Speed burst'], ['sunset', 'Sunset rays']];
 const MOTIFS: [Theme['table']['motif'], string][] = [['classic', 'Plain'], ['puppy', 'Paw prints'], ['cat', 'Paws and yarn'], ['neon', 'Lit grid'], ['sakura', 'Petals'],
   ['arcade', 'Pixel marquee'], ['rain', 'Wet street'], ['breach', 'Circuit traces'], ['anime', 'Screentone']];
 const EMBLEMS: [Theme['table']['emblem'], string][] = [['spade', 'Spade'], ['crown', 'Crown'], ['laurel', 'Laurel'], ['blossom', 'Blossom'], ['bolt', 'Bolt'], ['paw', 'Paw'],

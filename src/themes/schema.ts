@@ -19,8 +19,8 @@ export const themeSchema = z.object({
   createdAt: z.string().datetime(), updatedAt: z.string().datetime(),
   card: z.object({
     aura: z.object({enabled:z.boolean(),color:hex,strength:finite(0,1)}).strict().default({enabled:true,color:'#d4b274',strength:0.4}),
-    face: z.enum(['classic', 'modern', 'midnight', 'native', 'puppy', 'neon', 'sakura', 'pixel', 'holo', 'cipher', 'cat']),
-    back: z.enum(['crosshatch', 'diamonds', 'solid', 'image', 'paws', 'circuit', 'petals', 'pixel', 'holo', 'glyph', 'yarn', 'burst']),
+    face: z.enum(['classic', 'modern', 'midnight', 'native', 'puppy', 'neon', 'sakura', 'pixel', 'holo', 'cipher', 'cat', 'cel']),
+    back: z.enum(['crosshatch', 'diamonds', 'solid', 'image', 'paws', 'circuit', 'petals', 'pixel', 'holo', 'glyph', 'yarn', 'burst', 'sunset']),
     backColor: hex, backImage: asset, faceColor: hex, redColor: hex, blackColor: hex, borderColor: hex,
     borderRadius: finite(0, 14), shadow: finite(0, 1),
   }).strict(),
@@ -43,7 +43,7 @@ export const themeSchema = z.object({
 const effectsSchema = z.object({ chips: z.boolean(), celebrations: z.boolean(), moments: z.boolean(), ambience: z.boolean(),
   winSize: z.enum(['quiet', 'balanced', 'loud']).default('balanced'), othersWins: z.boolean().default(true) }).strict();
 export const librarySchema = z.object({
-  version: z.literal(8),
+  version: z.literal(9),
   settings: z.object({ enabled: z.boolean(), reducedMotion: z.boolean(), speed: finite(0.25, 3), activeThemeId: z.string().min(1).max(100), effects: effectsSchema,
     favorites: z.array(z.string().regex(/^[a-z0-9.-]{1,80}$/)).max(64).default([]),
     recent: z.array(z.string().regex(/^[a-zA-Z0-9-]{1,100}$/)).max(12).default([]),
@@ -186,6 +186,19 @@ function foldClassicRooms(library: Loose): Loose {
   return { ...library, version: 7, themes: kept, settings: { ...settings, activeThemeId: active, ...(recent ? { recent } : {}) } };
 }
 
+/**
+ * Version 9 gives the Anime room its own deck, Cel Hero with the sunset-ray back. Only
+ * an untouched copy (never saved, still on the deck it shipped with) changes, and only
+ * its cards; a room its owner edited keeps their choices.
+ */
+function refreshAnimeDeck(library: Loose): Loose {
+  const themes = Array.isArray(library.themes) ? library.themes : [];
+  const anime = builtInTheme('room-anime')!;
+  const refreshed = themes.map((theme) => isObject(theme) && theme.id === 'room-anime' && theme.updatedAt === BUILT_IN_TIMESTAMP
+    && isObject(theme.card) && theme.card.face === 'modern' && theme.card.back === 'burst' ? { ...theme, card: structuredClone(anime.card) } : theme);
+  return { ...library, version: 9, themes: refreshed };
+}
+
 export function migrateLibrary(value: unknown): unknown {
   let library = migrateLibraryV1(value);
   if (isObject(library) && library.version === 2 && Array.isArray(library.themes)) library = { ...library, version: 3, themes: library.themes.map(upgradeAssignments) };
@@ -194,6 +207,7 @@ export function migrateLibrary(value: unknown): unknown {
   if (isObject(library) && library.version === 5 && Array.isArray(library.themes)) library = addNewRooms(library, ROOMS_SINCE_V6, 6);
   if (isObject(library) && library.version === 6 && Array.isArray(library.themes)) library = foldClassicRooms(library);
   if (isObject(library) && library.version === 7 && Array.isArray(library.themes)) library = addNewRooms(library, ROOMS_SINCE_V8, 8);
+  if (isObject(library) && library.version === 8 && Array.isArray(library.themes)) library = refreshAnimeDeck(library);
   return library;
 }
 

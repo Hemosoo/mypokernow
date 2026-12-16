@@ -1,6 +1,7 @@
 import type { CardAppearance, CardIdentity, Suit, Theme, VisualCard } from '../types';
 import { darken, lighten, luminance, metal, mix, rgba, safeHex, svgDataUrl } from './color';
-import { CAP_HEIGHT, glyphs } from './glyphs';
+import { CAP_HEIGHT, glyphs, type Glyph } from './glyphs';
+import { BUNGEE_CAP_HEIGHT, bungeeGlyphs } from './glyphs-bungee';
 import { bone, dogPortrait, paw } from './puppy-art';
 import { BLOSSOM, BOLT, CHIP_MARK, CIRCUIT_TILE, KIRA, PIXEL_SUITS, SIGIL, bitmap, blossom, dotText, fallingPetal, pixelText } from './motifs';
 import { YARN, catPaw, catPortrait, yarn } from './cat-art';
@@ -34,25 +35,27 @@ const SUITS: Record<Suit, string> = {
   spades: '<path d="M0-.5C.06-.38 .5-.1 .5 .14C.5 .3 .39 .38 .27 .38C.17 .38 .09 .33 .04 .25C.06 .36 .1 .44 .19 .5L-.19 .5C-.1 .44-.06 .36-.04 .25C-.09 .33-.17 .38-.27 .38C-.39 .38-.5 .3-.5 .14C-.5-.1-.06-.38 0-.5Z"/>',
   clubs: '<path d="M0-.49A.215 .215 0 0 1 .17-.14A.215 .215 0 1 1 .09 .2C.07 .2 .05 .19 .04 .18C.06 .33 .1 .43 .19 .5L-.19 .5C-.1 .43-.06 .33-.04 .18C-.05 .19-.07 .2-.09 .2A.215 .215 0 1 1-.17-.14A.215 .215 0 0 1 0-.49Z"/>',
 };
+/** The same suit outlines as bare path data, for decks that draw one suit in several layers. */
+const SUIT_PATHS = Object.fromEntries(Object.entries(SUITS).map(([suit, markup]) => [suit, /d="([^"]+)"/.exec(markup)![1]])) as Record<Suit, string>;
 
 export function suitShape(suit: Suit, cx: number, cy: number, size: number): string {
   return `<g transform="translate(${n(cx)} ${n(cy)}) scale(${n(size)})">${SUITS[suit]}</g>`;
 }
 
 /** Rank drawn from stored letterforms; "10" is set tight so it sits in the index column. */
-function rankShape(rank: string, x: number, top: number, height: number): { markup: string; width: number } {
-  const scale = height / CAP_HEIGHT;
+function rankShape(rank: string, x: number, top: number, height: number, set: Record<string, Glyph> = glyphs, cap = CAP_HEIGHT, attrs: (scale: number) => string = () => ''): { markup: string; width: number } {
+  const scale = height / cap;
   const letters = rank === '10' ? ['1', '0'] : [rank];
   const squeeze = rank === '10' ? 0.78 : 1, tracking = rank === '10' ? -70 : 0;
   let cursor = 0, markup = '';
   letters.forEach((letter, index) => {
-    const glyph = glyphs[letter]!;
+    const glyph = set[letter]!;
     // Start each letter at its ink edge so the index aligns optically with the card margin.
     if (index === 0) cursor = -glyph.x0;
-    markup += `<path transform="translate(${n(x + cursor * scale * squeeze)} ${n(top + height)}) scale(${n(scale * squeeze)} ${n(scale)})" d="${glyph.d}"/>`;
+    markup += `<path transform="translate(${n(x + cursor * scale * squeeze)} ${n(top + height)}) scale(${n(scale * squeeze)} ${n(scale)})" d="${glyph.d}"${attrs(scale)}/>`;
     cursor += glyph.w + tracking;
   });
-  const last = glyphs[letters[letters.length - 1]!]!;
+  const last = set[letters[letters.length - 1]!]!;
   const width = (cursor - tracking - last.w + last.x1) * scale * squeeze;
   return { markup, width };
 }
@@ -120,6 +123,7 @@ function faceArt(identity: CardIdentity, appearance: CardAppearance, colors: Pal
   if (appearance.face === 'pixel') return pixelFace(identity, colors, fourColor);
   if (appearance.face === 'holo') return holoFace(identity, colors, radius, fourColor);
   if (appearance.face === 'cipher') return cipherFace(identity, colors, radius, fourColor);
+  if (appearance.face === 'cel') return celFace(identity, colors, radius, fourColor);
   const ink = inkFor(identity, colors, fourColor);
   const dark = luminance(colors.paper) < 0.2;
   const style = appearance.face;
@@ -188,6 +192,58 @@ ${twig}<g fill="${ornamentInk}" fill-opacity=".55">${blossom(71, 15, 9, 10)}${bl
 <g data-part="suit" data-id="index-suit" data-cx=".2" data-cy=".47" fill="${fill}"${glow}>${suitShape(identity.suit, indexSuitX, indexSuitY, 15.5)}</g>
 <g data-part="suit" data-id="suit" data-cx=".64" data-cy=".68" fill="${fill}"${glow}>${suitShape(identity.suit, suitX, suitY, suitSize)}</g>
 ${crown}`;
+}
+
+/** Gold of the Cel Hero deck's crowns, sparkles and sunset sun. */
+const CEL_GOLD = '#ffd27a';
+/** Where each suit catches its highlight, in the suit's unit box: x, y and tilt. */
+const CEL_HIGHLIGHT: Record<Suit, [number, number, number]> = { hearts: [-0.22, -0.2, 25], diamonds: [-0.11, -0.14, 35], spades: [-0.2, -0.02, 30], clubs: [-0.06, -0.33, 20] };
+/** A single four-point sparkle, radius 1. */
+const SPARKLE = '<path d="M0-1C.1-.1 .1-.1 1 0C.1 .1 .1 .1 0 1C-.1 .1-.1 .1-1 0C-.1-.1-.1-.1 0-1Z"/>';
+const kira = (x: number, y: number, size: number, attrs: string): string => `<g transform="translate(${n(x)} ${n(y)}) scale(${n(size)})" ${attrs}>${SPARKLE}</g>`;
+
+/**
+ * Cel Hero (the Anime room's deck): anime title-card lettering with a white and an
+ * ink outline over a hard offset shadow, cel-shaded suits with one hard shadow and
+ * one highlight, and the room's dusk sky as a band across the foot of the card.
+ */
+function celFace(identity: CardIdentity, colors: Palette, radius: number, fourColor: boolean): string {
+  const ink = inkFor(identity, colors, fourColor);
+  const line = mix(colors.black, '#000000', 0.42);
+  const court = identity.rank === 'J' || identity.rank === 'Q' || identity.rank === 'K';
+  const ace = identity.rank === 'A';
+  // Red suits cast a gold shadow and dark suits the room's accent, as on an anime title card.
+  const shadow = identity.suit === 'hearts' || identity.suit === 'diamonds' ? CEL_GOLD : colors.accent;
+  const layer = (offset: number, fill: string, stroke: string, width: number): string => {
+    const shape = rankShape(identity.rank, 8 + offset, 11.5 + offset, 26.5, bungeeGlyphs, BUNGEE_CAP_HEIGHT,
+      (scale) => (width ? ` stroke="${stroke}" stroke-width="${n(width / scale)}" stroke-linejoin="round"` : ''));
+    return `<g fill="${fill}">${shape.markup}</g>`;
+  };
+  const width = rankShape(identity.rank, 8, 11.5, 26.5, bungeeGlyphs, BUNGEE_CAP_HEIGHT).width;
+  const indexSuitX = 8 + Math.max(12, Math.min(width, 30)) / 2;
+  const indexSuitY = identity.rank === 'Q' ? 53.5 : 50.5;
+  const [suitX, suitY, suitSize] = court ? [60, 83, 36] : ace ? [60, 77, 52] : [60, 78, 47];
+  const [hx, hy, tilt] = CEL_HIGHLIGHT[identity.suit];
+  const sparkle = court
+    ? `<g data-part="art" data-id="crown" data-cx=".66" data-cy=".4"><g transform="translate(60 44) scale(1.3)" fill="${CEL_GOLD}" stroke="${line}" stroke-width=".75" stroke-linejoin="round">${CROWNS[identity.rank]}</g>
+${kira(77, 31, 3.6, `fill="${CEL_GOLD}" stroke="${line}" stroke-width=".18"`)}${kira(43, 32, 2.4, `fill="${CEL_GOLD}"`)}</g>`
+    : `${kira(77, 13, 5.4, `fill="${CEL_GOLD}" stroke="${line}" stroke-width=".14"`)}${kira(68, 21, 2.4, `fill="${CEL_GOLD}"`)}`;
+  return `<defs>
+<linearGradient id="dusk" x1="0" y1="0" x2="1" y2=".25"><stop offset="0" stop-color="${mix(colors.accent, '#ffffff', 0.32)}"/><stop offset=".5" stop-color="${mix(colors.back, '#8a5cff', 0.78)}"/><stop offset="1" stop-color="${colors.back}"/></linearGradient>
+<clipPath id="card"><rect width="90" height="110" rx="${n(radius)}"/></clipPath>
+<clipPath id="shade"><path d="M.08-.7C.08-.15-.2 .22-.7 .34V.7H.7V-.7Z"/></clipPath>
+</defs>
+<g data-body="1"><rect width="90" height="110" rx="${n(radius)}" fill="${colors.paper}"/>
+<g clip-path="url(#card)"><path d="M0 90L90 68V110H0Z" fill="url(#dusk)"/><path d="M0 87.5L90 65.5" stroke="${CEL_GOLD}" stroke-width="1.1"/>
+<path d="M8 99H30M14 104H44M62 86H84M70 92H88" stroke="#fff" stroke-width=".7" stroke-linecap="round" stroke-opacity=".55"/></g>
+${court ? '' : sparkle}${kira(13, 99, 4.2, 'fill="#fff"')}</g>
+${court ? sparkle : ''}
+<g data-part="suit" data-id="suit" data-cx=".64" data-cy=".68"><g transform="translate(${suitX} ${suitY}) scale(${suitSize})">
+<path d="${SUIT_PATHS[identity.suit]}" fill="${ink}"/><path d="${SUIT_PATHS[identity.suit]}" fill="${mix(ink, line, 0.38)}" clip-path="url(#shade)"/>
+<path d="${SUIT_PATHS[identity.suit]}" fill="none" stroke="${line}" stroke-width="${n(1.5 / suitSize)}" stroke-linejoin="round"/>
+<ellipse cx="${hx}" cy="${hy}" rx=".055" ry=".13" transform="rotate(${tilt} ${hx} ${hy})" fill="#fff"/></g></g>
+<g data-part="rank" data-id="rank" data-cx=".25" data-cy=".22">${layer(1.7, shadow, shadow, 5.6)}${layer(0, ink, line, 5.6)}${layer(0, ink, '#ffffff', 2.3)}${layer(0, ink, '', 0)}</g>
+<g data-part="suit" data-id="index-suit" data-cx=".2" data-cy=".47"><g transform="translate(${n(indexSuitX)} ${indexSuitY}) scale(14.5)"><path d="${SUIT_PATHS[identity.suit]}" fill="${ink}" stroke="${line}" stroke-width="${n(1.1 / 14.5)}"/></g></g>`;
 }
 
 /** Pixel crowns for the Arcade court cards, 11 wide. */
@@ -301,7 +357,34 @@ function glyphBlock(ink: string, alert: string): string {
   return `<g shape-rendering="crispEdges">${cells}</g><path d="M9 17V9H17M81 93V101H73" fill="none" stroke="${ink}" stroke-width="1.2"/>`;
 }
 
+/**
+ * Cel Hero's back: a dusk sky in the back colour, rays rising from a gold sun on the
+ * horizon, and one big sparkle, inside a gold frame.
+ */
+function sunsetBack(colors: Palette, radius: number): string {
+  const inner = Math.max(0, radius - 3.2);
+  let rays = '';
+  for (let i = 0; i < 14; i++) {
+    const a0 = Math.PI + (i / 14) * Math.PI, a1 = a0 + Math.PI / 28;
+    rays += `M45 104L${n(45 + Math.cos(a0) * 160)} ${n(104 + Math.sin(a0) * 160)}L${n(45 + Math.cos(a1) * 160)} ${n(104 + Math.sin(a1) * 160)}Z`;
+  }
+  const outline = mix(colors.back, '#000000', 0.45);
+  return `<defs>
+<clipPath id="panel"><rect x="4" y="4" width="82" height="102" rx="${n(inner)}"/></clipPath>
+<linearGradient id="sky" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="${mix(colors.accent, '#ffffff', 0.2)}"/><stop offset=".45" stop-color="${mix(colors.back, '#8a5cff', 0.78)}"/><stop offset="1" stop-color="${darken(colors.back, 0.2)}"/></linearGradient>
+<radialGradient id="sun"><stop offset="0" stop-color="#fff3c9"/><stop offset=".5" stop-color="${CEL_GOLD}"/><stop offset="1" stop-color="${CEL_GOLD}" stop-opacity="0"/></radialGradient>
+</defs>
+<g data-body="1"><rect width="90" height="110" rx="${n(radius)}" fill="${darken(colors.back, 0.45)}"/>
+<g clip-path="url(#panel)"><rect width="90" height="110" fill="url(#sky)"/><path d="${rays}" fill="#fff" fill-opacity=".13"/>
+<circle cx="45" cy="104" r="30" fill="url(#sun)"/><circle cx="45" cy="104" r="12" fill="#fff3c9"/>
+<path d="M4 96H30M60 92H86M10 88H22" stroke="#fff" stroke-width=".6" stroke-opacity=".5"/></g>
+<rect x="4" y="4" width="82" height="102" rx="${n(inner)}" fill="none" stroke="${CEL_GOLD}" stroke-width="1"/></g>
+<g data-part="art" data-id="medallion" data-cx=".5" data-cy=".5">${kira(45, 46, 17, `fill="#fff" stroke="${outline}" stroke-width=".05"`)}${kira(45, 46, 7, `fill="${CEL_GOLD}"`)}
+${kira(68, 22, 4, 'fill="#fff"')}${kira(22, 28, 2.6, `fill="${CEL_GOLD}"`)}</g>`;
+}
+
 function backArt(appearance: CardAppearance, colors: Palette, radius: number): string {
+  if (appearance.back === 'sunset') return sunsetBack(colors, radius);
   const metalTone = metal(colors.accent);
   const line = luminance(colors.back) > 0.45 ? darken(colors.back, 0.45) : metalTone.high;
   const inner = Math.max(0, radius - 3.2);

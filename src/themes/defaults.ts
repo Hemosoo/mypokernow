@@ -124,14 +124,14 @@ export const catTheme: Theme = {
 catTheme.card = { ...catTheme.card, aura: { enabled: true, color: '#ffd9a0', strength: 0.45 } };
 builtInThemes.push(catTheme);
 /**
- * Anime: a dusk-violet room with a screentone felt, a speed-burst deck and drifting
- * petals, whose flop, turn and river are 3D cinematic shots (src/cinema): a dive
+ * Anime: a dusk-violet room with a screentone felt, the Cel Hero deck (title-card
+ * ranks, cel-shaded suits, a sunset-ray back) and drifting petals, whose flop, turn and river are 3D cinematic shots (src/cinema): a dive
  * through glowing shards, a storm drop and a slow-motion final strike, each ending in
  * an impact frame as the cards slam onto the board.
  */
 export const animeTheme: Theme = room({ id: 'room-anime', name: 'Anime', description: 'Dusk skies and 3D cinematic reveals: speed lines, light ribbons and impact frames.',
-  felt: '#251a4c', rail: '#0e0a1e', trim: '#ff3d6e', room: '#07051a', back: '#2a1c62', backStyle: 'burst', face: 'modern', paper: '#fffaf6', red: '#e3244e', black: '#1c1838',
-  edge: '#d9d2ef', emblem: 'blossom', glow: '#ffd27a', motif: 'anime', animations: ['deal.afterimage', 'flop.skyfall', 'reveal.thunder', 'reveal.final-strike'], radius: 8 });
+  felt: '#251a4c', rail: '#0e0a1e', trim: '#ff3d6e', room: '#07051a', back: '#2a1c62', backStyle: 'sunset', face: 'cel', paper: '#fffaf6', red: '#f0245a', black: '#2b1d6e',
+  edge: '#1a1033', emblem: 'blossom', glow: '#ffd27a', motif: 'anime', animations: ['deal.afterimage', 'flop.skyfall', 'reveal.thunder', 'reveal.final-strike'], radius: 7 });
 animeTheme.card = { ...animeTheme.card, aura: { enabled: true, color: '#ffd27a', strength: 0.45 } };
 builtInThemes.push(animeTheme);
 /** Rooms added with library version 8. */
@@ -163,7 +163,7 @@ export const builtInTheme = (id: string): Theme | undefined => builtInThemes.fin
 export const DEFAULT_THEME_ID = builtInThemes[0]!.id;
 export function createDefaultTheme(): Theme { return structuredClone(builtInThemes[0]!); }
 export function createDefaultLibrary(): Library {
-  return { version: 8, settings: { enabled: true, reducedMotion: false, speed: 1, activeThemeId: DEFAULT_THEME_ID, effects: defaultEffects(), favorites: [], recent: [] }, themes: structuredClone(builtInThemes) };
+  return { version: 9, settings: { enabled: true, reducedMotion: false, speed: 1, activeThemeId: DEFAULT_THEME_ID, effects: defaultEffects(), favorites: [], recent: [] }, themes: structuredClone(builtInThemes) };
 }
 
 /** Identifiers and timestamp of the three themes shipped before the rooms existed. */

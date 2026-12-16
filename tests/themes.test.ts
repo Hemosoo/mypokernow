@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDefaultLibrary, createDefaultTheme } from '../src/themes/defaults';
+import { builtInThemes, createDefaultLibrary, createDefaultTheme } from '../src/themes/defaults';
 import { migrateTheme, validateLibrary, validateTheme } from '../src/themes/schema';
 import { exportTheme, importTheme } from '../src/themes/transfer';
 import { validateImageDataUrl, validateRasterDimensions } from '../src/storage/assets';
@@ -80,7 +80,7 @@ test('version 3 moves untuned house presets to the showpieces once and keeps del
  v2.themes[0]!.animations = { deal: { preset: 'deal.pitch', parameters: pitchDefaults }, flop: { preset: 'flop.cascade', parameters: {} },
    turn: { preset: 'reveal.turnover', parameters: { duration: 1200 } }, river: { preset: 'reveal.slam', parameters: {} } };
  const upgraded = validateLibrary(v2);
- assert.equal(upgraded.version, 8);
+ assert.equal(upgraded.version, 9);
  assert.equal(upgraded.themes[0]!.animations.deal.preset, 'deal.storm');
  assert.equal(upgraded.themes[0]!.animations.flop.preset, 'flop.grand');
  assert.equal(upgraded.themes[0]!.animations.turn.preset, 'reveal.turnover', 'tuned choices are kept');
@@ -101,7 +101,7 @@ test('library v5 adds Neon once (Sakura is now a Classic colourway), keeps every
  v4.themes.push(own);
  v4.settings.activeThemeId = 'mine-1';
  const upgraded = validateLibrary(v4);
- assert.equal(upgraded.version, 8);
+ assert.equal(upgraded.version, 9);
  assert.deepEqual(upgraded.settings.recent, [], 'Older libraries gain an empty recent list');
  assert.equal(upgraded.settings.activeThemeId, 'mine-1', 'The owner keeps their theme');
  assert.equal(upgraded.themes.filter((theme) => theme.id === 'room-neon').length, 1);
@@ -134,7 +134,7 @@ test('library v6 adds Arcade, Rain District, Breach and Cat Café once, keeps ev
  v5.themes.push(own);
  v5.settings.activeThemeId = 'mine-2';
  const upgraded = validateLibrary(v5);
- assert.equal(upgraded.version, 8);
+ assert.equal(upgraded.version, 9);
  assert.equal(upgraded.settings.activeThemeId, 'mine-2', 'The owner keeps their theme');
  assert.deepEqual(upgraded.settings.effects, { chips: true, celebrations: false, moments: true, ambience: false, winSize: 'balanced', othersWins: true }, 'Earlier choices stay; the new settings take their defaults');
  for (const id of added) assert.equal(upgraded.themes.filter((theme) => theme.id === id).length, 1, `${id} added once`);
@@ -174,7 +174,7 @@ test('library v7 folds Obsidian, Rouge, Riviera and Sakura into Classic, keeping
  v6.settings.activeThemeId = 'room-rouge';
  v6.settings.recent = ['room-rouge', 'room-obsidian', 'room-neon'];
  const upgraded = validateLibrary(v6);
- assert.equal(upgraded.version, 8);
+ assert.equal(upgraded.version, 9);
  const ids = upgraded.themes.map((theme) => theme.id);
  for (const gone of ['room-obsidian', 'room-rouge', 'room-riviera']) assert.ok(!ids.includes(gone), `${gone} folds into Classic`);
  assert.ok(ids.includes('room-sakura'), 'A room its owner changed stays');
@@ -231,7 +231,7 @@ test('a theme written by an AI imports from its whole answer, and refusals say w
 
 test('every built-in theme, and Classic in each colourway, has a recording, a thumbnail still and a length for its hover preview', async () => {
  const { existsSync, readFileSync } = await import('node:fs');
- const { builtInThemes, CLASSIC_COLOURWAYS, withColourway } = await import('../src/themes/defaults');
+ const { CLASSIC_COLOURWAYS, withColourway } = await import('../src/themes/defaults');
  const { themeClip, themePoster } = await import('../src/studio/ThemeThumb');
  const lengths = JSON.parse(readFileSync('public/media/themes.json', 'utf8')) as Record<string, number>;
  const looks = builtInThemes.flatMap((theme) => theme.id === 'room-monte-carlo' ? CLASSIC_COLOURWAYS.map((colourway) => withColourway(theme, colourway)) : [theme]);
@@ -260,13 +260,46 @@ test('library v8 adds the Anime room once, after every saved theme, and keeps th
  v7.themes.push(own);
  v7.settings.activeThemeId = 'mine-3';
  const upgraded = validateLibrary(v7);
- assert.equal(upgraded.version, 8);
+ assert.equal(upgraded.version, 9);
  assert.equal(upgraded.settings.activeThemeId, 'mine-3', 'The owner keeps their theme');
  assert.equal(upgraded.themes.filter((theme) => theme.id === 'room-anime').length, 1, 'Anime is added once');
  assert.ok(upgraded.themes.findIndex((theme) => theme.id === 'room-anime') > upgraded.themes.findIndex((theme) => theme.id === 'mine-3'), 'after the owner\'s own themes');
  const anime = upgraded.themes.find((theme) => theme.id === 'room-anime')!;
  assert.deepEqual([anime.animations.deal.preset, anime.animations.flop.preset, anime.animations.turn.preset, anime.animations.river.preset], ['deal.afterimage', 'flop.skyfall', 'reveal.thunder', 'reveal.final-strike']);
- assert.equal(anime.table.motif, 'anime'); assert.equal(anime.card.back, 'burst');
+ assert.equal(anime.table.motif, 'anime'); assert.equal(anime.card.face, 'cel'); assert.equal(anime.card.back, 'sunset');
  // A library that already has it is not changed again.
  assert.equal(validateLibrary(structuredClone(upgraded)).themes.filter((theme) => theme.id === 'room-anime').length, 1);
+});
+
+test('library v9 moves an untouched Anime room onto the Cel Hero deck and leaves an edited one alone', () => {
+ const v8 = structuredClone(createDefaultLibrary()) as unknown as { version: number; themes: Record<string, any>[] };
+ v8.version = 8;
+ const shipped = v8.themes.find((theme) => theme.id === 'room-anime')!;
+ shipped.card = { ...shipped.card, face: 'modern', back: 'burst', redColor: '#e3244e', blackColor: '#1c1838', borderColor: '#d9d2ef', borderRadius: 8 };
+ const edited = { ...structuredClone(shipped), id: 'room-anime-mine', updatedAt: new Date().toISOString() };
+ v8.themes.push(edited);
+ const upgraded = validateLibrary(v8);
+ assert.equal(upgraded.version, 9);
+ const anime = upgraded.themes.find((theme) => theme.id === 'room-anime')!;
+ assert.equal(anime.card.face, 'cel'); assert.equal(anime.card.back, 'sunset'); assert.equal(anime.card.borderColor, '#1a1033');
+ assert.equal(anime.table.motif, 'anime', 'only the cards change');
+ const mine = upgraded.themes.find((theme) => theme.id === 'room-anime-mine')!;
+ assert.equal(mine.card.face, 'modern'); assert.equal(mine.card.back, 'burst');
+ // An Anime room its owner saved keeps their deck too.
+ const saved = structuredClone(v8); saved.themes.find((theme) => theme.id === 'room-anime')!.updatedAt = new Date().toISOString();
+ assert.equal(validateLibrary(saved).themes.find((theme) => theme.id === 'room-anime')!.card.face, 'modern');
+});
+
+test('the Cel Hero deck draws every card with its outlined index, cel suit and sunset back', () => {
+ const anime = builtInThemes.find((theme) => theme.id === 'room-anime')!;
+ for (const suit of ['hearts', 'diamonds', 'clubs', 'spades'] as Suit[]) for (const rank of ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'] as Rank[]) {
+  const svg = cardSvg({ rank, suit }, anime.card, { accent: anime.table.trimColor });
+  assert.ok(svg.includes('data-part="rank"') && svg.includes('data-id="index-suit"') && svg.includes('clip-path="url(#shade)"'), `${rank} of ${suit}`);
+  assert.ok(!svg.includes('NaN') && !svg.includes('undefined'), `${rank} of ${suit} has only real numbers`);
+  assert.equal(svg.includes('data-id="crown"'), rank === 'J' || rank === 'Q' || rank === 'K');
+ }
+ const back = cardSvg(undefined, anime.card, { accent: anime.table.trimColor });
+ assert.ok(back.includes('url(#sky)') && back.includes('data-id="medallion"') && !back.includes('NaN'));
+ // Four-colour decks still colour diamonds blue and clubs green.
+ assert.ok(cardSvg({ rank: 'Q', suit: 'diamonds' }, anime.card, { fourColor: true }).includes('#1f55c4'));
 });
