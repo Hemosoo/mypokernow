@@ -155,7 +155,7 @@ test('Studio plays every effect through the engine, saves choices, and manages t
 
   // Appearance: faces, backs and table colours reach the preview artwork; undo puts them back.
   await nav('Appearance');
-  assert.equal(document.querySelectorAll('.face-option').length,11,'Eleven decks, Pixel, Hologram, Cipher and Cat included');
+  assert.equal(document.querySelectorAll('.face-option').length,12,'Twelve decks, Pixel, Hologram, Cipher, Cat and Cel Hero included');
   const faceBefore=document.querySelector<HTMLImageElement>('[data-board="0"] img')!.src;
   await clickText('.face-option b','Neon');
   assert.notEqual(document.querySelector<HTMLImageElement>('[data-board="0"] img')!.src,faceBefore,'Face selection did not update the table artwork');
@@ -256,7 +256,7 @@ test('Studio plays every effect through the engine, saves choices, and manages t
   root=createRoot(document.getElementById('root')!);await act(async()=>{root.render(createElement(App));});await save();
   assert.ok(document.querySelector('.recovery-banner'));assert.equal(localStorage.getItem(KEY),broken,'Invalid data was overwritten without recovery');
   await click('.recovery-banner .primary-button');await save();
-  assert.ok(!document.querySelector('.recovery-banner'));assert.equal(stored().version,8);
+  assert.ok(!document.querySelector('.recovery-banner'));assert.equal(stored().version,9);
 
   // Uploaded assets can take longer than a frame. A preview waits for the exact resolved theme, then plays.
   await act(async()=>root.unmount());

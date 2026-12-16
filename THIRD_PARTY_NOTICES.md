@@ -2,7 +2,7 @@
 
 ## Bundled fonts and card letterforms
 
-The unmodified font files are redistributed under the SIL Open Font License 1.1 below. Card index paths in `src/rendering/glyphs.ts` derive from Playfair Display and retain this attribution; the product does not rename or redistribute a modified font using its reserved name. Fonts are bundled with the extension and are not sold separately.
+The unmodified font files are redistributed under the SIL Open Font License 1.1 below. Card index paths in `src/rendering/glyphs.ts` derive from Playfair Display, and the Cel Hero deck's paths in `src/rendering/glyphs-bungee.ts` derive from Bungee (Copyright 2023 The Bungee Project Authors, https://github.com/djrrb/Bungee, SIL Open Font License 1.1, no Reserved Font Name); both retain this attribution; the product does not rename or redistribute a modified font using its reserved name. Fonts are bundled with the extension and are not sold separately.
 
 Versions and copyright statements were read directly from each bundled font’s name table:
 
