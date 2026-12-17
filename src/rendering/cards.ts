@@ -2,6 +2,7 @@ import type { CardAppearance, CardIdentity, Suit, Theme, VisualCard } from '../t
 import { darken, lighten, luminance, metal, mix, rgba, safeHex, svgDataUrl } from './color';
 import { CAP_HEIGHT, glyphs, type Glyph } from './glyphs';
 import { BUNGEE_CAP_HEIGHT, bungeeGlyphs } from './glyphs-bungee';
+import { BODONI_CAP_HEIGHT, bodoniGlyphs, bodoniTextGlyphs } from './glyphs-bodoni';
 import { bone, dogPortrait, paw } from './puppy-art';
 import { BLOSSOM, BOLT, CHIP_MARK, CIRCUIT_TILE, KIRA, PIXEL_SUITS, SIGIL, bitmap, blossom, dotText, fallingPetal, pixelText } from './motifs';
 import { YARN, catPaw, catPortrait, yarn } from './cat-art';
@@ -124,6 +125,7 @@ function faceArt(identity: CardIdentity, appearance: CardAppearance, colors: Pal
   if (appearance.face === 'holo') return holoFace(identity, colors, radius, fourColor);
   if (appearance.face === 'cipher') return cipherFace(identity, colors, radius, fourColor);
   if (appearance.face === 'cel') return celFace(identity, colors, radius, fourColor);
+  if (appearance.face === 'couture') return coutureFace(identity, colors, radius, fourColor);
   const ink = inkFor(identity, colors, fourColor);
   const dark = luminance(colors.paper) < 0.2;
   const style = appearance.face;
@@ -361,6 +363,87 @@ function glyphBlock(ink: string, alert: string): string {
  * Cel Hero's back: a dusk sky in the back colour, rays rising from a gold sun on the
  * horizon, and one big sparkle, inside a gold frame.
  */
+/** Couture's gold: crowns, hairlines and the giant outlined numeral. */
+const COUTURE_GOLD = ['#fff3c8', '#c99a3c', '#ffe6a0'];
+interface ChromeTone { frame: [string, string, string, string]; pale: [string, string, string]; ray: [string, string]; tint: string }
+/** Chrome tinted to the suit's ink: a red chrome for red suits, black chrome for black, and the four-colour inks. */
+function chromeTone(ink: string): ChromeTone {
+  const dark = luminance(ink) < 0.05;
+  const mid = dark ? mix(ink, '#9aa3b5', 0.42) : ink;
+  return {
+    frame: [mix(mid, '#ffffff', 0.82), mid, mix(mid, '#000000', dark ? 0.72 : 0.58), mix(mid, '#ffffff', 0.5)],
+    pale: ['#ffffff', mix(mid, '#ffffff', dark ? 0.82 : 0.76), mix(mid, '#ffffff', dark ? 0.52 : 0.42)],
+    ray: [mix(mid, '#ffffff', 0.28), mix(mid, '#000000', 0.25)],
+    tint: mix(mid, '#000000', 0.78),
+  };
+}
+const foilRays = (cx: number, cy: number, count: number, colours: [string, string]): string => {
+  let rays = '';
+  for (let i = 0; i < count; i++) {
+    const a0 = (i / count) * Math.PI * 2, a1 = a0 + Math.PI / count;
+    rays += `<path d="M${cx} ${cy}L${n(cx + Math.cos(a0) * 140)} ${n(cy + Math.sin(a0) * 140)}L${n(cx + Math.cos(a1) * 140)} ${n(cy + Math.sin(a1) * 140)}Z" fill="${colours[i % 2]}" fill-opacity="${i % 3 ? 0.24 : 0.32}"/>`;
+  }
+  return rays;
+};
+
+/**
+ * Couture (the Chrome room's deck): a chrome frame and foil in the suit's own
+ * colour, so red and black read from across the table; the rank and suit in pale
+ * chrome, lighter than the dark foil; and the value swept huge across the foil in
+ * a hairline gold italic. Courts wear a gold crown and a double gold rule.
+ */
+function coutureFace(identity: CardIdentity, colors: Palette, radius: number, fourColor: boolean): string {
+  const tone = chromeTone(inkFor(identity, colors, fourColor));
+  const court = identity.rank === 'J' || identity.rank === 'Q' || identity.rank === 'K';
+  const ace = identity.rank === 'A', ten = identity.rank === '10';
+  const [suitX, suitY, suitSize] = court ? [58, 80, 32] : ace ? [57, 72, 42] : [57, 73, 38];
+  const inner = Math.max(0, radius - 1.6);
+  // The giant numeral: hairline gold outline, barely filled, bleeding off the card.
+  const big = rankShape(identity.rank, ten ? 4 : 14, 0, ten ? 92 : 102, bodoniGlyphs, BODONI_CAP_HEIGHT, (scale) => ` stroke="url(#gold)" stroke-width="${n(0.55 / scale)}"`);
+  // Drawn twice: a dark outline, then the pale face with a pale stroke that thickens the hairlines for table size.
+  const outline = rankShape(identity.rank, 7.5, 9.5, 22, bodoniTextGlyphs, BODONI_CAP_HEIGHT, (scale) => ` stroke="#05060a" stroke-width="${n(2.6 / scale)}" stroke-linejoin="round"`);
+  const index = rankShape(identity.rank, 7.5, 9.5, 22, bodoniTextGlyphs, BODONI_CAP_HEIGHT, (scale) => ` stroke="url(#pale)" stroke-width="${n(0.9 / scale)}" stroke-linejoin="round"`);
+  const indexSuitX = 7.5 + Math.max(12, Math.min(index.width, 26)) / 2;
+  const indexSuitY = identity.rank === 'Q' || identity.rank === 'J' ? 44.5 : 42.5;
+  const rule = court || ace ? `<rect x="5.2" y="5.2" width="79.6" height="99.6" rx="${n(Math.max(0, inner - 1))}" fill="none" stroke="url(#gold)" stroke-width=".6"/>${court ? `<rect x="6.6" y="6.6" width="76.8" height="96.8" rx="${n(Math.max(0, inner - 2))}" fill="none" stroke="url(#gold)" stroke-width=".3"/>` : ''}` : '';
+  const S = SUIT_PATHS[identity.suit];
+  return `<defs>
+<linearGradient id="frame" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${tone.frame[0]}"/><stop offset=".3" stop-color="${tone.frame[1]}"/><stop offset=".5" stop-color="${tone.frame[0]}"/><stop offset=".75" stop-color="${tone.frame[2]}"/><stop offset="1" stop-color="${tone.frame[3]}"/></linearGradient>
+<linearGradient id="pale" x1="0" y1="0" x2=".35" y2="1"><stop offset="0" stop-color="${tone.pale[0]}"/><stop offset=".55" stop-color="${tone.pale[1]}"/><stop offset="1" stop-color="${tone.pale[2]}"/></linearGradient>
+<linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${COUTURE_GOLD[0]}"/><stop offset=".5" stop-color="${COUTURE_GOLD[1]}"/><stop offset="1" stop-color="${COUTURE_GOLD[2]}"/></linearGradient>
+<linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".45" stop-color="#fff" stop-opacity=".08"/><stop offset=".46" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<radialGradient id="halo"><stop offset=".55" stop-color="#ffe9a8" stop-opacity="0"/><stop offset=".7" stop-color="#ffe9a8" stop-opacity=".6"/><stop offset="1" stop-color="#ffe9a8" stop-opacity="0"/></radialGradient>
+<clipPath id="foil"><rect x="3.4" y="3.4" width="83.2" height="103.2" rx="${n(inner)}"/></clipPath>
+</defs>
+<g data-body="1"><rect width="90" height="110" rx="${n(radius)}" fill="url(#frame)"/><rect x="3.4" y="3.4" width="83.2" height="103.2" rx="${n(inner)}" fill="#0b0c11"/>
+<g clip-path="url(#foil)">${foilRays(suitX, suitY - 4, 40, tone.ray)}<rect width="90" height="110" fill="${tone.tint}" fill-opacity=".5"/>
+<g fill="#fff" fill-opacity=".045">${big.markup}</g>
+<path d="M-10 70L100 20V34L-10 84Z" fill="#fff" fill-opacity=".05"/>${ace ? `<circle cx="${suitX}" cy="${suitY}" r="30" fill="url(#halo)"/>` : ''}</g>${rule}</g>
+${court ? `<g data-part="art" data-id="crown" data-cx=".64" data-cy=".36"><g transform="translate(${suitX} 40) scale(1.45)" fill="url(#gold)" stroke="#05060a" stroke-width=".45" stroke-linejoin="round">${CROWNS[identity.rank]}</g></g>` : ''}
+<g data-part="suit" data-id="suit" data-cx=".64" data-cy=".66"><g transform="translate(${n(suitX + 0.8)} ${n(suitY + 1.4)}) scale(${n(suitSize * 1.18)})"><path d="${S}" fill="#000" fill-opacity=".5"/></g>
+<g transform="translate(${suitX} ${suitY}) scale(${n(suitSize * 1.18)})"><path d="${S}" fill="url(#frame)" stroke="#05060a" stroke-width="${n(0.9 / (suitSize * 1.18))}"/></g>
+<g transform="translate(${suitX} ${suitY}) scale(${suitSize})"><path d="${S}" fill="url(#pale)" stroke="#05060a" stroke-width="${n(0.5 / suitSize)}"/><path d="${S}" fill="url(#gloss)"/></g></g>
+<g data-part="rank" data-id="rank" data-cx=".22" data-cy=".2"><g fill="#05060a">${outline.markup}</g><g fill="url(#pale)">${index.markup}</g></g>
+<g data-part="suit" data-id="index-suit" data-cx=".2" data-cy=".4"><g transform="translate(${n(indexSuitX)} ${indexSuitY}) scale(14.5)"><path d="${S}" fill="url(#pale)" stroke="#05060a" stroke-width="${n(1.4 / 14.5)}" paint-order="stroke"/></g></g>
+<path d="M7.5 ${n(indexSuitY + 9.5)}H${n(7.5 + Math.max(16, Math.min(index.width, 26)))}" stroke="url(#gold)" stroke-width=".5"/>`;
+}
+
+/** Couture's back: neutral silver foil and a chrome medallion holding the four suits, the same on every card. */
+function chromeBack(colors: Palette, radius: number): string {
+  const inner = Math.max(0, radius - 1.6);
+  const suits: [Suit, number, number][] = [['spades', 0, -9.5], ['hearts', 9.5, 0], ['clubs', 0, 9.5], ['diamonds', -9.5, 0]];
+  return `<defs>
+<linearGradient id="frame" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4f7ff"/><stop offset=".3" stop-color="#7d8597"/><stop offset=".5" stop-color="#ffffff"/><stop offset=".75" stop-color="#596173"/><stop offset="1" stop-color="#dfe4ee"/></linearGradient>
+<linearGradient id="pale" x1="0" y1="0" x2=".4" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#dfe3ea"/><stop offset=".52" stop-color="#c3c9d4"/><stop offset="1" stop-color="#f6f7fa"/></linearGradient>
+<clipPath id="foil"><rect x="3.4" y="3.4" width="83.2" height="103.2" rx="${n(inner)}"/></clipPath></defs>
+<g data-body="1"><rect width="90" height="110" rx="${n(radius)}" fill="url(#frame)"/><rect x="3.4" y="3.4" width="83.2" height="103.2" rx="${n(inner)}" fill="#0b0c11"/>
+<g clip-path="url(#foil)">${foilRays(45, 55, 48, ['#b4bccb', '#59606f'])}<rect width="90" height="110" fill="${mix(colors.back, '#000000', 0.6)}" fill-opacity=".35"/><path d="M-10 70L100 20V34L-10 84Z" fill="#fff" fill-opacity=".07"/></g>
+<rect x="7" y="7" width="76" height="96" rx="${n(Math.max(0, inner - 2))}" fill="none" stroke="url(#frame)" stroke-width=".7"/></g>
+<g data-part="art" data-id="medallion" data-cx=".5" data-cy=".5"><circle cx="45" cy="55" r="19" fill="url(#frame)" stroke="#05060a" stroke-width=".8"/><circle cx="45" cy="55" r="16" fill="#0b0c11"/>
+${suits.map(([suit, dx, dy]) => `<g transform="translate(${45 + dx} ${55 + dy}) scale(7.5)"><path d="${SUIT_PATHS[suit]}" fill="${suit === 'hearts' || suit === 'diamonds' ? mix(colors.red, '#ffffff', 0.15) : 'url(#pale)'}"/></g>`).join('')}
+<path d="M45 51.6L48.4 55L45 58.4L41.6 55Z" fill="url(#pale)"/></g>`;
+}
+
 function sunsetBack(colors: Palette, radius: number): string {
   const inner = Math.max(0, radius - 3.2);
   let rays = '';
@@ -385,6 +468,7 @@ ${kira(68, 22, 4, 'fill="#fff"')}${kira(22, 28, 2.6, `fill="${CEL_GOLD}"`)}</g>`
 
 function backArt(appearance: CardAppearance, colors: Palette, radius: number): string {
   if (appearance.back === 'sunset') return sunsetBack(colors, radius);
+  if (appearance.back === 'chrome') return chromeBack(colors, radius);
   const metalTone = metal(colors.accent);
   const line = luminance(colors.back) > 0.45 ? darken(colors.back, 0.45) : metalTone.high;
   const inner = Math.max(0, radius - 3.2);

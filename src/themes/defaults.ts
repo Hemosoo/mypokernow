@@ -134,6 +134,17 @@ export const animeTheme: Theme = room({ id: 'room-anime', name: 'Anime', descrip
   edge: '#1a1033', emblem: 'blossom', glow: '#ffd27a', motif: 'anime', animations: ['deal.afterimage', 'flop.skyfall', 'reveal.thunder', 'reveal.final-strike'], radius: 7 });
 animeTheme.card = { ...animeTheme.card, aura: { enabled: true, color: '#ffd27a', strength: 0.45 } };
 builtInThemes.push(animeTheme);
+/**
+ * Chrome: the Couture deck (suit-coloured chrome frames, pale chrome indices and a
+ * gold italic numeral across the foil) on a matte carbon-fibre table with a chrome
+ * ring around the board, where light drifts slowly across the felt while nobody acts.
+ */
+export const chromeTheme: Theme = room({ id: 'room-chrome', name: 'Chrome', description: 'Suit-coloured chrome cards with gold italic numerals, on carbon fibre with light drifting across it.',
+  felt: '#17181c', rail: '#141518', trim: '#c8cdd8', room: '#08090b', back: '#2a2d34', backStyle: 'chrome', face: 'couture', paper: '#0b0c11', red: '#d0122a', black: '#111318',
+  edge: '#05060a', emblem: 'none', glow: '#e9edf5', motif: 'chrome', animations: ['deal.dealer-flick', 'flop.crystal-spread', 'reveal.spotlight', 'reveal.crystallization'], radius: 5 });
+builtInThemes.push(chromeTheme);
+/** Rooms added with library version 10. */
+export const ROOMS_SINCE_V10: string[] = ['room-chrome'];
 /** Rooms added with library version 8. */
 export const ROOMS_SINCE_V8: string[] = ['room-anime'];
 
@@ -163,7 +174,7 @@ export const builtInTheme = (id: string): Theme | undefined => builtInThemes.fin
 export const DEFAULT_THEME_ID = builtInThemes[0]!.id;
 export function createDefaultTheme(): Theme { return structuredClone(builtInThemes[0]!); }
 export function createDefaultLibrary(): Library {
-  return { version: 9, settings: { enabled: true, reducedMotion: false, speed: 1, activeThemeId: DEFAULT_THEME_ID, effects: defaultEffects(), favorites: [], recent: [] }, themes: structuredClone(builtInThemes) };
+  return { version: 10, settings: { enabled: true, reducedMotion: false, speed: 1, activeThemeId: DEFAULT_THEME_ID, effects: defaultEffects(), favorites: [], recent: [] }, themes: structuredClone(builtInThemes) };
 }
 
 /** Identifiers and timestamp of the three themes shipped before the rooms existed. */

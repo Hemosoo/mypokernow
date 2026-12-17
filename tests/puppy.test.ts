@@ -37,7 +37,7 @@ test('Puppy is a valid built-in theme with a companion, puppy deck, paw table an
   assert.ok(builtInThemes.some((room) => room.id === 'room-puppy'));
   // Other rooms have no companion, except the Cat Café's cat; each keeps its own felt pattern.
   for (const room of builtInThemes.filter((r) => r.id !== 'room-puppy' && r.id !== 'room-cat')) { assert.equal(room.companion, undefined); assert.notEqual(room.table.motif, 'puppy'); }
-  assert.deepEqual(builtInThemes.map((room) => room.table.motif), ['classic', 'neon', 'arcade', 'rain', 'breach', 'puppy', 'cat', 'anime']);
+  assert.deepEqual(builtInThemes.map((room) => room.table.motif), ['classic', 'neon', 'arcade', 'rain', 'breach', 'puppy', 'cat', 'anime', 'chrome']);
   assert.throws(() => validateTheme({ ...structuredClone(puppyTheme), companion: { kind: 'puppy', animations: true, intensity: 'wild', scale: 'medium' } }));
   assert.throws(() => validateTheme({ ...structuredClone(puppyTheme), companion: { kind: 'dog', animations: true, intensity: 'normal', scale: 'medium' } }));
   assert.throws(() => validateTheme({ ...structuredClone(puppyTheme), companion: { kind: 'cat', animations: true, intensity: 'normal', scale: 'medium', catCoat: 'spotted' } }));
@@ -60,7 +60,7 @@ test('library v4 adds the Puppy room once, keeps the owner\'s themes and choice,
   v3.themes = v3.themes.filter((theme) => theme.id !== 'room-puppy');
   v3.settings.activeThemeId = 'room-neon';
   const upgraded = validateLibrary(v3);
-  assert.equal(upgraded.version, 9);
+  assert.equal(upgraded.version, 10);
   assert.equal(upgraded.themes.filter((theme) => theme.id === 'room-puppy').length, 1);
   assert.equal(upgraded.settings.activeThemeId, 'room-neon', 'the active theme is not switched');
   // A theme missing `motif` (saved before this release) reads as classic.

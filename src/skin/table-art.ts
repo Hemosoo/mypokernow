@@ -78,6 +78,11 @@ function sharedDefs(m: Materials, feltClip: string): string {
 <clipPath id="feltClip">${feltClip}</clipPath>
 <pattern id="grid" width="64" height="64" patternUnits="userSpaceOnUse"><path d="M0 .5H64M.5 0V64" fill="none" stroke="${m.high}" stroke-opacity=".34" stroke-width="1"/><circle cx=".5" cy=".5" r="2" fill="${m.spec}" fill-opacity=".55"/></pattern>
 <pattern id="petalfelt" width="170" height="170" patternUnits="userSpaceOnUse" patternTransform="rotate(8)"><g fill="${m.high}" fill-opacity=".5">${fallingPetal(30, 36, 16, -30)}${fallingPetal(120, 70, 13, 40)}${fallingPetal(70, 140, 15, 110)}${fallingPetal(150, 150, 11, -70)}</g><g fill="${m.high}" fill-opacity=".34">${blossom(96, 22, 20, 12)}${blossom(22, 112, 17, -20)}</g></pattern>
+<pattern id="carbonfelt" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="url(#weaveA)"/><rect x="7" y="7" width="7" height="7" fill="url(#weaveA)"/><rect x="7" width="7" height="7" fill="url(#weaveB)"/><rect y="7" width="7" height="7" fill="url(#weaveB)"/></pattern>
+<linearGradient id="weaveA" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity=".5"/><stop offset=".5" stop-color="#fff" stop-opacity=".16"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></linearGradient>
+<linearGradient id="weaveB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity=".6"/><stop offset=".5" stop-color="#fff" stop-opacity=".08"/><stop offset="1" stop-color="#000" stop-opacity=".65"/></linearGradient>
+<linearGradient id="chromering" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#eef1f7"/><stop offset=".35" stop-color="#6a7080"/><stop offset=".55" stop-color="#cfd4de"/><stop offset="1" stop-color="#4b505c"/></linearGradient>
+<linearGradient id="prism" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff5fa2"/><stop offset=".25" stop-color="#ffe066"/><stop offset=".5" stop-color="#5ff2d0"/><stop offset=".75" stop-color="#7d7bff"/><stop offset="1" stop-color="#ff5fa2"/></linearGradient>
 <pattern id="tonefelt" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><circle cx="6" cy="6" r="1.8" fill="${m.high}" fill-opacity=".5"/></pattern>
 <pattern id="pixelfelt" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="4" height="4" fill="${m.feltHigh}" fill-opacity=".55"/><rect x="8" y="8" width="4" height="4" fill="${m.feltHigh}" fill-opacity=".55"/><rect x="8" width="4" height="4" fill="${m.feltLow}" fill-opacity=".35"/><rect y="8" width="4" height="4" fill="${m.feltLow}" fill-opacity=".35"/></pattern>
 <pattern id="scanfelt" width="8" height="6" patternUnits="userSpaceOnUse"><rect width="8" height="2" fill="#000" fill-opacity=".22"/></pattern>
@@ -167,6 +172,13 @@ function puddles(x: number, y: number, w: number, h: number, m: Materials): stri
 ${streak(0.3, m.high)}${streak(0.73, '#ffb84a')}${streak(0.64, '#4fd8ff')}</g>`;
 }
 
+/** Chrome: a polished ring inlaid in the felt around the board, with a faint prism hairline inside it. */
+function chromeRing(shape: (dx: number, dy: number, attrs: string) => string, scale: number): string {
+  return `${shape(0, -2 * scale, `fill="none" stroke="#000" stroke-opacity=".55" stroke-width="${n(9 * scale)}"`)}
+${shape(0, 0, `fill="none" stroke="url(#chromering)" stroke-width="${n(5.5 * scale)}"`)}
+${shape(9 * scale, 8 * scale, `fill="none" stroke="url(#prism)" stroke-opacity=".38" stroke-width="${n(1.4 * scale)}"`)}`;
+}
+
 /** The felt's own pattern for decorative rooms: paw prints, a lit grid, petals, pixels, traces. */
 function feltPattern(motif: TableAppearance['motif'], shape: (attrs: string) => string): string {
   if (motif === 'puppy') return shape('fill="url(#pawfelt)" clip-path="url(#feltClip)" opacity=".5"');
@@ -177,6 +189,8 @@ function feltPattern(motif: TableAppearance['motif'], shape: (attrs: string) => 
   if (motif === 'cat') return shape('fill="url(#catfelt)" clip-path="url(#feltClip)" opacity=".5"');
   // Anime: a manga screentone of fine dots over the felt.
   if (motif === 'anime') return shape('fill="url(#tonefelt)" clip-path="url(#feltClip)" opacity=".55"');
+  // Chrome: a matte carbon-fibre weave.
+  if (motif === 'chrome') return shape('fill="url(#carbonfelt)" clip-path="url(#feltClip)" opacity=".9"');
   return '';
 }
 
@@ -218,7 +232,8 @@ ${table.motif === 'rain' ? puddles(cx - rx, cy - ry, rx * 2, ry * 2, m) : ''}
 ${ellipse(cx, cy, rx + 6, ry + 6, 'fill="none" stroke="#000" stroke-opacity=".62" stroke-width="42" filter="url(#soft)"')}
 ${ellipse(cx, cy - 8, rx, ry, 'fill="none" stroke="#000" stroke-opacity=".3" stroke-width="10" filter="url(#glint)"')}
 ${ellipse(cx, 318, 440, 170, 'fill="#fff" fill-opacity=".06" filter="url(#softer)"')}
-${ellipse(cx, cy, 523, 234, `fill="none" stroke="${m.feltLine}" stroke-opacity=".3" stroke-width="1.6"`)}
+${table.motif === 'chrome' ? chromeRing((dx, dy, attrs) => ellipse(cx, cy, 523 - dx, 234 - dy, attrs), 1)
+    : ellipse(cx, cy, 523, 234, `fill="none" stroke="${m.feltLine}" stroke-opacity=".3" stroke-width="1.6"`)}
 ${cardBoxes(528.9, 312.2, 153, 187, 13.6, puppy || table.motif === 'cat' ? 20 : table.motif === 'arcade' ? 0 : 13, m)}
 ${potWell(820, 214, 246, 65, m)}
 ${emblem(table.emblem, cx, table.inscription.trim() ? 580 : 590, 0.92, m)}
@@ -253,7 +268,8 @@ ${table.motif === 'cat' ? yarnRail((dy, attrs) => rect(44, 66 + dy, 414, 680, 68
 <g clip-path="url(#feltClip)">
 ${rect(53, 78, 396, 656, 58, 'fill="none" stroke="#000" stroke-opacity=".6" stroke-width="26" filter="url(#soft)"')}
 <ellipse cx="251" cy="330" rx="170" ry="210" fill="#fff" fill-opacity=".05" filter="url(#softer)"/>
-${rect(78, 104, 346, 604, 38, `fill="none" stroke="${m.feltLine}" stroke-opacity=".28" stroke-width="1.1"`)}
+${table.motif === 'chrome' ? chromeRing((dx, dy, attrs) => rect(78 + dx, 104 + dy, 346 - dx * 2, 604 - dy * 2, 38, attrs), 0.55)
+    : rect(78, 104, 346, 604, 38, `fill="none" stroke="${m.feltLine}" stroke-opacity=".28" stroke-width="1.1"`)}
 ${cardBoxes(67.5, 382, 74.5, 91.1, 6.6, 7, m)}
 ${potWell(193, 309, 113, 35, m)}
 ${emblem(table.emblem, 251, table.inscription.trim() ? 612 : 622, 0.62, m)}
@@ -261,6 +277,36 @@ ${inscription(table.inscription, 251, 654, 10, m)}
 </g>
 </svg>`;
 }
+
+/**
+ * Chrome's idle motion: light only, on a layer of its own behind PokerNow's
+ * seats and cards. A glint runs around the chrome ring, a soft rake of light
+ * crosses the weave and the prism hairline breathes. Nothing PokerNow draws or
+ * listens to moves. The shapes match the table art exactly.
+ */
+function idleSvg(width: number, height: number, ring: (attrs: string) => string, felt: (attrs: string) => string, rake: number): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">
+<style>
+.glint{animation:glint 9s linear infinite}
+.rake{animation:rake 13s ease-in-out infinite}
+.prism{animation:prism 7s ease-in-out infinite}
+@keyframes glint{to{stroke-dashoffset:-1000}}
+@keyframes rake{0%{transform:translateX(-${n(rake)}px)}55%,100%{transform:translateX(${n(width + rake)}px)}}
+@keyframes prism{0%,100%{opacity:.05}50%{opacity:.5}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<defs><clipPath id="feltClip">${felt('')}</clipPath>
+<linearGradient id="rakeLight" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".07"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<linearGradient id="prism" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff5fa2"/><stop offset=".25" stop-color="#ffe066"/><stop offset=".5" stop-color="#5ff2d0"/><stop offset=".75" stop-color="#7d7bff"/><stop offset="1" stop-color="#ff5fa2"/></linearGradient></defs>
+<g clip-path="url(#feltClip)"><g class="rake"><rect x="${n(-rake)}" y="${n(-height * 0.3)}" width="${n(rake)}" height="${n(height * 1.6)}" fill="url(#rakeLight)" transform="rotate(-24 ${n(-rake / 2)} ${n(height / 2)})"/></g></g>
+${ring(`class="prism" fill="none" stroke="url(#prism)" stroke-width="${n(width / 900)}"`)}
+${ring(`class="glint" pathLength="1000" fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="${n(width / 520)}" stroke-linecap="round" stroke-dasharray="34 966"`)}
+</svg>`;
+}
+export const landscapeIdleUrl = (): string => svgDataUrl(idleSvg(1889, 892,
+  (attrs) => `<ellipse cx="945" cy="418" rx="523" ry="234" ${attrs}/>`, (attrs) => `<ellipse cx="945" cy="418" rx="600" ry="292" ${attrs}/>`, 420));
+export const portraitIdleUrl = (): string => svgDataUrl(idleSvg(540, 859,
+  (attrs) => `<rect x="78" y="104" width="346" height="604" rx="38" ${attrs}/>`, (attrs) => `<rect x="57" y="82" width="388" height="648" rx="54" ${attrs}/>`, 200));
 
 export const landscapeTableUrl = (table: TableAppearance): string => svgDataUrl(landscapeTableSvg(table));
 export const portraitTableUrl = (table: TableAppearance): string => svgDataUrl(portraitTableSvg(table));
