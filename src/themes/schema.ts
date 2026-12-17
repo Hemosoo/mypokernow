@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Library, Street, Theme } from '../types';
 import { getPreset } from '../animation/registry';
 import { SHOWPIECE_UPGRADES } from '../animation/presets/showpiece';
-import { builtInThemes, DEFAULT_THEME_ID, defaultEffects, LEGACY_BUILT_IN, ROOMS_SINCE_V4, ROOMS_SINCE_V5, ROOMS_SINCE_V6, ROOMS_SINCE_V8, RETIRED_ROOMS, BUILT_IN_TIMESTAMP, CLASSIC_COLOURWAYS, builtInTheme, colourwayOf } from './defaults';
+import { builtInThemes, DEFAULT_THEME_ID, defaultEffects, LEGACY_BUILT_IN, ROOMS_SINCE_V4, ROOMS_SINCE_V5, ROOMS_SINCE_V6, ROOMS_SINCE_V8, ROOMS_SINCE_V10, RETIRED_ROOMS, BUILT_IN_TIMESTAMP, CLASSIC_COLOURWAYS, builtInTheme, colourwayOf } from './defaults';
 
 const hex = z.string().regex(/^#[0-9a-f]{6}$/i, 'Use a 6-digit colour code such as #1a7f4b');
 const asset = z.string().regex(/^asset:[a-zA-Z0-9-]{1,80}$/).optional();
@@ -19,15 +19,15 @@ export const themeSchema = z.object({
   createdAt: z.string().datetime(), updatedAt: z.string().datetime(),
   card: z.object({
     aura: z.object({enabled:z.boolean(),color:hex,strength:finite(0,1)}).strict().default({enabled:true,color:'#d4b274',strength:0.4}),
-    face: z.enum(['classic', 'modern', 'midnight', 'native', 'puppy', 'neon', 'sakura', 'pixel', 'holo', 'cipher', 'cat', 'cel']),
-    back: z.enum(['crosshatch', 'diamonds', 'solid', 'image', 'paws', 'circuit', 'petals', 'pixel', 'holo', 'glyph', 'yarn', 'burst', 'sunset']),
+    face: z.enum(['classic', 'modern', 'midnight', 'native', 'puppy', 'neon', 'sakura', 'pixel', 'holo', 'cipher', 'cat', 'cel', 'couture']),
+    back: z.enum(['crosshatch', 'diamonds', 'solid', 'image', 'paws', 'circuit', 'petals', 'pixel', 'holo', 'glyph', 'yarn', 'burst', 'sunset', 'chrome']),
     backColor: hex, backImage: asset, faceColor: hex, redColor: hex, blackColor: hex, borderColor: hex,
     borderRadius: finite(0, 14), shadow: finite(0, 1),
   }).strict(),
   table: z.object({
     feltColor: hex, railColor: hex, backgroundColor: hex, backgroundImage: asset,
     trimColor: hex, inscription, emblem: z.enum(['spade', 'crown', 'laurel', 'paw', 'blossom', 'bolt', 'coin', 'sigil', 'chip', 'yarn', 'none']),
-    motif: z.enum(['classic', 'puppy', 'neon', 'sakura', 'arcade', 'rain', 'breach', 'cat', 'anime']).default('classic'),
+    motif: z.enum(['classic', 'puppy', 'neon', 'sakura', 'arcade', 'rain', 'breach', 'cat', 'anime', 'chrome']).default('classic'),
   }).strict(),
   board: z.object({ color: hex, highlight: hex, spacing: finite(0, 32), shadow: finite(0, 1) }).strict(),
   animations: z.object({ deal: assignment, flop: assignment, turn: assignment, river: assignment }).strict(),
@@ -43,7 +43,7 @@ export const themeSchema = z.object({
 const effectsSchema = z.object({ chips: z.boolean(), celebrations: z.boolean(), moments: z.boolean(), ambience: z.boolean(),
   winSize: z.enum(['quiet', 'balanced', 'loud']).default('balanced'), othersWins: z.boolean().default(true) }).strict();
 export const librarySchema = z.object({
-  version: z.literal(9),
+  version: z.literal(10),
   settings: z.object({ enabled: z.boolean(), reducedMotion: z.boolean(), speed: finite(0.25, 3), activeThemeId: z.string().min(1).max(100), effects: effectsSchema,
     favorites: z.array(z.string().regex(/^[a-z0-9.-]{1,80}$/)).max(64).default([]),
     recent: z.array(z.string().regex(/^[a-zA-Z0-9-]{1,100}$/)).max(12).default([]),
@@ -199,6 +199,36 @@ function refreshAnimeDeck(library: Loose): Loose {
   return { ...library, version: 9, themes: refreshed };
 }
 
+/**
+ * Version 10 finishes retiring Obsidian, Rouge, Riviera and Sakura. Version 7 kept
+ * any copy that had ever been changed, even by one slider, and those copies stayed
+ * behind under the owner's themes. Now every copy still carrying a retired room's id
+ * goes; themes the owner made or duplicated have ids of their own and are untouched.
+ * If one was in use, Classic takes over, wearing that room's colourway unless the
+ * owner has edited Classic (their edits are never overwritten).
+ */
+function retireLeftoverRooms(library: Loose): Loose {
+  const themes = Array.isArray(library.themes) ? library.themes : [];
+  const settings: Loose = isObject(library.settings) ? library.settings : {};
+  const retired = (theme: unknown): boolean => isObject(theme) && typeof theme.id === 'string' && theme.id in RETIRED_ROOMS;
+  if (!themes.some(retired)) return library;
+  const kept = themes.filter((theme) => !retired(theme));
+  let active = settings.activeThemeId;
+  if (typeof active === 'string' && active in RETIRED_ROOMS) {
+    const look = CLASSIC_COLOURWAYS.find((item) => item.id === RETIRED_ROOMS[active as string])?.look;
+    let index = kept.findIndex((theme) => isObject(theme) && theme.id === 'room-monte-carlo');
+    if (index < 0 && kept.length < 100) { kept.unshift(structuredClone(builtInTheme('room-monte-carlo'))); index = 0; }
+    // Classic wears the retired room's colourway only if it is untouched; an edited Classic keeps every edit.
+    const untouched = index >= 0 && (kept[index] as Loose).updatedAt === BUILT_IN_TIMESTAMP;
+    if (untouched && look) kept[index] = { ...(kept[index] as Loose), ...structuredClone(look) };
+    active = index >= 0 ? 'room-monte-carlo' : undefined;
+  }
+  const ids = new Set(kept.map((theme) => (isObject(theme) ? theme.id : undefined)));
+  const recent = Array.isArray(settings.recent) ? settings.recent.filter((id) => ids.has(id)) : settings.recent;
+  const favorites = Array.isArray(settings.favorites) ? settings.favorites.filter((id) => ids.has(id)) : settings.favorites;
+  return { ...library, themes: kept, settings: { ...settings, ...(active ? { activeThemeId: active } : {}), ...(recent ? { recent } : {}), ...(favorites ? { favorites } : {}) } };
+}
+
 export function migrateLibrary(value: unknown): unknown {
   let library = migrateLibraryV1(value);
   if (isObject(library) && library.version === 2 && Array.isArray(library.themes)) library = { ...library, version: 3, themes: library.themes.map(upgradeAssignments) };
@@ -208,6 +238,7 @@ export function migrateLibrary(value: unknown): unknown {
   if (isObject(library) && library.version === 6 && Array.isArray(library.themes)) library = foldClassicRooms(library);
   if (isObject(library) && library.version === 7 && Array.isArray(library.themes)) library = addNewRooms(library, ROOMS_SINCE_V8, 8);
   if (isObject(library) && library.version === 8 && Array.isArray(library.themes)) library = refreshAnimeDeck(library);
+  if (isObject(library) && library.version === 9 && Array.isArray(library.themes)) library = addNewRooms(retireLeftoverRooms(library), ROOMS_SINCE_V10, 10);
   return library;
 }
 

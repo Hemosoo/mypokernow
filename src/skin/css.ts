@@ -2,7 +2,7 @@ import type { Rank, Suit, Theme } from '../types';
 import { artOptions, cardDataUrl, CARD_HEIGHT, CARD_WIDTH } from '../rendering/cards';
 import { puckSvg } from '../rendering/chips';
 import { darken, lighten, metal, mix, rgba, safeHex, shade, svgDataUrl } from '../rendering/color';
-import { landscapeTableUrl, portraitTableUrl, roomPatternUrl } from './table-art';
+import { landscapeIdleUrl, landscapeTableUrl, portraitIdleUrl, portraitTableUrl, roomPatternUrl } from './table-art';
 
 /**
  * The live skin: one stylesheet scoped to `html[data-pnc-skin]`, written
@@ -121,6 +121,7 @@ ${ROOT} .owner-table-name{color:${rgba(trim.high, 0.82)};font-family:var(--pnc-s
 /* Table */
 ${ROOT}.landscape .table:not(.red){background-image:var(--pnc-table-l) !important;background-size:100% 100%;background-position:center}
 ${ROOT}.portrait .table:not(.red){background-image:var(--pnc-table-p) !important}
+${table.motif === 'chrome' ? idleRules() : ''}
 
 /* Pot */
 ${ROOT} .table-pot-size .main-value{font-family:var(--pnc-serif);font-weight:700;font-size:1.2rem;letter-spacing:.012em;font-variant-numeric:lining-nums tabular-nums;font-feature-settings:"lnum","tnum";color:var(--pnc-trim-hi);background:linear-gradient(180deg,var(--pnc-trim-spec) 8%,var(--pnc-trim-hi) 46%,var(--pnc-trim) 78%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 .05rem .04rem rgba(0,0,0,.7));padding:0}
@@ -249,6 +250,25 @@ ${ROOT} *,${ROOT} *::before,${ROOT} *::after{animation-duration:.01ms !important
 ${ROOT}[data-pnc-motion="reduced"] *,${ROOT}[data-pnc-motion="reduced"] *::before,${ROOT}[data-pnc-motion="reduced"] *::after{animation-duration:.01ms !important;animation-iteration-count:1 !important}
 `;
 }
+
+/**
+ * Chrome's idle motion. The light lives on the table's own ::before, painted
+ * under every seat and card and never hit-tested, and sways a fraction of a
+ * degree in 3D. The board's cards catch a foil glint one after another. Reduced
+ * motion (the setting or the system's) turns all of it off.
+ */
+function idleRules(): string {
+  return `@keyframes pnc-sway{0%,100%{transform:perspective(1400px) rotateX(1.6deg) rotateY(-.9deg)}50%{transform:perspective(1400px) rotateX(.3deg) rotateY(.9deg)}}
+@keyframes pnc-glint{0%{background-position:140% 0}14%,100%{background-position:-40% 0}}
+${ROOT}.landscape .table:not(.red)::before,${ROOT}.portrait .table:not(.red)::before{content:"";position:absolute;inset:0;pointer-events:none;background-size:100% 100%;background-repeat:no-repeat;transform-origin:50% 48%;animation:pnc-sway 16s ease-in-out infinite;will-change:transform}
+${ROOT}.landscape .table:not(.red)::before{background-image:url("${landscapeIdleUrl()}")}
+${ROOT}.portrait .table:not(.red)::before{background-image:url("${portraitIdleUrl()}")}
+${ROOT} .table-cards .card-container.up .card::after{animation:pnc-foil 1.1s var(--pnc-ease) .12s 1 both,pnc-glint 8s ease-in-out 3s infinite}
+${[2, 3, 4, 5].map((index) => `${ROOT} .table-cards .card-container.up:nth-child(${index}) .card::after{animation-delay:.12s,${n2(3 + (index - 1) * 0.28)}s}`).join('\n')}
+${ROOT}[data-pnc-motion="reduced"] .table::before{display:none}
+@media (prefers-reduced-motion:reduce){${ROOT} .table::before{display:none}}`;
+}
+const n2 = (value: number): string => Number(value.toFixed(2)).toString();
 
 /** Accent tones the stage reuses so overlay effects match the stylesheet. */
 export function skinTones(theme: Theme): { trim: ReturnType<typeof metal>; glow: string; felt: string; feltHigh: string } {
