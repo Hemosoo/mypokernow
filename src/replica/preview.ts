@@ -34,7 +34,9 @@ let settings: Settings = createDefaultLibrary().settings;
 type AnimationListener = (handle: AnimationHandle, event?: VisualEvent) => void;
 let salonState = 'off';
 let animationListener: AnimationListener | undefined;
-const runtime = new Runtime({ document, fontBase: './fonts', allowAnyLocation: true, preloadCinema: true, onAnimation: (handle, event) => animationListener?.(handle, event), loadCompanion: () => import('../puppy'), loadSalon: () => import('../salon'), salonAssets: './salon', onSalon: (state, detail) => { salonState = detail ? `${state}: ${detail}` : state; } });
+const runtime = new Runtime({ document, fontBase: './fonts', allowAnyLocation: true, preloadCinema: true, onAnimation: (handle, event) => animationListener?.(handle, event), loadCompanion: () => import('../puppy'), loadSalon: () => import('../salon'), salonAssets: './salon',
+  // Recordings and tests choose the room's quality in the address; nothing is remembered here.
+  salonPreferences: { read: async () => ({ quality: params.get('quality') ?? 'auto', show: params.get('show') === '1' }), write: () => {} }, onSalon: (state, detail) => { salonState = detail ? `${state}: ${detail}` : state; } });
 let theme = builtInThemes[0]!;
 runtime.configure(theme, settings);
 
@@ -146,7 +148,7 @@ function companionAt(): { x: number; y: number } | undefined { const debug = run
 /** The studio's close-up zoom, so the companion renders sharply while enlarged. */
 function companionZoom(factor: number): void { runtime.companionZoom(factor); }
 Object.assign(globalThis, { __pncReplica: {
-  scenario, runtime, cinemaReady: () => Boolean(getCinema()), salon: () => runtime.salonDebug(), salonState: () => salonState, aim: (yaw: number, pitch: number, lean?: number) => runtime.salonAim(yaw, pitch, lean), get settings() { return settings; }, get theme() { return theme; }, play, hand, loop, stop, rest, configure, setPlayers, companion, companionAt, companionZoom, win,
+  scenario, runtime, cinemaReady: () => Boolean(getCinema()), salon: () => runtime.salonDebug(), salonState: () => salonState, aim: (yaw: number, pitch: number, lean?: number) => runtime.salonAim(yaw, pitch, lean), step: (dt: number, count?: number) => runtime.salonStep(dt, count), get settings() { return settings; }, get theme() { return theme; }, play, hand, loop, stop, rest, configure, setPlayers, companion, companionAt, companionZoom, win,
   onAnimation(listener: AnimationListener | undefined) { animationListener = listener; },
 } });
 window.addEventListener('pagehide', () => { stop(); runtime.dispose(); }, { once: true });

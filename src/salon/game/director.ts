@@ -3,7 +3,8 @@ import type { TableState } from '../../adapter/pokernow/table-state';
 import type { SalonManifest, Station } from '../engine/assets';
 import { Card, CARD, CardStock, lying } from '../props/cards';
 import { ChipField, piles, type ChipPose } from '../props/chips';
-import { boardSpot, LAYOUT, reach } from './seating';
+import type { Sound } from '../audio/foley';
+import { betOf, boardSpot, cardsOf, LAYOUT, reach, stackOf } from './seating';
 import { out, Show, smooth } from './show';
 import { happenings, viewOf, type Happening, type Sitter, type View } from './view';
 
@@ -19,8 +20,13 @@ export interface Cast {
   join(chair: number): void;
   leave(chair: number): void;
   win(chair: number, delay: number): void;
+  allIn(chair: number, delay: number): void;
+  /** Mix the deck; `length` seconds are available for it. */
+  shuffle(delay: number, length: number): void;
+  /** Something worth turning your own head for. */
+  regard(chair: number, delay: number): void;
 }
-export type Cue = 'slide' | 'flip' | 'chips' | 'chip' | 'sweep' | 'push' | 'tap' | 'shuffle' | 'turn' | 'chair';
+export type Cue = Sound;
 export interface DirectorHooks { cast?: Partial<Cast>; cue?(name: Cue, x: number, z: number, strength?: number): void }
 
 const hash = (n: number): number => { const s = Math.sin(n * 91.7 + 11.3) * 24634.6345; return s - Math.floor(s); };
@@ -47,6 +53,7 @@ export class Director {
   /** Amounts each pile was last laid out for, so nothing is rebuilt without need. */
   private readonly amounts = new Map<string, number>();
   private quiet = 0;
+  private mix = 0;
   private seed = 0;
   /** How far your cards are peeled up, 0–1. Driven by your hands. */
   peel = 0;
@@ -58,7 +65,8 @@ export class Director {
   }
 
   get view(): View | undefined { return this.last?.view; }
-  hero(): Card[] { return this.holes.get(0) ?? []; }
+  /** Your own cards; none while you are only watching. */
+  hero(): Card[] { return this.last?.view.spectator ? [] : this.holes.get(0) ?? []; }
   boardCards(): Card[] { return this.board; }
   seat(chair: number): Station { return this.seats[chair]!; }
   surface(): number { return this.top; }
@@ -73,6 +81,8 @@ export class Director {
     if (!before) { this.layout(); return; }
     const events = happenings(before, next);
     if (events === 'reset') { this.layout(); return; }
+    // How long the dealer may take over the deck: a proper wash between hands, one riffle when the next is already being dealt, none when you are being waited for.
+    this.mix = !events.some((event) => event.type === 'deal') ? 1.9 : [...next.view.sitters.values()].some((sitter) => sitter.you && sitter.deciding) ? 0 : 0.95;
     let delay = 0;
     for (const event of events) delay = this.play(event, next.view, delay);
     this.reveal(next.view);
@@ -89,13 +99,12 @@ export class Director {
 
   /* ---- where things belong ---- */
   private holeAt(chair: number, index: number, count: number): { x: number; z: number; turn: number } {
-    const spread = Math.min(LAYOUT.cardGap, 0.14 / Math.max(1, count)), offset = (index - (count - 1) / 2) * spread, spot = reach(this.seat(chair), LAYOUT.cards + (index % 2) * 0.004, -0.035 + offset);
+    const spread = Math.min(LAYOUT.cardGap, 0.14 / Math.max(1, count)), offset = (index - (count - 1) / 2) * spread, spot = reach(this.seat(chair), cardsOf(chair) + (index % 2) * 0.004, -0.035 + offset);
     // Yours lie with the end you lift towards you.
     return { x: spot.x + (chair === 0 ? 0.03 : 0), z: spot.z, turn: spot.turn + (chair === 0 ? Math.PI : 0) + (index - (count - 1) / 2) * -0.07 + wander(chair * 7 + index, 0.03) };
   }
-  /** At your right hand; yours go to your left, clear of the buttons in the corner of the screen. */
-  private stackAt(chair: number): { x: number; z: number; turn: number } { return reach(this.seat(chair), LAYOUT.stack, chair === 0 ? -LAYOUT.stackRight - 0.03 : LAYOUT.stackRight); }
-  private betAt(chair: number): { x: number; z: number; turn: number } { return reach(this.seat(chair), LAYOUT.bet, 0.02); }
+  private stackAt(chair: number): { x: number; z: number; turn: number } { const { inward, right } = stackOf(chair); return reach(this.seat(chair), inward, right); }
+  private betAt(chair: number): { x: number; z: number; turn: number } { return reach(this.seat(chair), betOf(chair), 0.02); }
   private potAt(): { x: number; z: number; turn: number } { return { ...LAYOUT.pot, turn: 0 }; }
   /** Points the page's own labels can be pinned to. */
   anchor(kind: 'bet' | 'pot' | 'stack', chair = 0): Vector3 {
@@ -142,10 +151,11 @@ export class Director {
       case 'collect': return this.collect(event.bets, view, delay);
       case 'deal': return this.deal(event.chairs, event.each, view, delay);
       case 'board': return this.street(event.from, event.to, view, delay);
-      case 'show': this.showdown(event.chair, delay); return delay + 0.15;
+      case 'show': cast?.regard?.(event.chair, delay); this.showdown(event.chair, delay); return delay + 0.15;
       case 'award': return this.award(event.chairs, view, delay);
       case 'clear': return this.clear(delay);
-      case 'all-in': case 'turn': return delay;
+      case 'all-in': cast?.allIn?.(event.chair, delay); cast?.regard?.(event.chair, delay); return delay;
+      case 'turn': return delay;
     }
   }
 
@@ -158,7 +168,7 @@ export class Director {
   }
 
   private deal(chairs: number[], each: number, view: View, delay: number): number {
-    const { cast, cue } = this.hooks, gap = Math.max(0.1, Math.min(0.2, 2.8 / (chairs.length * each)));
+    const { cast, cue } = this.hooks, gap = Math.max(0.085, Math.min(0.15, 2.1 / (chairs.length * each)));
     // Anything still lying in front of these players belongs to an older hand.
     for (const chair of chairs) { for (const card of this.holes.get(chair) ?? []) card.remove(); this.holes.set(chair, []); }
     let n = 0;
@@ -237,7 +247,7 @@ export class Director {
   private showdown(chair: number, delay: number): void {
     const cards = this.holes.get(chair) ?? [];
     cards.forEach((card, index) => {
-      const at = this.holeAt(chair, index, cards.length), forward = reach(this.seat(chair), LAYOUT.cards + 0.07, -0.035 + (index - (cards.length - 1) / 2) * 0.1), y = this.top + index * CARD.thickness;
+      const at = this.holeAt(chair, index, cards.length), forward = reach(this.seat(chair), cardsOf(chair) + 0.07, -0.035 + (index - (cards.length - 1) / 2) * 0.1), y = this.top + index * CARD.thickness;
       this.carry(card, { ...at, flip: 0, y }, { x: forward.x, z: forward.z, turn: forward.turn, flip: 1, y }, delay + index * 0.08, 0.42, 0.02, 0);
     });
     if (cards.length) this.show.at(delay + 0.15, () => this.hooks.cue?.('flip', this.seat(chair).x, this.seat(chair).z));
@@ -257,18 +267,18 @@ export class Director {
     const cards = this.everyCard().filter((card) => card.mesh.parent); this.holes.clear(); this.board = [];
     cards.forEach((card, index) => this.toss(card, delay + index * 0.012, LAYOUT.deck, 0.42));
     this.show.at(delay + 0.05, () => { this.hooks.cue?.('sweep', 0, LAYOUT.deck.z, 0.4); this.stand('pot', this.last?.view.pot ?? 0); });
-    this.show.at(delay + 0.6, () => this.hooks.cue?.('shuffle', 0, LAYOUT.deck.z)); this.hooks.cast?.gather?.(delay);
-    return delay + 0.7;
+    this.hooks.cast?.gather?.(delay); if (this.mix > 0) this.hooks.cast?.shuffle?.(delay + 0.75, this.mix);
+    return delay + (this.mix > 0 && this.mix < 1 ? 0.75 + this.mix : 0.6);
   }
 
   /* ---- the dealer button ---- */
   private makePuck(document: Document): Mesh {
     const canvas = document.createElement('canvas'); canvas.width = canvas.height = 256; const pen = canvas.getContext('2d')!; pen.fillStyle = '#f3ecdc'; pen.fillRect(0, 0, 256, 256); pen.strokeStyle = '#a77b2c'; pen.lineWidth = 7; pen.beginPath(); pen.arc(128, 128, 112, 0, 7); pen.stroke(); pen.lineWidth = 2; pen.beginPath(); pen.arc(128, 128, 100, 0, 7); pen.stroke();
-    pen.fillStyle = '#1b1410'; pen.textAlign = 'center'; pen.textBaseline = 'middle'; pen.font = '800 46px Georgia, "Times New Roman", serif'; pen.fillText('DEALER', 128, 132, 178);
+    pen.fillStyle = '#1b1410'; pen.textAlign = 'center'; pen.textBaseline = 'middle'; pen.font = '900 66px Georgia, "Times New Roman", serif'; pen.fillText('DEALER', 128, 132, 190);
     const map = new CanvasTexture(canvas); map.colorSpace = SRGBColorSpace; map.center.set(0.5, 0.5); map.rotation = -Math.PI / 2;
-    const face = new MeshStandardMaterial({ map, roughness: 0.3 }), rim = new MeshStandardMaterial({ color: 0xefe6d2, roughness: 0.35 }), puck = new Mesh(new CylinderGeometry(0.036, 0.0365, 0.011, 48), [rim, face, face]); puck.castShadow = puck.receiveShadow = true; return puck;
+    const face = new MeshStandardMaterial({ map, color: 0xc8c8c8, roughness: 0.4 }), rim = new MeshStandardMaterial({ color: 0xefe6d2, roughness: 0.35 }), puck = new Mesh(new CylinderGeometry(0.036, 0.0365, 0.011, 48), [rim, face, face]); puck.castShadow = puck.receiveShadow = true; return puck;
   }
-  private puckAt(chair: number): { x: number; z: number; turn: number } { return reach(this.seat(chair), LAYOUT.button, LAYOUT.buttonRight); }
+  private puckAt(chair: number): { x: number; z: number; turn: number } { return { ...reach(this.seat(chair), LAYOUT.button, LAYOUT.buttonRight), /* Printed for you to read, wherever it is. */ turn: wander(chair + 40, 0.12) }; }
   private placePuck(chair: number | undefined): void { this.puck.visible = chair !== undefined; if (chair === undefined) return; const at = this.puckAt(chair); this.puck.position.set(at.x, this.top + 0.0056, at.z); this.puck.rotation.y = at.turn; }
   private slidePuck(chair: number): void {
     if (!this.puck.visible) { this.placePuck(chair); return; }

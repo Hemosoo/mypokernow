@@ -10,7 +10,7 @@ import type { PeopleManifest, PersonSpec } from './motion';
  * the eye actually notices at conversation distance.
  */
 // Diffuse only: a highlight past the terminator would sparkle.
-const SOFT_SKIN = ShaderChunk.lights_physical_pars_fragment.replace(/reflectedLight\.directDiffuse \+= irradiance \* BRDF_Lambert/, () => 'vec3 salonWrap = vec3( 0.34, 0.13, 0.07 ); reflectedLight.directDiffuse += saturate( ( dot( geometryNormal, directLight.direction ) + salonWrap ) / ( 1.0 + salonWrap ) ) * directLight.color * BRDF_Lambert');
+const SOFT_SKIN = ShaderChunk.lights_physical_pars_fragment.replace(/reflectedLight\.directDiffuse \+= irradiance \* BRDF_Lambert/, () => 'vec3 salonWrap = vec3( 0.2, 0.09, 0.055 ); reflectedLight.directDiffuse += saturate( ( dot( geometryNormal, directLight.direction ) + salonWrap ) / ( 1.0 + salonWrap ) ) * directLight.color * BRDF_Lambert');
 if (SOFT_SKIN === ShaderChunk.lights_physical_pars_fragment) throw new Error('Salon shader hook missing: skin');
 
 export async function dress(assets: Assets, manifest: PeopleManifest, person: PersonSpec, size: number): Promise<Body> {

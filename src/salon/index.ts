@@ -8,10 +8,15 @@ import { Look } from './engine/look';
 import { Post } from './engine/post';
 import { Director, type Cast } from './game/director';
 import { ease } from './engine/head';
+import { Speaker } from './audio/speaker';
+import type { Sound } from './audio/foley';
+import { Menu } from './hud/menu';
 import { Plates } from './hud/plates';
+import type { View } from './game/view';
+import { clean, DEFAULTS, type Preferences } from './preferences';
 import { Crowd, HOLD } from './people/crowd';
 import type { Card, Pose } from './props/cards';
-import type { Quality, Salon, SalonDebug, SalonOptions } from './types';
+import type { Salon, SalonDebug, SalonOptions } from './types';
 import { Room } from './world/room';
 
 export type { Salon, SalonModule, SalonOptions } from './types';
@@ -20,9 +25,10 @@ export type { Salon, SalonModule, SalonOptions } from './types';
 export function createSalon(options: SalonOptions): Salon { return new SalonScene(options); }
 
 /** The director is built before anyone has arrived, so its cues are passed on to whoever is there by then. */
-const castHooks = (crowd: () => Crowd | undefined): Cast => ({
+const castHooks = (crowd: () => Crowd | undefined, regard: Cast['regard']): Cast => ({
+  regard,
   pitch: (chair, delay) => crowd()?.pitch(chair, delay), street: (cards, delay, from) => crowd()?.street(cards, delay, from), gather: (delay) => crowd()?.gather(delay), push: (chair, delay) => crowd()?.push(chair, delay),
-  bet: (chair, delay, big) => crowd()?.bet(chair, delay, big), fold: (chair, delay) => crowd()?.fold(chair, delay), check: (chair, delay) => crowd()?.check(chair, delay), win: (chair, delay) => crowd()?.win(chair, delay), join: (chair) => crowd()?.join(chair), leave: (chair) => crowd()?.leave(chair),
+  bet: (chair, delay, big) => crowd()?.bet(chair, delay, big), fold: (chair, delay) => crowd()?.fold(chair, delay), check: (chair, delay) => crowd()?.check(chair, delay), win: (chair, delay) => crowd()?.win(chair, delay), allIn: (chair, delay) => crowd()?.allIn(chair, delay), shuffle: (delay, length) => crowd()?.shuffle(delay, length), join: (chair) => crowd()?.join(chair), leave: (chair) => crowd()?.leave(chair),
 });
 
 const X = new Vector3(1, 0, 0), Z = new Vector3(0, 0, 1);
@@ -48,7 +54,9 @@ class SalonScene implements Salon {
   private readonly camera = new PerspectiveCamera(50, 16 / 9, 0.02, 40);
   private readonly governor = new Governor();
   private tier: Tier = TIERS.medium;
-  private wanted: Quality | 'auto' = 'auto';
+  private prefs: Preferences = DEFAULTS;
+  private speaker: Speaker | undefined;
+  private menu: Menu | undefined;
   private reduced = false;
   private request = 0;
   private last = 0;
@@ -77,13 +85,14 @@ class SalonScene implements Salon {
   }
 
   private async open(): Promise<void> {
+    this.prefs = clean(await this.options.preferences?.read().catch(() => undefined)); if (this.disposed) return;
     let renderer: WebGLRenderer;
     try { renderer = new WebGLRenderer({ canvas: this.canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false }); }
     catch { this.fail('This browser cannot draw 3D (WebGL is unavailable).'); return; }
     this.renderer = renderer;
     renderer.outputColorSpace = SRGBColorSpace; renderer.toneMapping = NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap; renderer.info.autoReset = false;
     const gl = renderer.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info');
-    this.tier = TIERS[this.wanted === 'auto' ? guessTier(info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '', this.view.navigator.hardwareConcurrency || 4) : this.wanted];
+    this.tier = TIERS[this.prefs.quality === 'auto' ? guessTier(info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '', this.view.navigator.hardwareConcurrency || 4) : this.prefs.quality];
     this.assets.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     const lost = (event: Event): void => { event.preventDefault(); this.fail('The graphics card dropped the scene.'); };
     this.canvas.addEventListener('webglcontextlost', lost); this.undo.push(() => this.canvas.removeEventListener('webglcontextlost', lost));
@@ -94,12 +103,14 @@ class SalonScene implements Salon {
     if (this.disposed) return;
     this.room = room;
     const you = manifest.seats[0]!;
-    this.head = new Head({ x: you.x + you.nx * 0.2, y: 1.29, z: you.z + you.nz * 0.17 }); this.head.still = this.reduced;
+    this.head = new Head({ x: you.x + you.nx * 0.2, y: 1.29, z: you.z + you.nz * 0.17 }); this.head.still = this.reduced || !this.prefs.sway;
     this.camera.rotation.order = 'YXZ';
-    const director = new Director(this.options.document, room.scene, manifest, this.assets.anisotropy, { cast: { ...castHooks(() => this.crowd) } }); this.director = director;
-    const crowd = new Crowd(this.assets, manifest, room.scene, () => director, this.tier.rich ? 1024 : 512); this.crowd = crowd;
-    const head = new Vector3(), seats = manifest.seats;
-    this.plates = new Plates(this.options.document, { head: (chair) => head.set(seats[chair]!.x + seats[chair]!.nx * 0.2, 1.47, seats[chair]!.z + seats[chair]!.nz * 0.2), bet: (chair) => director.anchor('bet', chair), pot: () => director.anchor('pot'), stack: () => director.anchor('stack').add(new Vector3(-0.03, 0.075, -0.02)) });
+    const { seats } = manifest, { eye } = this.head;
+    const cue = (name: Sound, x: number, z: number, strength?: number): void => this.speaker?.play(name, x, z, strength);
+    const director = new Director(this.options.document, room.scene, manifest, this.assets.anisotropy, { cast: castHooks(() => this.crowd, (chair, delay) => { const seat = seats[chair]!; if (chair !== 0 && this.prefs.sway && !this.reduced) this.regard = { yaw: Math.max(-0.42, Math.min(0.42, Math.atan2(-seat.x, eye.z - seat.z) * 0.5)), from: this.time + delay, until: this.time + delay + 1.9 }; }), cue }); this.director = director;
+    const crowd = new Crowd(this.assets, manifest, room.scene, () => director, this.tier.rich ? 1024 : 512, cue); this.crowd = crowd;
+    const head = new Vector3();
+    this.plates = new Plates(this.options.document, { head: (chair) => crowd.crown(chair, head) ? head : head.set(seats[chair]!.x + seats[chair]!.nx * 0.2, 1.47, seats[chair]!.z + seats[chair]!.nz * 0.2), bet: (chair) => director.anchor('bet', chair), pot: () => director.anchor('pot') });
     this.post = new Post(renderer, this.tier); room.shadows(this.tier.shadow);
     this.resize();
     room.update(0); room.capture(renderer); await crowd.open(); if (this.disposed) return;
@@ -114,18 +125,33 @@ class SalonScene implements Salon {
       if (event.type === 'keydown') { if (!event.repeat && this.director?.hero().length) { this.lifted = !this.peeking; this.peeking = true; this.pressed = performance.now(); } } else this.letGo(performance.now() - this.pressed);
     };
     this.view.addEventListener('keydown', key); this.view.addEventListener('keyup', key); this.undo.push(() => { this.view.removeEventListener('keydown', key); this.view.removeEventListener('keyup', key); this.options.document.documentElement.removeAttribute('data-pnc-salon-hover'); });
-    director.read(this.state); if (director.view) crowd.seat(director.view);
-    const resize = (): void => this.resize(), visible = (): void => { if (this.options.document.hidden) this.halt(); else this.run(); };
+    director.read(this.state); this.attendTable(undefined);
+    this.speaker = new Speaker(this.view, this.prefs);
+    const resize = (): void => this.resize(), visible = (): void => { const { hidden } = this.options.document; this.speaker?.hush(hidden); if (hidden) this.halt(); else this.run(); };
     this.view.addEventListener('resize', resize); this.options.document.addEventListener('visibilitychange', visible);
     this.undo.push(() => this.view.removeEventListener('resize', resize), () => this.options.document.removeEventListener('visibilitychange', visible));
     this.draw(0.016);
     this.plates.show();
+    this.menu = new Menu(this.options.document, this.prefs, { change: (next) => this.prefer(next), straighten: () => this.head?.reset(), tier: () => this.tier.name });
     this.options.onReady();
     if (!this.options.document.hidden) this.run();
   }
 
-  configure(_theme: Theme, settings: Settings): void { this.reduced = settings.reducedMotion; if (this.head) this.head.still = this.reduced; }
-  table(state: TableState | undefined): void { this.state = state; this.director?.read(state); if (this.director?.view) this.crowd?.seat(this.director.view, true); }
+  configure(_theme: Theme, settings: Settings): void { this.reduced = settings.reducedMotion; if (this.head) this.head.still = this.reduced || !this.prefs.sway; }
+  private prefer(next: Preferences): void {
+    const rebuild = next.quality !== this.prefs.quality; if (next.show !== this.prefs.show) this.lowered = false; this.prefs = next; this.options.preferences?.write(next); this.speaker?.configure(next); if (this.head) this.head.still = this.reduced || !next.sway;
+    if (rebuild) this.options.onRestart?.();
+  }
+  /** Set when you put your cards down yourself; the next hand comes up again. */
+  private lowered = false;
+  private regard: { yaw: number; from: number; until: number } | undefined;
+  table(state: TableState | undefined): void { this.state = state; const before = this.director?.view; this.director?.read(state); this.attendTable(before); }
+  /** Match people and viewpoint to the latest reading. Changing seats is a cut: the room fades back in from the new one. */
+  private attendTable(before: View | undefined): void {
+    const view = this.director?.view; if (!view) return; const standing = view.spectator && view.sitters.has(0);
+    if (this.head) { this.head.standing = standing; } if (before && (before.viewpoint !== view.viewpoint || before.spectator !== view.spectator)) { this.fade = 0; this.head?.reset(); }
+    this.crowd?.seat(view, Boolean(before));
+  }
 
   /** Your cards, up in your hands: fanned, square to your eyes, and turned away from everyone else. */
   private holdUp(cards: Card[], eye: Vector3): void {
@@ -150,7 +176,7 @@ class SalonScene implements Salon {
   /** Take hold of your cards: a click lifts them until the next, holding lifts them until you let go. */
   private grab(x: number, y: number): boolean {
     if (!this.overCards(x, y)) return false;
-    this.lifted = !this.peeking; this.peeking = true;
+    const kept = this.prefs.show && !this.lowered; this.lifted = !this.peeking && !kept; if (kept) this.lowered = true; this.peeking = !kept; if (!kept) this.speaker?.play('slide', 0, HOLD.z, 0.4);
     return true;
   }
   private letGo(held: number): void { if (!this.lifted || held > 350) this.peeking = false; }
@@ -166,7 +192,7 @@ class SalonScene implements Salon {
     this.camera.aspect = width / height; this.camera.updateProjectionMatrix();
   }
 
-  private run(): void { if (this.request || this.disposed || this.failed) return; this.last = 0; this.request = this.view.requestAnimationFrame(this.frame); }
+  private run(): void { if (this.stepping || this.request || this.disposed || this.failed) return; this.last = 0; this.request = this.view.requestAnimationFrame(this.frame); }
   private halt(): void { this.view.cancelAnimationFrame(this.request); this.request = 0; }
   private readonly frame = (now: number): void => {
     this.request = this.view.requestAnimationFrame(this.frame);
@@ -176,7 +202,10 @@ class SalonScene implements Salon {
     try { this.draw(Math.min(ms, 100) / 1000); } catch (error) { this.fail(error instanceof Error ? error.message : 'Drawing stopped.'); }
   };
 
-  private draw(dt: number): void {
+  step(dt: number, count = 1): void { this.halt(); this.stepping = true; for (let i = 0; i < count; i++) this.draw(dt, i === count - 1); }
+  private stepping = false;
+
+  private draw(dt: number, visible = true): void {
     const { renderer, post, room, head, camera } = this;
     if (!renderer || !post || !room || !head) return;
     this.time += dt; this.frames++;
@@ -188,14 +217,16 @@ class SalonScene implements Salon {
     if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
     const { director, plates } = this;
     if (director) {
-      if (!director.hero().length) this.peeking = false;
+      if (!director.hero().length) { this.peeking = false; this.lowered = false; }
+      const up = this.peeking || (this.prefs.show && !this.lowered && director.hero().length > 0 && director.show.idle);
       // The hands arrive first, then the cards come up between them.
-      this.reachOut += ((this.peeking ? 1 : 0) - this.reachOut) * ease(this.peeking ? 8 : 6, dt); this.crowd?.peek(this.reachOut);
-      this.peel += ((this.peeking && this.reachOut > 0.72 ? 1 : 0) - this.peel) * ease(this.peeking ? 8 : 12, dt);
-      head.attend(this.peeking ? { yaw: 0, pitch: -0.27, lean: 0.3 } : undefined);
-      director.update(dt); this.holdUp(director.hero(), camera.position); this.crowd?.update(dt, camera.position); camera.updateMatrixWorld(); plates?.update(director.view, camera, this.view.innerWidth, this.view.innerHeight, this.time);
+      this.reachOut += ((up ? 1 : 0) - this.reachOut) * ease(up ? 8 : 6, dt); this.crowd?.peek(this.reachOut);
+      this.peel += ((up && this.reachOut > 0.72 ? 1 : 0) - this.peel) * ease(up ? 8 : 12, dt);
+      head.attend(this.peeking ? { yaw: 0, pitch: -0.2, lean: 0.34 } : this.regard && this.time > this.regard.from ? { yaw: this.regard.yaw, pitch: 0, lean: 0 } : undefined);
+      if (this.regard && this.time > this.regard.until) this.regard = undefined;
+      director.update(dt); this.holdUp(director.hero(), camera.position); this.crowd?.update(dt, camera.position); camera.updateMatrixWorld(); this.speaker?.listen(camera); plates?.update(director.view, camera, this.view.innerWidth, this.view.innerHeight, this.time);
     }
-    room.update(this.reduced ? 0 : this.time);
+    room.update(this.reduced ? 0 : this.time); if (!visible) return;
     renderer.info.reset();
     post.grade.uniforms.uFade!.value = this.fade * this.fade * (3 - 2 * this.fade);
     post.render(room.scene, camera, this.time);
@@ -203,7 +234,7 @@ class SalonScene implements Salon {
 
   private fail(reason: string): void {
     if (this.failed || this.disposed) return;
-    this.failed = true; this.halt(); this.plates?.hide(); this.host.style.display = 'none';
+    this.failed = true; this.halt(); this.menu?.dispose(); this.speaker?.dispose(); this.plates?.hide(); this.host.style.display = 'none';
     this.options.onFail(reason);
   }
 
@@ -212,12 +243,12 @@ class SalonScene implements Salon {
   debug(): SalonDebug {
     const info = this.renderer?.info.render;
     return { ready: this.frames > 0, quality: this.tier.name, scale: this.governor.scale, frames: this.frames, fps: Math.round(1000 / this.average), calls: info?.calls ?? 0, triangles: info?.triangles ?? 0,
-      yaw: this.camera.rotation.y, pitch: this.camera.rotation.x, chips: this.director?.chips.count ?? 0, people: this.crowd?.count ?? 0, cards: (this.director?.boardCards().length ?? 0) + (this.director?.hero().length ?? 0), backlog: this.director?.show.backlog ?? 0, peel: this.peel };
+      yaw: this.camera.rotation.y, pitch: this.camera.rotation.x, chips: this.director?.chips.count ?? 0, people: this.crowd?.count ?? 0, cards: (this.director?.boardCards().length ?? 0) + (this.director?.hero().length ?? 0), backlog: this.director?.show.backlog ?? 0, sound: this.speaker?.running ?? false, muted: this.prefs.muted, peel: this.peel };
   }
 
   dispose(): void {
     if (this.disposed) return;
-    this.disposed = true; this.halt(); this.look?.dispose();
+    this.disposed = true; this.halt(); this.look?.dispose(); this.menu?.dispose(); this.speaker?.dispose();
     for (const undo of this.undo.splice(0)) undo();
     this.plates?.dispose(); this.crowd?.dispose(); this.director?.dispose(); this.post?.dispose(); this.assets.dispose();
     this.renderer?.renderLists.dispose(); this.renderer?.dispose(); this.renderer?.forceContextLoss();

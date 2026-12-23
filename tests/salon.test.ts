@@ -1,3 +1,7 @@
+import { bed, SOUNDS, strike } from '../src/salon/audio/foley';
+import { spread, type Tag } from '../src/salon/hud/spread';
+import { castFor } from '../src/salon/game/casting';
+import { clean, DEFAULTS } from '../src/salon/preferences';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Head, soften } from '../src/salon/engine/head';
@@ -100,9 +104,10 @@ test('chairs follow PokerNow\'s order from wherever you sit, and belong to posit
   assert.equal(boardSpot(2).x, 0); assert.ok(LAYOUT.bet > LAYOUT.cards + 0.1, 'bets go past the cards');
 });
 
-test('a spectator watches from behind the first chair without taking anyone\'s seat', () => {
+test('a spectator watches from an empty chair, and stands when there is none', () => {
   const view = viewOf(table([seat(1), seat(6)], { open: [3] }));
-  assert.ok(view.spectator); assert.deepEqual([...view.sitters.keys()], [0, 5]); assert.deepEqual(view.open, [2]);
+  assert.ok(view.spectator); assert.equal(view.viewpoint, 2); assert.deepEqual([...view.sitters.keys()].sort(), [4, 9]); assert.deepEqual(view.open, [1]); assert.ok(!view.sitters.has(0), 'nobody is sitting where you are watching from');
+  const full = viewOf(table(Array.from({ length: 10 }, (_, index) => seat(index + 1)))); assert.ok(full.spectator && full.sitters.has(0) && full.sitters.size === 10);
 });
 
 test('a whole hand reads in the order it happened', () => {
@@ -159,4 +164,44 @@ test('amounts become believable chips that add up', () => {
   assert.ok(count >= 12 && count <= 60, `a 2,480 stack is ${count} chips`); assert.ok(stack.length >= 3, 'in several colours');
   assert.ok(piles(987654321, 40).reduce((sum, pile) => sum + pile.count, 0) <= 40, 'a fortune does not fill the room');
   assert.ok(columns(piles(5000, 60), 16).every((pile) => pile.count <= 16));
+});
+
+test('every sound is finite, within range, starts and ends in silence, and differs from take to take', () => {
+  for (const sound of SOUNDS) {
+    const a = strike(sound, 48000, 0), b = strike(sound, 48000, 1), again = strike(sound, 48000, 0); let peak = 0, energy = 0;
+    for (const x of a) { assert.ok(Number.isFinite(x), sound); peak = Math.max(peak, Math.abs(x)); energy += x * x; }
+    assert.ok(peak > 0.2 && peak <= 0.56, `${sound} peaks at ${peak}`); assert.ok(Math.sqrt(energy / a.length) > 0.004, `${sound} can be heard`);
+    assert.ok(Math.abs(a[0]!) < 1e-6 && Math.abs(a.at(-1)!) < 1e-6, `${sound} does not click`);
+    assert.deepEqual(a, again, 'the same take is always the same'); assert.ok(a.some((x, i) => Math.abs(x - (b[i] ?? 0)) > 0.02), `${sound} has more than one take`);
+  }
+});
+
+test('rain, fire and room tone loop without a jump and sit at a matched, quiet level', () => {
+  for (const kind of ['rain', 'fire', 'room'] as const) {
+    const loop = bed(kind, 24000); let sum = 0, step = 0; for (let i = 0; i < loop.length; i++) { sum += loop[i]! ** 2; if (i) step += Math.abs(loop[i]! - loop[i - 1]!); }
+    const rms = Math.sqrt(sum / loop.length), usual = step / loop.length; assert.ok(rms > 0.03 && rms < 0.09, `${kind} level ${rms}`);
+    assert.ok(Math.abs(loop[0]! - loop.at(-1)!) < Math.max(0.03, usual * 12), `${kind} joins up`);
+  }
+});
+
+test('room preferences survive anything found in storage', () => {
+  assert.deepEqual(clean(undefined), DEFAULTS); assert.deepEqual(clean('nonsense'), DEFAULTS);
+  assert.deepEqual(clean({ quality: 'cinema', sound: 7, ambience: Number.NaN, muted: 'yes', sway: false, show: true, extra: 1 }), { quality: 'auto', sound: 1, ambience: DEFAULTS.ambience, muted: false, sway: false, show: true });
+});
+
+test('a name always gets the same face, and nobody shares one while there are faces left', () => {
+  const taken = new Set<number>(), names = ['Maya', 'Alex', 'Jordan', 'Riley', 'Sam', 'Noor', 'Kit', 'Ash', 'Lee'];
+  assert.equal(castFor('Maya', 9, taken), castFor(' maya ', 9, taken));
+  for (const name of names) { const face = castFor(name, 9, taken); assert.ok(face >= 0 && face < 9 && !taken.has(face)); taken.add(face); }
+  assert.ok(castFor('One more', 9, taken) < 9, 'a full cast still seats everyone');
+});
+
+test('labels never cover one another, keep still when they can, and move no further than they must', () => {
+  const apart = (tags: Tag[], ys: number[]): void => tags.forEach((a, i) => tags.forEach((b, j) => { if (j <= i) return; const across = Math.abs(a.x - b.x) < (a.w + b.w) / 2, down = ys[i]! - a.h < ys[j]! && ys[j]! - b.h < ys[i]!; assert.ok(!(across && down), `${i} and ${j} overlap`); }));
+  const tag = (x: number, y: number, extra: Partial<Tag> = {}): Tag => ({ x, y, w: 90, h: 44, ...extra });
+  const clear = [tag(60, 100), tag(60, 200), tag(400, 110)]; assert.deepEqual(spread(clear, 720), [100, 200, 110], 'nothing moves without a reason');
+  const crowded = Array.from({ length: 9 }, (_, i) => tag(60 + (i % 2) * 20, 240 + i * 6)); apart(crowded, spread(crowded, 720));
+  const pinned = [tag(300, 300, { fixed: true, w: 60, h: 26 }), tag(310, 305), tag(290, 290)], ys = spread(pinned, 720); apart(pinned, ys); assert.equal(ys[0], 300, 'a bet or the pot stays on its chips');
+  const low = [tag(60, 700, { fixed: true }), tag(60, 705)]; apart(low, spread(low, 720)); assert.ok(spread(low, 720)[1]! < 700, 'at the foot of the window there is only room above');
+  const swap = [tag(60, 200, { now: 260 }), tag(60, 202, { now: 210 })]; assert.ok(spread(swap, 720)[1]! < spread(swap, 720)[0]!, 'two that sway past each other keep their order');
 });

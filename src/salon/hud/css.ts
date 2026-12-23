@@ -31,6 +31,10 @@ ${ROOT} .table .time-to-talk{position:absolute !important;left:.35rem !important
 ${ROOT} .table .table-player.decision-current .table-player-infos-ctn{background:linear-gradient(180deg,rgba(74,45,18,.82),rgba(38,22,10,.86)) !important;box-shadow:inset 0 0 0 .055rem rgba(255,206,126,.9),0 0 1.1rem rgba(255,178,84,.42) !important}
 ${ROOT} .table .table-player.winner .table-player-infos-ctn{box-shadow:inset 0 0 0 .055rem rgba(255,224,150,1),0 0 1.5rem rgba(255,206,110,.6) !important}
 ${ROOT} .table .table-player.fold:not(.winner) .table-player-infos-ctn{opacity:.55}
+/* Shown cards also appear on their owner's plate, in case you are looking the other way. */
+${ROOT} .table .table-player:not(.you-player):has(.table-player-cards:not(.hide-cards) .card-container.flipped) .table-player-cards{clip-path:none !important;display:flex !important;gap:.12rem;position:absolute !important;left:4px !important;right:auto !important;top:auto !important;bottom:1.62rem !important;translate:-50% 0;width:max-content !important;height:auto !important;padding-bottom:.14rem;opacity:1;filter:none}
+${ROOT} .table .table-player:not(.you-player):has(.table-player-cards:not(.hide-cards) .card-container.flipped) .table-player-cards .card-container{position:relative !important;left:0 !important;top:0 !important;margin:0 !important;transform:none !important;rotate:0deg;width:1.34rem !important;height:1.86rem !important}
+${ROOT} .table .table-player:not(.you-player):has(.table-player-cards:not(.hide-cards) .card-container.flipped) .player-hand-message-ctn{bottom:3.75rem !important}
 ${ROOT} .table .player-hand-message-ctn{left:4px !important;top:auto !important;bottom:1.72rem !important;translate:-50% 0;width:max-content;min-width:0;max-width:none;pointer-events:none}
 ${ROOT} .table .table-player-chat-message{left:4px !important;right:auto !important;top:auto !important;bottom:1.95rem !important;translate:-50% 0;width:max-content;max-width:12rem}
 
@@ -50,7 +54,7 @@ ${ROOT} .table .table-pot-size .add-on-container{position:static !important;widt
 ${ROOT} .table .table-pot-size .add-on-container.hidden{display:none !important}
 
 /* An empty chair offers itself. */
-${ROOT} .table .table-player-seat .table-player-seat-button{position:absolute;left:4px;top:0;translate:-50% -50%;width:max-content !important;height:auto !important;padding:.24rem .7rem;border-radius:1rem;font-size:.46rem;font-weight:600;letter-spacing:.08em;color:#ffe9c2;background:rgba(16,11,8,.6);box-shadow:inset 0 0 0 .035rem rgba(226,184,110,.5);pointer-events:auto;cursor:pointer;transition:background .2s ease,box-shadow .2s ease}
+${ROOT} .table .table-player-seat .table-player-seat-button{position:absolute;left:4px;top:auto;bottom:0;translate:-50% 0;width:max-content !important;height:auto !important;padding:.24rem .7rem;border-radius:1rem;font-size:.46rem;font-weight:600;letter-spacing:.08em;color:#ffe9c2;background:rgba(16,11,8,.6);box-shadow:inset 0 0 0 .035rem rgba(226,184,110,.5);pointer-events:auto;cursor:pointer;transition:background .2s ease,box-shadow .2s ease}
 ${ROOT} .table .table-player-seat .table-player-seat-button:hover,${ROOT} .table .table-player-seat .table-player-seat-button:focus-visible{background:rgba(120,78,30,.85);box-shadow:inset 0 0 0 .05rem #ffd896}
 ${ROOT} .table .table-player-seat-position-number{display:none}
 `;

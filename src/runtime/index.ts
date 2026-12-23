@@ -9,6 +9,7 @@ import { planForEvent } from '../puppy/plan';
 import { isCompanionPreset, presetSpecies } from '../animation/presets/puppy';
 import { getPreset } from '../animation/registry';
 import { getCinema, setCinema } from '../animation/cinema';
+import type { PreferenceStore } from '../salon/preferences';
 import type { Salon, SalonDebug, SalonModule } from '../salon/types';
 import type { TableState } from '../adapter/pokernow/table-state';
 
@@ -47,6 +48,8 @@ export interface RuntimeOptions {
   /** Loads the Salon, the first-person 3D room, and says where its files are. Only its own theme calls it. */
   loadSalon?(): Promise<SalonModule>;
   salonAssets?: string;
+  /** Where the Salon keeps its own settings (sound, graphics). */
+  salonPreferences?: PreferenceStore;
   onSalon?(state: 'loading' | 'ready' | 'failed' | 'off', detail?: string): void;
 }
 
@@ -155,6 +158,7 @@ export class Runtime {
   private salonBlocked = false;
   private tableState: TableState | undefined;
   salonDebug(): SalonDebug | undefined { return this.salon?.debug(); }
+  salonStep(dt: number, count?: number): void { this.salon?.step(dt, count); }
   salonAim(yaw: number, pitch: number, lean?: number): void { this.salon?.aim(yaw, pitch, lean); }
 
   /**
@@ -174,7 +178,8 @@ export class Runtime {
     this.salonModule ??= this.options.loadSalon();
     this.salonModule.then((module) => {
       if (this.disposed || revision !== this.salonRevision || this.theme?.scene !== 'salon' || this.salon) return;
-      const salon = module.createSalon({ document: this.options.document, assets, onFail: failed, onReady: () => {
+      const salon = module.createSalon({ document: this.options.document, assets, onFail: failed, ...(this.options.salonPreferences ? { preferences: this.options.salonPreferences } : {}),
+        onRestart: () => { if (this.disposed || revision !== this.salonRevision) return; this.releaseSalon(); this.configure(this.theme, this.settings); }, onReady: () => {
         if (this.disposed || revision !== this.salonRevision) return;
         this.salonShowing = true; this.options.onSalon?.('ready'); this.configure(this.theme, this.settings);
       } });

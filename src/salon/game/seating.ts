@@ -17,5 +17,10 @@ export function reach(seat: Spot, inward: number, right = 0): { x: number; z: nu
 }
 
 /** Distances in from the rail, shared by hands, cards and chips so they always meet. */
-export const LAYOUT = { cards: 0.385, cardGap: 0.056, stack: 0.31, stackRight: 0.225, bet: 0.62, button: 0.47, buttonRight: -0.21, board: { z: 0.1, gap: 0.125, scale: 1.24 }, pot: { x: 0, z: -0.2 }, deck: { x: 0.12, z: -0.56 }, muck: { x: 0.40, z: -0.47 }, burn: { x: 0.29, z: -0.5 }, tray: { z: -0.60 } } as const;
+export const LAYOUT = { cards: 0.385, cardGap: 0.056, stack: 0.31, stackRight: 0.225, bet: 0.62, button: 0.47, buttonRight: -0.21, board: { z: 0.03, gap: 0.142, scale: 1.42 }, pot: { x: 0, z: -0.235 }, deck: { x: 0.12, z: -0.56 }, muck: { x: 0.40, z: -0.47 }, burn: { x: 0.29, z: -0.5 }, tray: { z: -0.60 } } as const;
+/** Chips at a player's right hand. Yours are at your left and further in: PokerNow's buttons have one lower corner of the screen and its chat has the other. */
+export const stackOf = (chair: number): { inward: number; right: number } => (chair === 0 ? { inward: 0.505, right: -0.275 } : { inward: LAYOUT.stack, right: LAYOUT.stackRight });
+/** Your cards lie a little further in than anyone else's, for the same reason. */
+export const cardsOf = (chair: number): number => (chair === 0 ? 0.485 : LAYOUT.cards);
+export const betOf = (chair: number): number => (chair === 0 ? 0.665 : LAYOUT.bet);
 export const boardSpot = (index: number): { x: number; z: number } => ({ x: (index - 2) * LAYOUT.board.gap, z: LAYOUT.board.z });

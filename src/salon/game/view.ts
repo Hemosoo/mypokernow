@@ -12,7 +12,7 @@ export interface Sitter {
 }
 export interface View {
   viewpoint: number;
-  /** Nobody at this table is you: you are watching from behind chair 0. */
+  /** Nobody at this table is you: you watch from chair 0, which is empty unless every seat is taken. */
   spectator: boolean;
   sitters: Map<number, Sitter>;
   board: (CardIdentity | undefined)[];
@@ -23,7 +23,7 @@ export interface View {
 }
 
 export function viewOf(state: TableState): View {
-  const you = state.seats.find((seat) => seat.you), viewpoint = you?.position ?? 1;
+  const you = state.seats.find((seat) => seat.you), taken = new Set(state.seats.map((seat) => seat.position)), viewpoint = you?.position ?? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].find((position) => !taken.has(position)) ?? 1;
   const sitters = new Map<number, Sitter>();
   for (const seat of state.seats) {
     const chair = chairOf(seat.position, viewpoint);

@@ -33,6 +33,8 @@ export class Body {
   /** Leaning over the table, in radians, shared along the spine. Reaching far adds to it by itself. */
   lean = 0;
   private bow = 0;
+  /** The furthest they will bend to reach something. */
+  stoop = 0.75;
   /** Walk on the spot: the path moves the person, not the captured hips. */
   inPlace = false;
   /** Extra seat height, and how standing poses scale to this person's legs. */
@@ -67,7 +69,7 @@ export class Body {
     const pelvis = this.driven[0]; if (pelvis) pelvis.position.set(this.inPlace ? 0 : hips.x, (hips.y > 0.75 ? hips.y * this.legs : hips.y) + (hips.y > 0.75 ? 0 : this.lift), this.inPlace ? 0 : hips.z);
     this.root.updateWorldMatrix(true, true);
     let far = 0; for (const [side, hold] of [['L', this.left], ['R', this.right]] as const) if (hold.weight > 0.05) { const shoulder = this.bones.get(`${side}_UpperArm`)?.getWorldPosition(v1); if (shoulder) far = Math.max(far, (shoulder.distanceTo(hold.at) - 0.5) * hold.weight); }
-    this.bow += (this.lean + clamp(far * 1.5, 0, 0.75) - this.bow) * (1 - Math.exp(-9 * dt));
+    this.bow += (this.lean + clamp(far * 1.9, 0, this.stoop) - this.bow) * (1 - Math.exp(-9 * dt));
     if (Math.abs(this.bow) > 0.002) for (const name of ['Spine', 'Spine1', 'Spine2']) { const bone = this.bones.get(name); if (bone) this.turn(bone, 0, -this.bow / 3); }
     this.look(dt); this.blinking(dt);
     if (this.left.weight > 0.001) this.place('L', this.left);

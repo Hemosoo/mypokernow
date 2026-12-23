@@ -5,6 +5,7 @@ import { resolveThemeAssets } from '../storage/assets';
 import type { RuntimeStatus } from '../storage/diagnostics';
 import type { Library, Theme } from '../types';
 import type { CompanionModule } from '../puppy/types';
+import type { PreferenceStore } from '../salon/preferences';
 import type { SalonModule } from '../salon/types';
 
 const VERSION = '0.3.0';
@@ -33,7 +34,10 @@ const loadCompanion = (): Promise<CompanionModule> => import(/* @vite-ignore */ 
 const loadSalon = (): Promise<SalonModule> => import(/* @vite-ignore */ chrome.runtime.getURL('salon.js')) as Promise<SalonModule>;
 let salonAssets: string | undefined;
 try { salonAssets = chrome.runtime.getURL('salon').replace(/\/$/, ''); } catch { salonAssets = undefined; }
-const runtime = new Runtime({ document, fontBase, onStatus: publish, loadCompanion, loadSalon, salonAssets });
+// Sound and graphics belong to this computer, so they are kept beside the theme library, not in it.
+const SALON_KEY = 'pnc.salon';
+const salonPreferences: PreferenceStore = { read: async () => (await chrome.storage.local.get(SALON_KEY))[SALON_KEY], write: (value) => { void chrome.storage.local.set({ [SALON_KEY]: value }).catch(() => {}); } };
+const runtime = new Runtime({ document, fontBase, onStatus: publish, loadCompanion, loadSalon, salonAssets, salonPreferences });
 
 async function applyLibrary(next: Library): Promise<void> {
   const currentRevision = ++revision;

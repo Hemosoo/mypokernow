@@ -22,7 +22,7 @@ export class Head {
   /** Radians. Positive yaw looks to your left, positive pitch up. */
   static readonly LIMITS: HeadLimits = { yaw: 1.95, up: 0.72, down: 0.98 };
   /** Where you look when nothing else is asked of you: across the board to the dealer. */
-  static readonly REST = { yaw: 0, pitch: -0.3 };
+  static readonly REST = { yaw: 0, pitch: -0.335 };
   private targetYaw = 0;
   private targetPitch = 0;
   private yaw = 0;
@@ -41,6 +41,9 @@ export class Head {
   private lastFocus = { yaw: 0, pitch: 0, lean: 0 };
   /** No breathing, no cursor sway: for reduced motion. */
   still = false;
+  /** On your feet behind a taken chair, looking down over their shoulder. */
+  standing = false;
+  private rise = 0;
   /** The cursor is over a control: hold the view steady so it is easy to press. */
   steady = false;
 
@@ -77,6 +80,7 @@ export class Head {
     this.yaw += (this.targetYaw - this.yaw) * quick;
     this.pitch += (this.targetPitch - this.pitch) * quick;
     this.lean += (this.targetLean - this.lean) * ease(5, step);
+    this.rise = this.standing ? 1 : 0;
     const sway = ease(3.2, step);
     this.nudgeX += ((this.still ? 0 : this.cursorX) - this.nudgeX) * sway;
     this.nudgeY += ((this.still ? 0 : this.cursorY) - this.nudgeY) * sway;
@@ -86,7 +90,7 @@ export class Head {
     const free = clamp(Math.hypot(this.yaw, this.pitch) / 0.35, 0, 1), pull = this.focusWeight * (1 - free);
     const { yaw: side, up, down } = Head.LIMITS;
     const yaw = soften(this.yaw - this.nudgeX * 0.15 * (1 - pull * 0.6) + this.lastFocus.yaw * pull, side);
-    const wanted = Head.REST.pitch + this.pitch - this.nudgeY * 0.075 * (1 - pull * 0.6) + this.lastFocus.pitch * pull;
+    const wanted = Head.REST.pitch - this.rise * 0.14 + this.pitch - this.nudgeY * 0.075 * (1 - pull * 0.6) + this.lastFocus.pitch * pull;
     const pitch = wanted > 0 ? soften(wanted, up) : soften(wanted, down);
 
     // Eyes sit in front of the neck: turning the head carries them, which gives real parallax.
@@ -94,10 +98,10 @@ export class Head {
     const breath = Math.sin(t * 1.35) * 0.0022 + Math.sin(t * 0.43 + 1) * 0.0016, drift = Math.sin(t * 0.31) * 0.0024 + Math.sin(t * 0.173 + 2) * 0.0018;
     return {
       x: this.eye.x - Math.sin(yaw) * neck + drift + Math.sin(-yaw) * lean * 0.16,
-      y: this.eye.y + Math.sin(pitch) * neck * 0.55 + breath - lean * 0.055,
-      z: this.eye.z + (1 - Math.cos(yaw)) * neck - lean * 0.27 * Math.cos(yaw),
+      y: this.eye.y + this.rise * 0.56 + Math.sin(pitch) * neck * 0.55 + breath - lean * 0.055,
+      z: this.eye.z + this.rise * 0.42 + (1 - Math.cos(yaw)) * neck - lean * 0.27 * Math.cos(yaw),
       yaw: yaw + Math.sin(t * 0.27) * 0.0016, pitch: pitch + Math.sin(t * 0.39 + 0.6) * 0.0013, roll: -this.nudgeX * 0.004 + yaw * 0.012,
-      fov: 60 - lean * 18,
+      fov: 66 - lean * 22,
     };
   }
 }

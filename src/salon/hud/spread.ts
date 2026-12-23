@@ -1,0 +1,22 @@
+/** A label on the screen: `x` is its middle, `y` its foot. */
+export interface Tag { x: number; y: number; w: number; h: number; /** Never moves; the others make room. */ fixed?: boolean; /** Where it is standing at the moment, so that order is kept while things sway. */ now?: number }
+
+/**
+ * Where each label's foot should go so that none covers another. Fixed ones come first;
+ * the rest keep their place if it is free, or drop below whatever is in it, or, with no
+ * room left below, go above. Pure.
+ */
+export function spread(tags: readonly Tag[], height: number, gap = 5): number[] {
+  const at = (index: number): number => tags[index]!.now ?? tags[index]!.y, ys = tags.map((tag) => tag.y), placed: number[] = [];
+  const order = tags.map((_, index) => index).sort((a, b) => Number(tags[b]!.fixed ?? false) - Number(tags[a]!.fixed ?? false) || at(a) - at(b) || a - b);
+  const clash = (i: number, y: number): number | undefined => placed.find((j) => Math.abs(tags[i]!.x - tags[j]!.x) < (tags[i]!.w + tags[j]!.w) / 2 + 3 && y - tags[i]!.h < ys[j]! + gap - 0.01 && y > ys[j]! - tags[j]!.h - gap + 0.01);
+  for (const i of order) {
+    const tag = tags[i]!;
+    if (!tag.fixed) {
+      const find = (down: boolean): number | undefined => { let y = tag.y; for (let n = 0; n <= placed.length; n++) { const j = clash(i, y); if (j === undefined) return y <= height - 4 && y - tag.h >= 4 ? y : undefined; y = down ? ys[j]! + gap + tag.h : ys[j]! - tags[j]!.h - gap; } return undefined; };
+      ys[i] = find(true) ?? find(false) ?? tag.y;
+    }
+    placed.push(i);
+  }
+  return ys;
+}
