@@ -7,7 +7,7 @@ import {
   streetLower, streetShort, type EffectFilter, type EffectSort,
 } from '../catalog';
 import type { Studio } from '../studio-types';
-import { Disclosure, Icon, Range, Segmented, Toggle } from '../ui';
+import { Disclosure, Icon, Range, SceneNote, Segmented, Toggle } from '../ui';
 
 /** React sets `muted` as a property only; Chrome needs the attribute to autoplay before a click. */
 function startMuted(video: HTMLVideoElement | null): void {
@@ -51,6 +51,7 @@ export function EffectsPage({ studio }: { studio: Studio }) {
 
   return <div className="page effects-page">
     <header className="page-head"><h2>Effects</h2><p>How the cards arrive at each moment of the hand.</p></header>
+    <SceneNote theme={studio.theme} what="dealer, who deals every card by hand"/>
 
     <div className="event-tabs" role="tablist" aria-label="Moment of the hand">
       {STREETS.map((item) => {

@@ -36,7 +36,45 @@ const queue = postersOnly ? [] : targets.filter((target) => !wanted.length || wa
 await mkdir(OUT, { recursive: true });
 const browser = queue.length ? await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }) : { close: async () => {} };
 
+const encode = (dir, key) => execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-framerate', String(FPS), '-i', `${dir}/f%04d.jpg`,
+  '-vf', 'scale=640:360:flags=lanczos,format=yuv420p', '-c:v', 'libvpx-vp9', '-crf', '38', '-b:v', '0', '-row-mt', '1', '-deadline', 'good', '-cpu-used', '2', '-an',
+  `${OUT}/theme-${key}.webm`], { stdio: 'inherit' });
+
+/** A room you sit in: its own clock is stepped frame by frame. The deal, a look at your cards, the flop, and your bet going in. */
+async function captureRoom({ key, theme }) {
+  const dir = `${WORK}/${key}`;
+  await rm(dir, { recursive: true, force: true });
+  await mkdir(dir, { recursive: true });
+  const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+  await page.goto(`${BASE}preview.html?players=8&quality=high`);
+  await page.waitForFunction(() => globalThis.__pncReplica);
+  await page.addStyleTag({ content: '.replica-toolbar,.replica-label{display:none!important}' });
+  await page.evaluate((theme) => { const replica = globalThis.__pncReplica; replica.rest('deal'); const { scenario } = replica; for (const seat of scenario.state.seats) { seat.cards = undefined; seat.bet = undefined; } scenario.state.pot = 0; scenario.render(); replica.configure(theme, { ...replica.settings, enabled: true }); }, theme);
+  await page.waitForFunction((scene) => document.documentElement.getAttribute('data-pnc-scene') === scene, theme.scene, { timeout: 60000 });
+  await page.evaluate(() => globalThis.__pncReplica.step(1 / 30, 75));
+  let frame = 0;
+  const shoot = async (seconds, act) => {
+    // The page's own changes are noticed between frames, as they are on PokerNow.
+    if (act) { await page.evaluate(act); await page.waitForTimeout(120); }
+    for (let i = 0; i < Math.round(seconds * FPS); i++) {
+      await page.evaluate((dt) => globalThis.__pncReplica.step(dt / 2, 2), 1 / FPS);
+      await page.screenshot({ path: `${dir}/f${String(frame++).padStart(4, '0')}.jpg`, type: 'jpeg', quality: 90 });
+    }
+  };
+  await shoot(0.3);
+  await shoot(3.3, () => { const { scenario } = globalThis.__pncReplica, [you, ...others] = scenario.state.seats; you.cards = [{ value: 'Ah', flipped: true }, { value: 'Jh', flipped: true }]; for (const seat of others) seat.cards = [{}, {}]; scenario.render(); });
+  const press = (type) => `window.dispatchEvent(new KeyboardEvent('${type}', { code: 'Backquote' }))`;
+  await shoot(1.7, press('keydown'));
+  await shoot(0.6, press('keyup'));
+  await shoot(2.9, () => { const { scenario } = globalThis.__pncReplica; scenario.state.pot = 180; scenario.state.board = ['Kh', '7h', 'Qd'].map((value) => ({ value, flipped: true })); scenario.render(); });
+  await shoot(1.5, () => { const { scenario } = globalThis.__pncReplica; scenario.state.seats[0].bet = 140; scenario.render(); });
+  await page.close();
+  encode(dir, key);
+  return { key, frames: frame };
+}
+
 async function capture({ key, theme }) {
+  if (theme.scene) return captureRoom({ key, theme });
   const dir = `${WORK}/${key}`;
   await rm(dir, { recursive: true, force: true });
   await mkdir(dir, { recursive: true });
@@ -89,9 +127,7 @@ async function capture({ key, theme }) {
     }
   }
   await context.close();
-  execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-framerate', String(FPS), '-i', `${dir}/f%04d.jpg`,
-    '-vf', 'scale=640:360:flags=lanczos,format=yuv420p', '-c:v', 'libvpx-vp9', '-crf', '38', '-b:v', '0', '-row-mt', '1', '-deadline', 'good', '-cpu-used', '2', '-an',
-    `${OUT}/theme-${key}.webm`], { stdio: 'inherit' });
+  encode(dir, key);
   return { key, frames: frame };
 }
 

@@ -175,6 +175,16 @@ try {
   const image=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
   await writeFile(`artifacts/room-${room}.png`,Buffer.from(image.data,'base64'));
  }
+ // The Salon is a room of its own: the flat cards stay in the page to be read, but none of them may show through.
+ const pick=(room)=>evaluate(`(()=>{const select=document.querySelector('select');select.value=${JSON.stringify(room)};select.dispatchEvent(new Event('change'));})()`);
+ const flat=rooms.filter(room=>room!=='room-salon');
+ assert.equal(flat.length,rooms.length-1,'The Salon is one of the rooms');
+ await pick('room-salon');await until(`document.documentElement.getAttribute('data-pnc-scene')==='salon'`,30000);
+ const through=await evaluate(`(()=>{const cards=[...document.querySelectorAll('.table .card-container')];return {cards:cards.length,showing:cards.filter(card=>{const holder=card.closest('.table-cards,.table-player-cards');return !holder||getComputedStyle(holder).clipPath!=='inset(50%)';}).length};})()`);
+ console.log('Flat cards behind the Salon:',through);
+ assert.ok(through.cards>0,'The page keeps its own cards');assert.equal(through.showing,0,'No flat card shows through the Salon');
+ // Everything below is about the flat table, which must be whole again once the Salon is left.
+ await pick(flat.at(-1));await until(`!document.documentElement.hasAttribute('data-pnc-scene')`);await sleep(600);
  await evaluate(`(()=>{const r=globalThis.__pncReplica.runtime;const theme=structuredClone(r.state.theme);theme.card.aura={enabled:true,color:'#f0c77a',strength:.65};r.configure(theme,r.state.settings);r.scan();})()`);
  assert.ok(await evaluate(`document.querySelector('[data-pnc-owned="live"]').textContent.includes('card-container::after')`),'Made pair must activate hero aura');
  const aura=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});

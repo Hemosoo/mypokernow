@@ -78,7 +78,7 @@ Table settings include metal trim, inscription and emblem; Settings independentl
 
 ## Rooms
 
-Nine built-in themes:
+Ten built-in themes:
 
 | Theme | Look | Effects |
 | --- | --- | --- |
@@ -91,6 +91,27 @@ Nine built-in themes:
 | Cat Café | Teal felt with cat paws and yarn, warm wood, a strand of yarn round the rail, cat deck, the 3D grey tabby | The cat deals and reveals every street |
 | Anime | Dusk-violet felt with a manga screentone, a hot-pink rail, the Cel Hero deck (anime title-card ranks, cel-shaded suits, a dusk band; sunset-ray backs), drifting petals | 3D cinematic: Afterimage Deal, Skyfall, Thunder Drop, Final Strike |
 | Chrome | Matte carbon-fibre felt with an inlaid chrome ring around the board and a stitched black leather rail. The Couture deck: chrome frames and foil in the suit's own colour (red or black, or four colours), pale chrome indices and a giant gold italic numeral across the foil; silver foil backs with a four-suit medallion. While nobody acts, light drifts slowly over the table and the board's cards catch a foil glint | Dealer Flick, Crystal Spread, Spotlight, Crystallization |
+| The Salon (preview) | Not a skin but a place: a private card room in first person and in 3D, with a dealer, players in the chairs and your own hands on the felt | The dealer shuffles, pitches, burns, turns and pushes the pot; everyone bets, checks and folds by hand |
+
+### The Salon: first-person 3D
+
+You sit at the table. The game underneath is still PokerNow's: every button, the bet form, chat, the log and Sit are PokerNow's own elements laid over the 3D view, so a click or a shortcut goes to PokerNow exactly as before. The room only watches the table and acts it out. If the 3D view cannot run, or stops, the ordinary table comes straight back.
+
+| Do this | To |
+| --- | --- |
+| Drag | Look around (the view also follows the cursor a little) |
+| Wheel | Lean in |
+| Click your cards, or press the key left of 1 (<kbd>`</kbd>) | Lift them; click again to put them down. Hold for a quick peek |
+| Double-click, or Home | Look back at the table |
+| The two buttons at the top | Mute, and settings: table sounds, fire and rain, graphics quality, keep my cards up, natural head movement |
+
+- **Nothing waits for it.** Events are played as they happen, faster when they pile up, and laid out at once if the show falls more than about nine seconds behind. Your controls are never queued.
+- **Players** are cast by name, so the same name gets the same person every time. The cast is assigned by chance and says nothing about who is playing.
+- **Watching a table**, you sit in an empty chair, or stand behind one when every seat is taken.
+- **Sound** is generated on your computer and starts after your first click, as browsers require. Sound and graphics settings stay on that computer, apart from the theme library.
+- **Graphics** are chosen from your graphics card and lower themselves if frames run slow. The room is about 22 MB, inside the extension, and is only read when this theme is on.
+
+It stays a preview until it has been played on a real PokerNow table with a real graphics card; see [the design notes](docs/SALON_PLAN.md).
 
 ### Chrome: idle motion
 
@@ -109,7 +130,7 @@ Each shot is rendered with bloom, depth of field and a film grade (colour grade,
 
 The main screen and the theme gallery show Classic alone. Its other palettes are a row of swatches in the studio's in-use panel while Classic is in use; one click dresses Classic in that palette.
 
-Libraries gain new rooms once, after every theme the owner made (version 8 adds Anime, version 9 moves an untouched Anime room onto its Cel Hero deck, and version 10 adds Chrome); nothing is replaced, a room deleted later stays deleted, and a library already holding 100 themes keeps all of them. Version 7 folds Obsidian, Rouge, Riviera and Sakura (separate rooms until then) into Classic: copies exactly as shipped go, and if one was in use, Classic takes over wearing that colourway so the table looks the same. Version 7 kept copies the owner had changed; version 10 removes those leftovers too (themes the owner made or duplicated have their own ids and are never touched), and an edited Classic keeps its edits. An untouched Cat Café gets the new grey tabby.
+Libraries gain new rooms once, after every theme the owner made (version 8 adds Anime, version 9 moves an untouched Anime room onto its Cel Hero deck, version 10 adds Chrome, and version 11 adds The Salon); nothing is replaced, a room deleted later stays deleted, and a library already holding 100 themes keeps all of them. Version 7 folds Obsidian, Rouge, Riviera and Sakura (separate rooms until then) into Classic: copies exactly as shipped go, and if one was in use, Classic takes over wearing that colourway so the table looks the same. Version 7 kept copies the owner had changed; version 10 removes those leftovers too (themes the owner made or duplicated have their own ids and are never touched), and an edited Classic keeps its edits. An untouched Cat Café gets the new grey tabby.
 
 ## Wins
 
@@ -178,9 +199,12 @@ npm run typecheck
 npm test
 npm run build
 npm run test:browser
+npm run test:extension
 ```
 
 `test:browser` uses an installed Chrome binary, native DevTools protocol over a debugging pipe, loopback HTTP fixtures, and no automation service. On macOS it finds `/Applications/Google Chrome.app`; elsewhere set `CHROME_PATH` to a Chrome/Chromium executable. Run `build` first. It writes the studio screenshot and verification results to ignored `artifacts/`. These tests prove local behavior, not live PokerNow compatibility or a universal 60 FPS guarantee.
+
+`test:extension` installs the built extension in Playwright's Chromium and opens The Salon on a page served locally at a PokerNow address under a strict content policy: PokerNow's buttons take their own clicks, settings are remembered, a theme switch leaves nothing behind, and nothing is requested from any other site.
 
 See [TEST_PLAN](docs/TEST_PLAN.md) for live verification steps, performance profiling, and release gates. Current test evidence is in [VERIFICATION](docs/VERIFICATION.md).
 

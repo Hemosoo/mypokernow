@@ -26,6 +26,10 @@ export interface SeatState {
   cards: Rect[];
   /** The player's clock has entered its warning phase. */
   urgent: boolean;
+  /** The name on the plate. Used on this page only, to give each player the same face every hand. */
+  name?: string;
+  /** Hole cards at the seat, in order: an identity where the face is showing, undefined where the back is. */
+  hand?: (CardIdentity | undefined)[];
 }
 
 export interface TableState {
@@ -39,6 +43,14 @@ export interface TableState {
   board?: Rect;
   /** Cards the site marks as part of the winning hand at showdown (board and hole cards). */
   winning?: Rect[];
+  /** Community cards in order, public from the moment the site places them; undefined when one cannot be read. */
+  community?: (CardIdentity | undefined)[];
+  /** Seat position holding the dealer button. */
+  button?: number;
+  /** Empty chairs the page offers. */
+  open?: number[];
+  /** The table's cards use four colours. */
+  fourColor?: boolean;
 }
 
 /**
@@ -75,7 +87,9 @@ function readSeat(element: HTMLElement): SeatState | undefined {
   const stackElement = element.querySelector<HTMLElement>('.table-player-stack');
   const check = Boolean(betElement?.classList.contains('check'));
   const hand = element.querySelector<HTMLElement>('.table-player-cards:not(.hide-cards)');
-  const cards = hand ? Array.from(hand.querySelectorAll<HTMLElement>('.card-container')).map(rectangle).filter((rect) => rect.width > 4 && rect.height > 4) : [];
+  const held = hand ? Array.from(hand.querySelectorAll<HTMLElement>('.card-container')).filter((card) => { const rect = rectangle(card); return rect.width > 4 && rect.height > 4; }) : [];
+  const cards = held.map(rectangle), profile = selectorProfiles.find((candidate) => candidate.id === 'pokernow')!;
+  const name = element.querySelector('.table-player-name')?.textContent?.trim();
   // The prize badge sits inside the stack; exclude it so the number read is the stack itself.
   const stackText = stackElement ? Array.from(stackElement.childNodes)
     .filter((node) => !(node.nodeType === 1 && (node as Element).classList.contains('table-player-stack-prize')))
@@ -89,6 +103,7 @@ function readSeat(element: HTMLElement): SeatState | undefined {
     ...(betElement ? { betRect: rectangle(betElement) } : {}),
     check, stack: parseChips(stackText), cards,
     urgent: Boolean(element.querySelector('.time-to-talk .red')),
+    ...(name ? { name } : {}), hand: held.map((card) => readVisibleIdentity(card, profile)),
   };
 }
 
@@ -111,6 +126,8 @@ export function readTableState(table: HTMLElement): TableState | undefined {
   const position=seats.find(seat=>seat.you&&!seat.folded)?.position;
   // At showdown the site lifts the cards that make the winning hand.
   const winning = Array.from(table.querySelectorAll<HTMLElement>('.card-container.up')).filter((element) => !element.closest(OWNED_SELECTOR) && isPainted(element)).map(rectangle).filter((rect) => rect.width > 4);
+  const button = Number(/dealer-position-(\d+)/.exec(table.querySelector('.dealer-button-ctn')?.className ?? '')?.[1]);
+  const open = Array.from(table.querySelectorAll('.table-player-seat')).map((element) => Number(/table-player-(\d+)/.exec(element.className)?.[1])).filter((value) => value >= 1 && value <= 10);
   return {
     ...(position&&hole.length===2&&board.length===boardCards.length&&boards.length===1?{heroHand:{position,hole,board}}:{}),
     table: rectangle(table), seats,
@@ -119,5 +136,7 @@ export function readTableState(table: HTMLElement): TableState | undefined {
     boardCount: boardCards.length,
     ...(boards.length === 1 ? { board: rectangle(boards[0]!) } : {}),
     ...(winning.length ? { winning } : {}),
+    community: boardCards.map((card) => readVisibleIdentity(card as HTMLElement, profile, true)),
+    ...(button >= 1 && button <= 10 ? { button } : {}), ...(open.length ? { open } : {}), fourColor: Boolean(table.closest('.four-color')),
   };
 }

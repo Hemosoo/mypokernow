@@ -3,7 +3,7 @@ import { artOptions, cardDataUrl } from '../../rendering/cards';
 import type { Theme } from '../../types';
 import { METALS, PALETTES, moodFromFelt, paletteFromMood, type Mood2D } from '../catalog';
 import type { AppearanceTab, Studio } from '../studio-types';
-import { ColorField, Disclosure, Icon, Range, Section, Setting, Toggle } from '../ui';
+import { ColorField, Disclosure, Icon, Range, SceneNote, Section, Setting, Toggle } from '../ui';
 
 type Face = Theme['card']['face'];
 const FACES: { id: Face; name: string; note: string; style: Partial<Theme['card']> }[] = [
@@ -34,6 +34,7 @@ const same = (a?: string, b?: string): boolean => (a ?? '').toLowerCase() === (b
 export function AppearancePage({ studio }: { studio: Studio }) {
   return <div className="page appearance-page">
     <header className="page-head"><h2>Appearance</h2><p>Changes show on the table as you make them and save to <b>{studio.theme.name}</b>.</p></header>
+    <SceneNote theme={studio.theme} what="cards, chips and table"/>
     <div className="subtabs" role="tablist" aria-label="Appearance">
       {TABS.map(([id, label]) => <button type="button" role="tab" key={id} aria-selected={studio.appearanceTab === id} className={studio.appearanceTab === id ? 'on' : ''} onClick={() => studio.setAppearanceTab(id)}>{label}</button>)}
     </div>

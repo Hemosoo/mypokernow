@@ -1,0 +1,608 @@
+{
+ "light": {
+  "shell": 8.6406,
+  "props": 2.2285,
+  "table": 0.7886
+ },
+ "materials": {
+  "walnut": {
+   "tex": "rosewood_veneer1",
+   "tint": [
+    0.56,
+    0.52,
+    0.46
+   ],
+   "size": 1.3,
+   "grain": "v",
+   "rough": 0.78,
+   "coat": 0.25
+  },
+  "walnut_hi": {
+   "tex": "rosewood_veneer1",
+   "tint": [
+    0.74,
+    0.68,
+    0.6
+   ],
+   "size": 1.3,
+   "grain": "v",
+   "rough": 0.7,
+   "coat": 0.35
+  },
+  "ebony": {
+   "tex": "dark_wood",
+   "tint": [
+    0.3,
+    0.26,
+    0.26
+   ],
+   "size": 1.1,
+   "grain": "u",
+   "rough": 0.55,
+   "coat": 0.4
+  },
+  "parquet": {
+   "tex": "herringbone_parquet",
+   "tint": [
+    0.5,
+    0.36,
+    0.28
+   ],
+   "size": 1.7,
+   "grain": "u",
+   "rough": 0.72,
+   "coat": 0.3
+  },
+  "rug": {
+   "tex": "rug",
+   "color": null,
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "size": null,
+   "rough": 1,
+   "nor": "rug",
+   "norsize": 0.22
+  },
+  "wallcloth": {
+   "tex": "quatrefoil_jacquard_fabric",
+   "tint": [
+    0.16,
+    0.34,
+    0.28
+   ],
+   "size": 0.62,
+   "grain": "u",
+   "rough": 0.9,
+   "mono": true
+  },
+  "plaster": {
+   "tex": "painted_plaster_wall",
+   "tint": [
+    0.5,
+    0.42,
+    0.33
+   ],
+   "size": 1.6,
+   "grain": "u",
+   "rough": 1
+  },
+  "marble": {
+   "tex": "marble",
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "size": 1.5,
+   "grain": "u",
+   "rough": 0.16,
+   "noarm": true
+  },
+  "brass": {
+   "color": [
+    0.8,
+    0.56,
+    0.26
+   ],
+   "rough": 0.26,
+   "metal": 1
+  },
+  "brass_dk": {
+   "color": [
+    0.42,
+    0.29,
+    0.14
+   ],
+   "rough": 0.42,
+   "metal": 1
+  },
+  "velvet": {
+   "tex": "velour_velvet",
+   "tint": [
+    0.42,
+    0.3,
+    0.34
+   ],
+   "size": 0.7,
+   "grain": "v",
+   "rough": 1,
+   "sheen": [
+    0.55,
+    0.12,
+    0.16
+   ]
+  },
+  "black": {
+   "color": [
+    0.012,
+    0.011,
+    0.012
+   ],
+   "rough": 0.6
+  },
+  "firebrick": {
+   "color": [
+    0.045,
+    0.035,
+    0.03
+   ],
+   "rough": 0.95
+  },
+  "log": {
+   "color": [
+    0.05,
+    0.03,
+    0.02
+   ],
+   "rough": 1
+  },
+  "glass": {
+   "color": [
+    0.55,
+    0.62,
+    0.6
+   ],
+   "rough": 0.05,
+   "glass": true
+  },
+  "mirror": {
+   "color": [
+    0.1,
+    0.075,
+    0.05
+   ],
+   "rough": 0.08,
+   "metal": 1
+  },
+  "onyx": {
+   "tex": "onyx",
+   "emit": [
+    1,
+    1,
+    1
+   ],
+   "power": 1.5
+  },
+  "led": {
+   "emit": [
+    1.0,
+    0.6,
+    0.28
+   ],
+   "power": 9
+  },
+  "shade": {
+   "emit": [
+    1.0,
+    0.6,
+    0.29
+   ],
+   "power": 1.7
+  },
+  "linen": {
+   "emit": [
+    1.0,
+    0.6,
+    0.3
+   ],
+   "power": 1.3
+  },
+  "bulb": {
+   "emit": [
+    1.0,
+    0.7,
+    0.4
+   ],
+   "power": 34
+  },
+  "window": {
+   "color": [
+    0.02,
+    0.025,
+    0.03
+   ],
+   "rough": 0.05
+  },
+  "felt": {
+   "tex": "cloth",
+   "tint": [
+    0.006,
+    0.062,
+    0.04
+   ],
+   "size": 0.5,
+   "rough": 1,
+   "nor": "cloth",
+   "noarm": true,
+   "sheen": [
+    0.1,
+    0.3,
+    0.2
+   ]
+  },
+  "rail": {
+   "tex": "brown_leather",
+   "tint": [
+    0.17,
+    0.11,
+    0.095
+   ],
+   "size": 0.42,
+   "grain": "u",
+   "rough": 0.8,
+   "coat": 0.12
+  },
+  "racetrack": {
+   "tex": "rosewood_veneer1",
+   "tint": [
+    0.3,
+    0.24,
+    0.2
+   ],
+   "size": 0.9,
+   "grain": "v",
+   "rough": 0.34,
+   "coat": 0.9,
+   "smooth": true
+  },
+  "enamel": {
+   "color": [
+    0.01,
+    0.03,
+    0.022
+   ],
+   "rough": 0.22,
+   "coat": 1
+  },
+  "goldleaf": {
+   "color": [
+    0.85,
+    0.58,
+    0.24
+   ],
+   "rough": 0.38,
+   "metal": 1
+  },
+  "label_a": {
+   "color": [
+    0.62,
+    0.54,
+    0.4
+   ],
+   "rough": 0.8,
+   "metal": 0
+  },
+  "label_b": {
+   "color": [
+    0.05,
+    0.045,
+    0.05
+   ],
+   "rough": 0.5,
+   "metal": 0
+  },
+  "label_c": {
+   "color": [
+    0.45,
+    0.1,
+    0.09
+   ],
+   "rough": 0.7,
+   "metal": 0
+  },
+  "amber": {
+   "color": [
+    0.5,
+    0.17,
+    0.03
+   ],
+   "rough": 0.06,
+   "metal": 0,
+   "bottle": true
+  },
+  "green": {
+   "color": [
+    0.05,
+    0.17,
+    0.07
+   ],
+   "rough": 0.06,
+   "metal": 0,
+   "bottle": true
+  },
+  "claret": {
+   "color": [
+    0.13,
+    0.015,
+    0.02
+   ],
+   "rough": 0.06,
+   "metal": 0,
+   "bottle": true
+  },
+  "crystal": {
+   "color": [
+    0.55,
+    0.56,
+    0.55
+   ],
+   "rough": 0.04,
+   "metal": 0,
+   "bottle": true
+  }
+ },
+ "models": {
+  "Armchair_01": {
+   "map": "Armchair_01_diff_1k",
+   "nor": "Armchair_01_nor_gl_1k",
+   "arm": "Armchair_01_arm_1k",
+   "double": true
+  },
+  "sofa_02": {
+   "map": "sofa_02_diff_1k",
+   "nor": "sofa_02_nor_gl_1k",
+   "arm": "sofa_02_arm_1k",
+   "double": true
+  },
+  "vintage_grandfather_clock_01": {
+   "map": "vintage_grandfather_clock_01_diff_1k",
+   "nor": "vintage_grandfather_clock_01_nor_gl_1k",
+   "arm": "vintage_grandfather_clock_01_arm_1k",
+   "double": true
+  },
+  "vintage_grandfather_clock_01_glass": {
+   "map": "vintage_grandfather_clock_01_diff_1k",
+   "arm": "vintage_grandfather_clock_01_arm_1k",
+   "alpha": "BLEND",
+   "double": true
+  },
+  "side_table_tall_01": {
+   "map": "side_table_tall_01_diff_1k",
+   "nor": "side_table_tall_01_nor_gl_1k",
+   "arm": "side_table_tall_01_arm_1k",
+   "double": true
+  },
+  "marble_bust_01": {
+   "map": "marble_bust_01_diff_1k",
+   "nor": "marble_bust_01_nor_gl_1k",
+   "arm": "marble_bust_01_rough_1k",
+   "double": true,
+   "metallicFactor": 0
+  },
+  "horse_statue_01": {
+   "map": "horse_statue_01_diff_1k",
+   "nor": "horse_statue_01_nor_gl_1k",
+   "arm": "horse_statue_01_arm_1k",
+   "double": true,
+   "metallicFactor": 0
+  },
+  "horse_statue_01_base": {
+   "map": "horse_statue_01_diff_1k",
+   "nor": "horse_statue_01_nor_gl_1k",
+   "arm": "horse_statue_01_arm_1k",
+   "double": true,
+   "metallicFactor": 0
+  },
+  "chinese_console_table": {
+   "map": "chinese_console_table_diff_1k",
+   "nor": "chinese_console_table_nor_gl_1k",
+   "arm": "chinese_console_table_arm_1k",
+   "double": true,
+   "metallicFactor": 0
+  },
+  "potted_plant_02_pot": {
+   "map": "potted_plant_02_pot_diff_1k",
+   "nor": "potted_plant_02_pot_nor_gl_1k",
+   "arm": "potted_plant_02_pot_rough_1k",
+   "double": true,
+   "metallicFactor": 0
+  },
+  "potted_plant_02_leaves": {
+   "map": "potted_plant_02_leaves_diff_1k",
+   "nor": "potted_plant_02_leaves_nor_gl_1k",
+   "arm": "potted_plant_02_leaves_rough_1k",
+   "alpha": "MASK",
+   "double": true,
+   "metallicFactor": 0
+  },
+  "fancy_picture_frame_01": {
+   "map": "fancy_picture_frame_01_diff_1k",
+   "nor": "fancy_picture_frame_01_nor_gl_1k",
+   "arm": "fancy_picture_frame_01_rough_1k",
+   "double": true,
+   "metallicFactor": 0
+  },
+  "fancy_picture_frame_01_canvas": {
+   "map": "fancy_picture_frame_01_canvas_diff_1k",
+   "nor": "fancy_picture_frame_01_canvas_nor_gl_1k",
+   "arm": "fancy_picture_frame_01_canvas_rough_1k",
+   "double": true,
+   "metallicFactor": 0
+  },
+  "fancy_picture_frame_02": {
+   "map": "fancy_picture_frame_02_diff_1k",
+   "nor": "fancy_picture_frame_02_nor_gl_1k",
+   "arm": "fancy_picture_frame_02_rough_1k",
+   "double": true,
+   "metallicFactor": 0
+  },
+  "fancy_picture_frame_02_canvas": {
+   "map": "fancy_picture_frame_02_canvas_diff_1k",
+   "nor": "fancy_picture_frame_02_canvas_nor_gl_1k",
+   "arm": "fancy_picture_frame_02_canvas_rough_1k",
+   "double": true,
+   "metallicFactor": 0
+  },
+  "mantel_clock_01": {
+   "map": "mantel_clock_01_diff_1k",
+   "nor": "mantel_clock_01_nor_gl_1k",
+   "arm": "mantel_clock_01_arm_1k",
+   "double": true
+  },
+  "mantel_clock_01_glass": {
+   "map": "mantel_clock_01_diff_1k",
+   "nor": "mantel_clock_01_nor_gl_1k",
+   "arm": "mantel_clock_01_arm_1k",
+   "alpha": "BLEND",
+   "double": true,
+   "color": [
+    1,
+    1,
+    1,
+    0.30000001192092896
+   ],
+   "metallicFactor": 0
+  },
+  "brass_candleholders_03": {
+   "map": "brass_candleholders_03_diff_1k",
+   "nor": "brass_candleholders_03_nor_gl_1k",
+   "arm": "brass_candleholders_03_arm_1k",
+   "double": true
+  },
+  "brass_candleholders_flame": {
+   "map": "brass_candleholders_flame_diff_1k",
+   "alpha": "BLEND",
+   "double": true,
+   "emissive": [
+    1,
+    1,
+    1
+   ],
+   "metallicFactor": 0
+  },
+  "brass_candleholders_02": {
+   "map": "brass_candleholders_02_diff_1k",
+   "nor": "brass_candleholders_02_nor_gl_1k",
+   "arm": "brass_candleholders_02_arm_1k",
+   "double": true
+  },
+  "brass_candleholders_candles": {
+   "map": "brass_candleholders_candles_diff_1k",
+   "nor": "brass_candleholders_candles_nor_gl_1k",
+   "arm": "brass_candleholders_candles_arm_1k",
+   "double": true,
+   "metallicFactor": 0
+  },
+  "brass_candleholders_01": {
+   "map": "brass_candleholders_01_diff_1k",
+   "nor": "brass_candleholders_01_nor_gl_1k",
+   "arm": "brass_candleholders_01_arm_1k",
+   "double": true
+  },
+  "GreenChair_01": {
+   "map": "chair_diff",
+   "nor": "chair_nor",
+   "arm": "chair_arm",
+   "double": true
+  }
+ },
+ "table": {
+  "a": 1.58,
+  "b": 0.88,
+  "n": 2.5,
+  "top": 0.76
+ },
+ "lamp": [
+  [
+   -0.46,
+   2.04,
+   0
+  ],
+  [
+   0.46,
+   2.04,
+   0
+  ]
+ ],
+ "seats": [
+  {
+   "x": 0.0,
+   "z": 0.9,
+   "nx": 0.0,
+   "nz": 1.0
+  },
+  {
+   "x": -0.6898,
+   "z": 0.8543,
+   "nx": -0.1697,
+   "nz": 0.9855
+  },
+  {
+   "x": -1.3287,
+   "z": 0.6057,
+   "nx": -0.6106,
+   "nz": 0.792
+  },
+  {
+   "x": -1.6,
+   "z": 0.0,
+   "nx": -1.0,
+   "nz": 0.0
+  },
+  {
+   "x": -1.3287,
+   "z": -0.6057,
+   "nx": -0.6106,
+   "nz": -0.792
+  },
+  {
+   "x": -0.6898,
+   "z": -0.8543,
+   "nx": -0.1697,
+   "nz": -0.9855
+  },
+  {
+   "x": 0.8254,
+   "z": -0.8268,
+   "nx": 0.2304,
+   "nz": -0.9731
+  },
+  {
+   "x": 1.5119,
+   "z": -0.4005,
+   "nx": 0.8671,
+   "nz": -0.4982
+  },
+  {
+   "x": 1.5119,
+   "z": 0.4005,
+   "nx": 0.8671,
+   "nz": 0.4982
+  },
+  {
+   "x": 0.8254,
+   "z": 0.8268,
+   "nx": 0.2304,
+   "nz": 0.9731
+  }
+ ],
+ "dealer": {
+  "x": -0.0,
+  "z": -0.9,
+  "nx": -0.0,
+  "nz": -1.0
+ }
+}

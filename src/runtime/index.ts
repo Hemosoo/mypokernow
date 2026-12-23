@@ -9,6 +9,9 @@ import { planForEvent } from '../puppy/plan';
 import { isCompanionPreset, presetSpecies } from '../animation/presets/puppy';
 import { getPreset } from '../animation/registry';
 import { getCinema, setCinema } from '../animation/cinema';
+import type { PreferenceStore } from '../salon/preferences';
+import type { Salon, SalonDebug, SalonModule } from '../salon/types';
+import type { TableState } from '../adapter/pokernow/table-state';
 
 /** Marks a card the extension has finished deciding about; see `pnc-hold` in the skin. */
 const RELEASED = 'data-pnc-released';
@@ -42,6 +45,12 @@ export interface RuntimeOptions {
   loadCompanion?(): Promise<CompanionModule>;
   /** Load the cinema (the Anime room's 3D shots) up front, so any effect can be tried at once: the studio's preview. */
   preloadCinema?: boolean;
+  /** Loads the Salon, the first-person 3D room, and says where its files are. Only its own theme calls it. */
+  loadSalon?(): Promise<SalonModule>;
+  salonAssets?: string;
+  /** Where the Salon keeps its own settings (sound, graphics). */
+  salonPreferences?: PreferenceStore;
+  onSalon?(state: 'loading' | 'ready' | 'failed' | 'off', detail?: string): void;
 }
 
 /**
@@ -92,7 +101,7 @@ export class Runtime {
       onInvalidate: () => this.coordinator.cancelAll(),
       onPresentation: (snapshot) => { this.appearanceActive = Boolean(snapshot && this.theme); this.table = snapshot?.table; },
       onScanEnd: () => this.releaseCards(),
-      onTable: (state) => { this.stage.sync(state); this.companion?.table(state); },
+      onTable: (state) => { this.tableState = state; this.salon?.table(state); if (!this.salonShowing) this.stage.sync(state); this.companion?.table(state); },
       onUnsupported: () => this.report('unsupported', describeUnsupported(inspectLayout(document), this.appearanceActive)),
       onSnapshot: (snapshot) => {
         this.accounted = new Map([...snapshot.board, ...snapshot.holes].flatMap((card) => card.source ? [[card.source, card] as const] : []));
@@ -123,20 +132,64 @@ export class Runtime {
       this.watchCards(false);
       this.appearanceActive = false;
       this.releaseCompanion();
+      this.releaseSalon();
       return;
     }
+    this.syncSalon(this.theme, settings);
     this.skin.apply(this.theme, settings.reducedMotion);
-    this.stage.configure(this.theme, settings.effects, settings.reducedMotion);
+    this.stage.configure(this.salonShowing ? undefined : this.theme, settings.effects, settings.reducedMotion);
     this.syncCompanion(this.theme, settings);
     this.syncCinema(this.theme);
     // Cards hold for a beat on entry only while an animation could take them over.
-    if (settings.reducedMotion) { root.removeAttribute('data-pnc-cards'); this.watchCards(false); }
+    if (settings.reducedMotion || this.salonShowing) { root.removeAttribute('data-pnc-cards'); this.watchCards(false); }
     else { root.setAttribute('data-pnc-cards', 'animated'); this.watchCards(true); warmArtwork(this.theme); }
     this.adapter.start();
     this.adapter.scan();
   }
 
   scan(): void { if (this.theme) this.adapter.scan(); }
+
+  /** The first-person room, while its theme is on. */
+  private salon: Salon | undefined;
+  private salonModule: Promise<SalonModule> | undefined;
+  private salonRevision = 0;
+  private salonShowing = false;
+  /** Why the room cannot run here; once it has failed the flat table stays until the theme is chosen again. */
+  private salonBlocked = false;
+  private tableState: TableState | undefined;
+  salonDebug(): SalonDebug | undefined { return this.salon?.debug(); }
+  salonStep(dt: number, count?: number): void { this.salon?.step(dt, count); }
+  salonAim(yaw: number, pitch: number, lean?: number): void { this.salon?.aim(yaw, pitch, lean); }
+
+  /**
+   * Bring the room up behind the page. The flat table keeps running until the room has
+   * drawn its first frame, and comes straight back if anything goes wrong with it.
+   */
+  private syncSalon(theme: Theme, settings: Settings): void {
+    if (theme.scene !== 'salon') { this.salonBlocked = false; this.releaseSalon(); return; }
+    if (this.salon) { this.salon.configure(theme, settings); return; }
+    if (this.salonBlocked || !this.options.loadSalon || this.options.salonAssets === undefined) return;
+    const revision = ++this.salonRevision, assets = this.options.salonAssets;
+    const failed = (reason: string): void => {
+      if (this.disposed || revision !== this.salonRevision) return;
+      this.salonBlocked = true; this.releaseSalon(); this.options.onSalon?.('failed', reason); this.configure(this.theme, this.settings);
+    };
+    this.options.onSalon?.('loading');
+    this.salonModule ??= this.options.loadSalon();
+    this.salonModule.then((module) => {
+      if (this.disposed || revision !== this.salonRevision || this.theme?.scene !== 'salon' || this.salon) return;
+      const salon = module.createSalon({ document: this.options.document, assets, onFail: failed, ...(this.options.salonPreferences ? { preferences: this.options.salonPreferences } : {}),
+        onRestart: () => { if (this.disposed || revision !== this.salonRevision) return; this.releaseSalon(); this.configure(this.theme, this.settings); }, onReady: () => {
+        if (this.disposed || revision !== this.salonRevision) return;
+        this.salonShowing = true; this.options.onSalon?.('ready'); this.configure(this.theme, this.settings);
+      } });
+      this.salon = salon; salon.configure(this.theme, this.settings ?? settings); salon.table(this.tableState);
+    }, () => { this.salonModule = undefined; failed('The room could not be loaded.'); });
+  }
+  private releaseSalon(): void {
+    this.salonRevision++; const was = this.salon; this.salon = undefined; this.salonShowing = false;
+    if (was) { was.dispose(); this.options.onSalon?.('off'); }
+  }
 
   /** The studio's close-up on the companion: render it sharper while enlarged. */
   companionZoom(factor: number): void { this.companion?.zoom?.(factor); }
@@ -223,6 +276,7 @@ export class Runtime {
     view.removeEventListener('scroll', this.onGeometry, true);
     this.adapter.stop();
     this.releaseCompanion();
+    this.releaseSalon();
     if (this.ownsCinema) { setCinema(undefined); this.ownsCinema = false; }
     this.coordinator.dispose();
     this.stage.dispose();
@@ -240,7 +294,8 @@ export class Runtime {
   }
 
   private animate(event: VisualEvent): void {
-    if (!this.theme || !this.settings) return;
+    // In the Salon the cards are real objects; nothing is animated over the page.
+    if (!this.theme || !this.settings || this.salonShowing) return;
     if (event.type === 'TABLE_READY' || event.type === 'HAND_VISUAL_RESET') { this.coordinator.cancelAll(); return; }
     const sources = event.cards.map((card) => card.source).filter((source): source is HTMLElement => Boolean(source));
     try {

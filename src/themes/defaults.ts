@@ -143,6 +143,17 @@ export const chromeTheme: Theme = room({ id: 'room-chrome', name: 'Chrome', desc
   felt: '#17181c', rail: '#141518', trim: '#c8cdd8', room: '#08090b', back: '#2a2d34', backStyle: 'chrome', face: 'couture', paper: '#0b0c11', red: '#d0122a', black: '#111318',
   edge: '#05060a', emblem: 'none', glow: '#e9edf5', motif: 'chrome', animations: ['deal.dealer-flick', 'flop.crystal-spread', 'reveal.spotlight', 'reveal.crystallization'], radius: 5 });
 builtInThemes.push(chromeTheme);
+/**
+ * The Salon: not a skin but a place (src/salon). You sit at the table in a private
+ * high-roller room, in first person and in 3D, while PokerNow runs the game underneath.
+ * The flat look below is what shows while the room loads, or where it cannot be drawn.
+ */
+export const salonTheme: Theme = { ...room({ id: 'room-salon', name: 'The Salon', description: 'Sit down at the table: a first-person 3D card room, with a fire going and rain on the windows. In preview.',
+  felt: '#0f4a33', rail: '#1d120e', trim: '#c79a52', room: '#0c0706', back: '#4a0f18', backStyle: 'crosshatch', face: 'classic', paper: '#f7f1e3', red: '#b1111c', black: '#131316',
+  edge: '#d9ccb0', emblem: 'spade', glow: '#ffce86', motif: 'classic', animations: ['deal.pitch', 'flop.grand', 'reveal.spotlight', 'reveal.showdown'], radius: 6 }), scene: 'salon' };
+builtInThemes.push(salonTheme);
+/** Rooms added with library version 11. */
+export const ROOMS_SINCE_V11: string[] = ['room-salon'];
 /** Rooms added with library version 10. */
 export const ROOMS_SINCE_V10: string[] = ['room-chrome'];
 /** Rooms added with library version 8. */
@@ -174,7 +185,7 @@ export const builtInTheme = (id: string): Theme | undefined => builtInThemes.fin
 export const DEFAULT_THEME_ID = builtInThemes[0]!.id;
 export function createDefaultTheme(): Theme { return structuredClone(builtInThemes[0]!); }
 export function createDefaultLibrary(): Library {
-  return { version: 10, settings: { enabled: true, reducedMotion: false, speed: 1, activeThemeId: DEFAULT_THEME_ID, effects: defaultEffects(), favorites: [], recent: [] }, themes: structuredClone(builtInThemes) };
+  return { version: 11, settings: { enabled: true, reducedMotion: false, speed: 1, activeThemeId: DEFAULT_THEME_ID, effects: defaultEffects(), favorites: [], recent: [] }, themes: structuredClone(builtInThemes) };
 }
 
 /** Identifiers and timestamp of the three themes shipped before the rooms existed. */

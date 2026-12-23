@@ -1,0 +1,66 @@
+/**
+ * What the page looks like while the room is showing. The flat table is put away without
+ * being taken apart: it keeps its layout (so it can still be read) and every control keeps
+ * working. Cards are clipped rather than faded, because a faded card would read as absent.
+ */
+export const SCENE_ATTRIBUTE = 'data-pnc-scene';
+/** Repeated on purpose: these rules must outrank the skin's own, which stays on for the controls. */
+export const ROOT = `html[${SCENE_ATTRIBUTE}="salon"]${`[${SCENE_ATTRIBUTE}]`.repeat(4)}`;
+const PUT_AWAY = 'clip-path:inset(50%) !important;pointer-events:none !important;animation:none !important';
+
+export const hudCss = (): string => `
+${ROOT},${ROOT} body,${ROOT} body *:has(.table){background:transparent !important;box-shadow:none !important}
+${ROOT} #canvas,${ROOT} .game-main-container{overflow:visible !important}
+${ROOT} .table{background-image:none !important;pointer-events:none}
+${ROOT} .table::before,${ROOT} .table::after,${ROOT} .seats::before,${ROOT} .seats::after{display:none !important}
+${ROOT} .table .table-cards,${ROOT} .table .table-player-cards,${ROOT} .table .dealer-button-ctn{${PUT_AWAY}}
+${ROOT} .seats{pointer-events:none}
+${ROOT}[data-pnc-salon-hover],${ROOT}[data-pnc-salon-hover] body{cursor:pointer}
+
+/* Name plates: small, quiet, and pinned to the people. */
+${ROOT} .table .table-player{left:0 !important;top:0 !important;right:auto !important;bottom:auto !important;width:8px !important;height:8px !important;margin:0 !important;transition:none !important;border:0 !important;background:none !important;outline:0 !important;box-shadow:none !important;pointer-events:none;will-change:transform;filter:none}
+${ROOT} .table .table-player::before,${ROOT} .table .table-player::after{display:none !important}
+${ROOT} .table .table-player .table-player-infos-ctn{position:absolute;left:4px;bottom:0;top:auto;width:max-content !important;height:auto !important;min-width:3.4rem;max-width:9rem;translate:-50% 0;padding:.2rem .5rem .24rem;border-radius:.42rem;overflow:visible;pointer-events:auto;cursor:pointer;outline:0 !important;
+background:linear-gradient(180deg,rgba(20,13,10,.62),rgba(10,7,6,.74)) !important;box-shadow:inset 0 0 0 .03rem rgba(226,184,110,.26),0 .2rem .7rem rgba(0,0,0,.45) !important;backdrop-filter:blur(5px);transition:box-shadow .3s ease,background .3s ease}
+${ROOT} .table .table-player .table-player-infos-ctn::before,${ROOT} .table .table-player .table-player-infos-ctn::after{display:none !important}
+${ROOT} .table .infos-ctn-container{position:static !important;display:flex !important;flex-direction:column;align-items:center;gap:.04rem;width:auto !important;height:auto !important;padding:0 !important;margin:0 !important;background:none !important}
+${ROOT} .table .table-player-name,${ROOT} .table .table-player-stack{position:static !important;width:auto !important;height:auto !important;max-width:8rem;margin:0 !important;padding:0 !important;line-height:1.2 !important;text-align:center !important;justify-content:center;background:none !important;transform:none !important}
+${ROOT} .table .table-player-name,${ROOT} .table .table-player-name a{font-size:.46rem !important;font-weight:600;letter-spacing:.02em;color:rgba(244,230,208,.82) !important;text-decoration:none;border:0}
+${ROOT} .table .table-player-stack{font-size:.56rem !important;font-weight:700;color:#ffe6b4 !important;font-variant-numeric:tabular-nums;display:flex;gap:.3rem}
+${ROOT} .table .time-to-talk{position:absolute !important;left:.35rem !important;right:.35rem !important;bottom:-.02rem !important;width:auto !important;height:.11rem !important;border-radius:1rem;overflow:hidden;background:rgba(255,255,255,.14) !important}
+${ROOT} .table .table-player.decision-current .table-player-infos-ctn{background:linear-gradient(180deg,rgba(74,45,18,.82),rgba(38,22,10,.86)) !important;box-shadow:inset 0 0 0 .055rem rgba(255,206,126,.9),0 0 1.1rem rgba(255,178,84,.42) !important}
+${ROOT} .table .table-player.winner .table-player-infos-ctn{box-shadow:inset 0 0 0 .055rem rgba(255,224,150,1),0 0 1.5rem rgba(255,206,110,.6) !important}
+${ROOT} .table .table-player.fold:not(.winner) .table-player-infos-ctn{opacity:.55}
+/* Shown cards also appear on their owner's plate, in case you are looking the other way. */
+${ROOT} .table .table-player:not(.you-player):has(.table-player-cards:not(.hide-cards) .card-container.flipped) .table-player-cards{clip-path:none !important;display:flex !important;gap:.12rem;position:absolute !important;left:4px !important;right:auto !important;top:auto !important;bottom:1.62rem !important;translate:-50% 0;width:max-content !important;height:auto !important;padding-bottom:.14rem;opacity:1;filter:none}
+${ROOT} .table .table-player:not(.you-player):has(.table-player-cards:not(.hide-cards) .card-container.flipped) .table-player-cards .card-container{position:relative !important;left:0 !important;top:0 !important;margin:0 !important;transform:none !important;rotate:0deg;width:1.34rem !important;height:1.86rem !important}
+${ROOT} .table .table-player:not(.you-player):has(.table-player-cards:not(.hide-cards) .card-container.flipped) .player-hand-message-ctn{bottom:3.75rem !important}
+${ROOT} .table .player-hand-message-ctn{left:4px !important;top:auto !important;bottom:1.72rem !important;translate:-50% 0;width:max-content;min-width:0;max-width:none;pointer-events:none}
+${ROOT} .table .table-player-chat-message{left:4px !important;right:auto !important;top:auto !important;bottom:1.95rem !important;translate:-50% 0;width:max-content;max-width:12rem}
+
+/* What PokerNow says about a player (Fold, Away, Waiting) sits over their name, and its small signals beside it. */
+${ROOT} .table .table-player .table-player-status-icon{position:absolute !important;left:4px !important;right:auto !important;top:auto !important;bottom:1.6rem !important;translate:-50% 0;width:max-content !important;height:auto !important;margin:0 !important;padding:.06rem .34rem !important;border:0;border-radius:1rem;transform:none !important;font-size:.36rem !important;line-height:1.35 !important;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:rgba(255,232,192,.86) !important;background:rgba(12,8,6,.62) !important;pointer-events:none;animation:none !important}
+${ROOT} .table .table-player .table-player-status-icon::before,${ROOT} .table .table-player .table-player-status-icon::after{display:none !important}
+${ROOT} .table .table-player.you-player .table-player-status-icon{bottom:1.95rem !important}
+${ROOT} .table .table-player .player-table-signals-container{position:absolute !important;left:4px !important;right:auto !important;top:auto !important;bottom:0 !important;translate:2.2rem 0;width:max-content !important;height:auto !important;margin:0 !important;transform:none !important}
+
+/* Your own plate stays put at the foot of the view; you do not need to look at yourself. */
+${ROOT} .table .table-player.you-player .table-player-infos-ctn{min-width:4.4rem;padding:.28rem .7rem .34rem}
+${ROOT} .table .table-player.you-player .table-player-name a{font-size:.5rem !important}
+${ROOT} .table .table-player.you-player .table-player-stack{font-size:.68rem !important}
+
+/* Bets and the pot: a figure over the chips it counts. */
+${ROOT} .table .table-player .table-player-bet-value{position:absolute !important;left:0 !important;top:0 !important;right:auto !important;bottom:auto !important;margin:0 !important;padding:.1rem .34rem !important;border:0;border-radius:1rem;font-size:.5rem !important;line-height:1.25;font-weight:700;font-variant-numeric:tabular-nums;color:#ffedc8 !important;background:rgba(12,8,6,.66) !important;box-shadow:0 0 0 .03rem rgba(226,184,110,.3) !important;pointer-events:none;transition:none !important;animation:none !important;will-change:transform}
+${ROOT} .table .table-player-bet-value::before{display:none !important}
+${ROOT} .table .table-player-bet-value.check{color:rgba(244,230,208,.8) !important;font-weight:600;text-transform:capitalize}
+${ROOT} .table .table-pot-size{left:0 !important;top:0 !important;right:auto !important;bottom:auto !important;width:max-content !important;height:auto !important;margin:0 !important;padding:.14rem .55rem .16rem !important;border-radius:1rem;background:rgba(12,8,6,.66) !important;box-shadow:0 0 0 .03rem rgba(226,184,110,.34),0 .2rem .8rem rgba(0,0,0,.4) !important;pointer-events:none;transition:none !important;will-change:transform}
+${ROOT} .table .table-pot-size::before,${ROOT} .table .table-pot-size::after{display:none !important}
+${ROOT} .table .table-pot-size .main-value{height:auto !important;line-height:1.15 !important;padding:0 !important;font-size:.74rem !important;background:none !important;-webkit-text-fill-color:#ffedc8;color:#ffedc8 !important;filter:none !important}
+${ROOT} .table .table-pot-size .add-on-container{position:static !important;width:auto;height:auto;justify-content:center;font-size:.42rem}
+${ROOT} .table .table-pot-size .add-on-container.hidden{display:none !important}
+
+/* An empty chair offers itself. */
+${ROOT} .table .table-player-seat .table-player-seat-button{position:absolute;left:4px;top:auto;bottom:0;translate:-50% 0;width:max-content !important;height:auto !important;padding:.24rem .7rem;border-radius:1rem;font-size:.46rem;font-weight:600;letter-spacing:.08em;color:#ffe9c2;background:rgba(16,11,8,.6);box-shadow:inset 0 0 0 .035rem rgba(226,184,110,.5);pointer-events:auto;cursor:pointer;transition:background .2s ease,box-shadow .2s ease}
+${ROOT} .table .table-player-seat .table-player-seat-button:hover,${ROOT} .table .table-player-seat .table-player-seat-button:focus-visible{background:rgba(120,78,30,.85);box-shadow:inset 0 0 0 .05rem #ffd896}
+${ROOT} .table .table-player-seat-position-number{display:none}
+`;
