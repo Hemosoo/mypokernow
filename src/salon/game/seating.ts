@@ -22,5 +22,7 @@ export const LAYOUT = { cards: 0.385, cardGap: 0.056, stack: 0.31, stackRight: 0
 export const stackOf = (chair: number): { inward: number; right: number } => (chair === 0 ? { inward: 0.505, right: -0.275 } : { inward: LAYOUT.stack, right: LAYOUT.stackRight });
 /** Your cards lie a little further in than anyone else's, for the same reason. */
 export const cardsOf = (chair: number): number => (chair === 0 ? 0.485 : LAYOUT.cards);
+/** Your bet goes in left of your cards, where your arm does not have to cross them. */
+export const betAside = (chair: number): number => (chair === 0 ? -0.16 : 0.02);
 export const betOf = (chair: number): number => (chair === 0 ? 0.665 : LAYOUT.bet);
 export const boardSpot = (index: number): { x: number; z: number } => ({ x: (index - 2) * LAYOUT.board.gap, z: LAYOUT.board.z });

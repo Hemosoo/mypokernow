@@ -148,7 +148,7 @@ builtInThemes.push(chromeTheme);
  * high-roller room, in first person and in 3D, while PokerNow runs the game underneath.
  * The flat look below is what shows while the room loads, or where it cannot be drawn.
  */
-export const salonTheme: Theme = { ...room({ id: 'room-salon', name: 'The Salon', description: 'Sit down at the table: a first-person 3D card room, with a fire going and rain on the windows.',
+export const salonTheme: Theme = { ...room({ id: 'room-salon', name: 'The Salon', description: 'Sit down at the table: a first-person 3D card room, with a fire going and rain on the windows. In preview.',
   felt: '#0f4a33', rail: '#1d120e', trim: '#c79a52', room: '#0c0706', back: '#4a0f18', backStyle: 'crosshatch', face: 'classic', paper: '#f7f1e3', red: '#b1111c', black: '#131316',
   edge: '#d9ccb0', emblem: 'spade', glow: '#ffce86', motif: 'classic', animations: ['deal.pitch', 'flop.grand', 'reveal.spotlight', 'reveal.showdown'], radius: 6 }), scene: 'salon' };
 builtInThemes.push(salonTheme);

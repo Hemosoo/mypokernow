@@ -77,6 +77,15 @@ try {
   assert.equal((await saved())?.muted, true, 'mute is remembered'); assert.equal((await saved())?.quality, 'low');
   console.log('Mute is saved with the extension.');
 
+  // Graphics quality, by keyboard from the room's own panel: remembered, and the room reopens exactly once.
+  await page.mouse.click(menu.x + menu.width * 0.75, menu.y + menu.height / 2); for (let i = 0; i < 3; i++) await page.keyboard.press('Tab');
+  await page.keyboard.press('ArrowDown'); // The next one up from low.
+  const until = Date.now() + 6000; while (Date.now() < until && (await saved())?.quality === 'low') await page.waitForTimeout(150);
+  assert.equal((await saved())?.quality, 'medium', 'the choice of graphics is remembered');
+  await page.waitForTimeout(300); await scene('salon');
+  assert.deepEqual(await page.evaluate(() => ['salon', 'salon-menu'].map((name) => document.querySelectorAll(`[data-pnc-overlay="${name}"]`).length)), [1, 1], 'one room, one menu');
+  console.log('A change of graphics is saved and reopens the room.');
+
   // Another theme, live: the room leaves nothing behind and the flat table is back.
   await store('room-classic'); await page.waitForFunction(() => !document.documentElement.hasAttribute('data-pnc-scene'), null, { timeout: 15000 }); await page.waitForTimeout(400);
   const left = await page.evaluate(() => ({ overlays: document.querySelectorAll('[data-pnc-overlay^=salon],[data-pnc-salon-control]').length, styles: document.querySelectorAll('style[data-pnc-owned=salon]').length, clip: getComputedStyle(document.querySelector('.table')).clipPath }));

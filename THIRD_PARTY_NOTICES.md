@@ -215,7 +215,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ## three.js 0.186.1
 
-Used to render the 3D puppy (bundled into `puppy.js`; loaded only on tables with the Puppy companion). The puppy model itself is procedural code in this repository, not a third-party asset.
+Used to render the 3D companions and the Anime room's shots (bundled into `puppy.js`) and The Salon (bundled into `salon.js`); each is loaded only by the themes that need it. The puppy model itself is procedural code in this repository, not a third-party asset.
 
 The MIT License
 
@@ -238,3 +238,39 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+
+---
+
+## Microsoft Rocketbox Avatar Library
+
+The people in The Salon (`salon/people`): the avatars Business_Male_01, Business_Male_04, Business_Male_05, Business_Female_01, Business_Female_04, Male_Adult_03, Male_Adult_07, Male_Adult_12, Female_Adult_07 and Female_Party_02, and motion-capture clips from the same library (https://github.com/microsoft/Microsoft-Rocketbox). Meshes, textures and clips were reduced and converted for this extension, and the dealer's clothes recoloured. The avatars do not depict, and are not offered as, any player.
+
+MIT License
+
+Copyright (c) 2020 Microsoft
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+## Poly Haven
+
+Surface scans and furniture in The Salon (`salon/*.glb`, `salon/tex`) are made from Poly Haven assets (https://polyhaven.com), released under CC0 1.0 (public domain); no attribution is required, and it is given with thanks. Textures: rosewood_veneer1, dark_wood, herringbone_parquet, brown_leather, leather_red_03, velour_velvet, quatrefoil_jacquard_fabric, poly_wool_herringbone, painted_plaster_wall. Models: GreenChair_01, sofa_02, ArmChair_01, fancy_picture_frame_01, fancy_picture_frame_02, marble_bust_01, horse_statue_01, wine_bottles_01, mantel_clock_01, vintage_grandfather_clock_01, brass_candleholders, side_table_tall_01, round_wooden_table_01, chinese_console_table, potted_plant_02, book_encyclopedia_set_01.
+
+The room, table, lamp, bar, fireplace, chips, playing cards and every sound were made for this project.

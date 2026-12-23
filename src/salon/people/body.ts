@@ -32,6 +32,9 @@ export class Body {
   attention = 1;
   /** Leaning over the table, in radians, shared along the spine. Reaching far adds to it by itself. */
   lean = 0;
+  /** How much longer the arms may grow to reach something, instead of the body bowing. Only for your own arms, whose shoulders must stay behind your eyes. */
+  elastic = 0;
+  private readonly limbs = new Map<string, Vector3>();
   private bow = 0;
   /** The furthest they will bend to reach something. */
   stoop = 0.75;
@@ -109,8 +112,15 @@ export class Body {
   }
 
   /** Two-bone inverse kinematics, then the wrist, then the fingers, all blended by the grip's weight. */
+  /** Both halves of the sleeve lengthen together, by no more than it takes to get there. */
+  private stretch(side: string, upper: Bone, fore: Bone, hand: Bone, hold: Grip): void {
+    const base = (bone: Bone, name: string): Vector3 => { let at = this.limbs.get(side + name); if (!at) this.limbs.set(side + name, at = bone.position.clone()); return at; }, lower = base(fore, 'fore'), end = base(hand, 'hand');
+    const far = upper.getWorldPosition(v1).distanceTo(hold.at) / ((lower.length() + end.length()) * upper.getWorldScale(v2).x * 0.96), k = 1 + (clamp(far, 1, 1 + this.elastic) - 1) * hold.weight;
+    fore.position.copy(lower).multiplyScalar(k); hand.position.copy(end).multiplyScalar(k); upper.updateWorldMatrix(false, true);
+  }
   private place(side: 'L' | 'R', hold: Grip): void {
     const upper = this.bones.get(`${side}_UpperArm`), fore = this.bones.get(`${side}_Forearm`), hand = this.bones.get(`${side}_Hand`); if (!upper || !fore || !hand) return;
+    if (this.elastic > 0) this.stretch(side, upper, fore, hand, hold);
     const w = hold.weight, from = hand.getWorldQuaternion(new Quaternion()), wrist = hand.getWorldPosition(new Vector3()), shoulder = upper.getWorldPosition(v1.clone()), elbow = fore.getWorldPosition(v2.clone()), a = shoulder.distanceTo(elbow), b = elbow.distanceTo(wrist);
     const goal = wrist.clone().lerp(hold.at, w), line = goal.clone().sub(shoulder), reach = clamp(line.length(), Math.abs(a - b) + 0.01, (a + b) * 0.995); line.normalize();
     // Keep the elbow on the side the performance has it, nudged down and out.

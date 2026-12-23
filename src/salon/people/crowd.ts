@@ -3,7 +3,7 @@ import type { Assets, SalonManifest } from '../engine/assets';
 import { castFor } from '../game/casting';
 import type { Cast, Director } from '../game/director';
 import type { Sound } from '../audio/foley';
-import { betOf, boardSpot, cardsOf, LAYOUT, reach, stackOf } from '../game/seating';
+import { betAside, betOf, boardSpot, cardsOf, LAYOUT, reach, stackOf } from '../game/seating';
 import { smooth } from '../game/show';
 import type { View } from '../game/view';
 import { CARD } from '../props/cards';
@@ -54,7 +54,7 @@ export class Crowd implements Omit<Cast, 'regard'> {
     this.dealer = dealer; this.scene.add(dealer.root); this.bowTie(dealer); this.holdDeck(dealer); dealer.update(0.016);
     const arms = await dress(this.assets, people, people.arms, this.size >= 1024 ? 2048 : 1024); if (this.disposed) return;
     // Your shoulders belong just behind your eyes, a little closer in than the others sit.
-    this.toChair(0, arms, 0.215); arms.lift = SIT.lift + 0.01; arms.lean = 0.02; arms.play(this.clips.get('neutral'), { loop: true, at: 2 }); for (const mesh of arms.meshes) mesh.castShadow = true;
+    this.toChair(0, arms, 0.215); arms.lift = SIT.lift + 0.01; arms.lean = 0.02; arms.stoop = 0.06; arms.elastic = 0.75; arms.play(this.clips.get('neutral'), { loop: true, at: 2 }); for (const mesh of arms.meshes) mesh.castShadow = true;
     arms.left.weight = arms.right.weight = 1; arms.left.elbow = new Vector3(-0.7, -0.65, 0.2); arms.right.elbow = new Vector3(0.7, -0.65, 0.2); this.you = { name: 'you', face: -1, body: arms, state: 'seated', aside: 1e9, glance: 1e9, busy: 0 }; this.pose(this.you, 0);
   }
 
@@ -183,7 +183,7 @@ export class Crowd implements Omit<Cast, 'regard'> {
   private spot(chair: number, deep: number, right: number, y: number): Vector3 { const at = reach(this.manifest.seats[chair]!, deep, right); return new Vector3(at.x, this.manifest.table.top + y, at.z); }
 
   bet(chair: number, delay: number, big: boolean): void {
-    const guest = this.guest(chair); if (!guest) return; const along = inward(this.manifest.seats[chair]!).setY(-0.32).normalize(), { inward: deep, right: aside } = stackOf(chair), stack = this.spot(chair, deep - 0.09, aside, 0.055), put = this.spot(chair, betOf(chair) - 0.095, 0.03, 0.05);
+    const guest = this.guest(chair); if (!guest) return; const along = inward(this.manifest.seats[chair]!).setY(-0.32).normalize(), { inward: deep, right: aside } = stackOf(chair), stack = this.spot(chair, deep - 0.09, aside, 0.055), put = this.spot(chair, betOf(chair) - 0.095, betAside(chair) + 0.01, 0.05);
     guest.busy = this.time + delay + 1.7;
     // Your chips are at your left hand.
     const near = chair === 0 ? 'left' : 'right', end = this.hand(guest.body, near, delay, [[0.3, stack, HANDS.push], [0.42, put, HANDS.push], [0.16, put.clone().setY(put.y + 0.03), HANDS.flat]], along);

@@ -80,7 +80,7 @@ test('version 3 moves untuned house presets to the showpieces once and keeps del
  v2.themes[0]!.animations = { deal: { preset: 'deal.pitch', parameters: pitchDefaults }, flop: { preset: 'flop.cascade', parameters: {} },
    turn: { preset: 'reveal.turnover', parameters: { duration: 1200 } }, river: { preset: 'reveal.slam', parameters: {} } };
  const upgraded = validateLibrary(v2);
- assert.equal(upgraded.version, 10);
+ assert.equal(upgraded.version, 11);
  assert.equal(upgraded.themes[0]!.animations.deal.preset, 'deal.storm');
  assert.equal(upgraded.themes[0]!.animations.flop.preset, 'flop.grand');
  assert.equal(upgraded.themes[0]!.animations.turn.preset, 'reveal.turnover', 'tuned choices are kept');
@@ -101,7 +101,7 @@ test('library v5 adds Neon once (Sakura is now a Classic colourway), keeps every
  v4.themes.push(own);
  v4.settings.activeThemeId = 'mine-1';
  const upgraded = validateLibrary(v4);
- assert.equal(upgraded.version, 10);
+ assert.equal(upgraded.version, 11);
  assert.deepEqual(upgraded.settings.recent, [], 'Older libraries gain an empty recent list');
  assert.equal(upgraded.settings.activeThemeId, 'mine-1', 'The owner keeps their theme');
  assert.equal(upgraded.themes.filter((theme) => theme.id === 'room-neon').length, 1);
@@ -134,7 +134,7 @@ test('library v6 adds Arcade, Rain District, Breach and Cat Café once, keeps ev
  v5.themes.push(own);
  v5.settings.activeThemeId = 'mine-2';
  const upgraded = validateLibrary(v5);
- assert.equal(upgraded.version, 10);
+ assert.equal(upgraded.version, 11);
  assert.equal(upgraded.settings.activeThemeId, 'mine-2', 'The owner keeps their theme');
  assert.deepEqual(upgraded.settings.effects, { chips: true, celebrations: false, moments: true, ambience: false, winSize: 'balanced', othersWins: true }, 'Earlier choices stay; the new settings take their defaults');
  for (const id of added) assert.equal(upgraded.themes.filter((theme) => theme.id === id).length, 1, `${id} added once`);
@@ -174,7 +174,7 @@ test('library v7 folds Obsidian, Rouge, Riviera and Sakura into Classic, keeping
  v6.settings.activeThemeId = 'room-rouge';
  v6.settings.recent = ['room-rouge', 'room-obsidian', 'room-neon'];
  const upgraded = validateLibrary(v6);
- assert.equal(upgraded.version, 10);
+ assert.equal(upgraded.version, 11);
  const ids = upgraded.themes.map((theme) => theme.id);
  for (const gone of ['room-obsidian', 'room-rouge', 'room-riviera']) assert.ok(!ids.includes(gone), `${gone} folds into Classic`);
  // Version 7 kept a copy its owner changed; version 10 finishes the job and removes it too.
@@ -262,7 +262,7 @@ test('library v8 adds the Anime room once, after every saved theme, and keeps th
  v7.themes.push(own);
  v7.settings.activeThemeId = 'mine-3';
  const upgraded = validateLibrary(v7);
- assert.equal(upgraded.version, 10);
+ assert.equal(upgraded.version, 11);
  assert.equal(upgraded.settings.activeThemeId, 'mine-3', 'The owner keeps their theme');
  assert.equal(upgraded.themes.filter((theme) => theme.id === 'room-anime').length, 1, 'Anime is added once');
  assert.ok(upgraded.themes.findIndex((theme) => theme.id === 'room-anime') > upgraded.themes.findIndex((theme) => theme.id === 'mine-3'), 'after the owner\'s own themes');
@@ -281,7 +281,7 @@ test('library v9 moves an untouched Anime room onto the Cel Hero deck and leaves
  const edited = { ...structuredClone(shipped), id: 'room-anime-mine', updatedAt: new Date().toISOString() };
  v8.themes.push(edited);
  const upgraded = validateLibrary(v8);
- assert.equal(upgraded.version, 10);
+ assert.equal(upgraded.version, 11);
  const anime = upgraded.themes.find((theme) => theme.id === 'room-anime')!;
  assert.equal(anime.card.face, 'cel'); assert.equal(anime.card.back, 'sunset'); assert.equal(anime.card.borderColor, '#1a1033');
  assert.equal(anime.table.motif, 'anime', 'only the cards change');
@@ -318,7 +318,7 @@ test('library v10 removes every leftover retired room, keeps the owner\'s own th
  v9.settings.recent = ['room-sakura', 'room-neon', 'theme-mine-1'];
  v9.settings.favorites = ['room-rouge', 'room-cat'];
  const upgraded = validateLibrary(v9);
- assert.equal(upgraded.version, 10);
+ assert.equal(upgraded.version, 11);
  const ids = upgraded.themes.map((theme) => theme.id);
  for (const gone of ['room-rouge', 'room-sakura', 'room-obsidian', 'room-riviera']) assert.ok(!ids.includes(gone), `${gone} is gone`);
  assert.ok(ids.includes('theme-mine-1'), 'A theme the owner made stays, whatever its name');
@@ -329,6 +329,22 @@ test('library v10 removes every leftover retired room, keeps the owner\'s own th
  const chrome = upgraded.themes.find((theme) => theme.id === 'room-chrome')!;
  assert.deepEqual([chrome.card.face, chrome.card.back, chrome.table.motif], ['couture', 'chrome', 'chrome']);
  assert.equal(validateLibrary(structuredClone(upgraded)).themes.filter((theme) => theme.id === 'room-chrome').length, 1);
+});
+
+test('library v11 adds The Salon once, last of the rooms, leaves the theme in use alone and respects a later deletion', () => {
+ const v10 = structuredClone(createDefaultLibrary()) as unknown as { version: number; settings: Record<string, any>; themes: Record<string, any>[] };
+ v10.version = 10;
+ v10.themes = v10.themes.filter((theme) => theme.id !== 'room-salon');
+ const before = v10.themes.map((theme) => theme.id);
+ v10.settings.activeThemeId = 'room-chrome';
+ const upgraded = validateLibrary(v10);
+ assert.equal(upgraded.version, 11);
+ assert.deepEqual(upgraded.themes.map((theme) => theme.id), [...before, 'room-salon']);
+ assert.equal(upgraded.settings.activeThemeId, 'room-chrome');
+ assert.equal(upgraded.themes.at(-1)!.scene, 'salon');
+ assert.ok(upgraded.themes.slice(0, -1).every((theme) => theme.scene === undefined), 'every other theme is still the flat table');
+ const without = structuredClone(upgraded); without.themes = without.themes.filter((theme) => theme.id !== 'room-salon');
+ assert.ok(!validateLibrary(without).themes.some((theme) => theme.id === 'room-salon'), 'deleted is deleted');
 });
 
 test('the Couture deck draws every card in its suit colour, with a pale index and the gold numeral', async () => {

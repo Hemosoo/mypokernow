@@ -80,16 +80,28 @@ the table is real-time with shadows, because everything that moves is under it.
 
 Scripts live in `art/salon`, so every shipped file can be regenerated.
 
-## Phases and what "done" means
+## Phases and where they stand
 
-1. **Environment and camera.** Room, table, light, atmosphere, seated head, quality tiers.
-2. **Live game.** Seats, cards, chips, bets, pot, plates, controls; clean switch in and out; reconnect, spectator, 2–10 players.
-3. **Your hands.** Reach, lift and peel your cards; fold, check and bet gestures.
-4. **Dealer.** Shuffle, pitch, burn, board, collect, push the pot.
-5. **Players.** Performances, gaze, chips and folds, arriving and leaving.
-6. **Polish.** Spatial audio, performance, edge cases, live-table testing.
+| Phase | State | Checked by |
+| --- | --- | --- |
+| 1. Environment and camera | Done | Frames filmed on the replica from every direction, 760×900 to 1600×900 |
+| 2. Live game | Done on the replica | `tests/salon.test.ts` (seating, events, order of a hand, spectators, labels); filmed with 2, 6, 8 and 10 players, a spectator, players joining and leaving, the bet form open |
+| 3. Your hands | Done | The lift filmed frame by frame, two and four cards, resting, betting, folding |
+| 4. Dealer | Done | Shuffle, deal, burn, board, sweep and award filmed |
+| 5. Players | Done | Nine people and a dealer; bets, checks, folds, arrivals, departures, gaze |
+| 6. Polish | Sound, settings, quality tiers and clean-up done | `npm run test:extension`; 0.4 ms of script per frame with ten players; memory level over repeated switches |
 
 The theme stays marked as a preview until a real PokerNow table has been played on it.
+
+## Not done, or not known
+
+- **No live PokerNow table, real graphics card or pair of ears has met it yet.** Frame rate,
+  the balance of the sounds and PokerNow markup the replica does not know are unproven.
+- PokerNow's full list of keyboard shortcuts could not be confirmed, so the Salon uses none of the letters:
+  only the key left of 1, Home and Escape, and it never stops a key from reaching PokerNow.
+- Split and side pots are pushed to each winner from one middle pile, because PokerNow shows one total.
+- The deck is always the Salon's own; a theme's card and felt choices do not carry in.
+- Two people pushing past one another on the way to their chairs can walk through each other.
 
 ## Known risks
 

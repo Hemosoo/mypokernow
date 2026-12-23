@@ -4,7 +4,7 @@ import type { SalonManifest, Station } from '../engine/assets';
 import { Card, CARD, CardStock, lying } from '../props/cards';
 import { ChipField, piles, type ChipPose } from '../props/chips';
 import type { Sound } from '../audio/foley';
-import { betOf, boardSpot, cardsOf, LAYOUT, reach, stackOf } from './seating';
+import { betAside, betOf, boardSpot, cardsOf, LAYOUT, reach, stackOf } from './seating';
 import { out, Show, smooth } from './show';
 import { happenings, viewOf, type Happening, type Sitter, type View } from './view';
 
@@ -104,7 +104,7 @@ export class Director {
     return { x: spot.x + (chair === 0 ? 0.03 : 0), z: spot.z, turn: spot.turn + (chair === 0 ? Math.PI : 0) + (index - (count - 1) / 2) * -0.07 + wander(chair * 7 + index, 0.03) };
   }
   private stackAt(chair: number): { x: number; z: number; turn: number } { const { inward, right } = stackOf(chair); return reach(this.seat(chair), inward, right); }
-  private betAt(chair: number): { x: number; z: number; turn: number } { return reach(this.seat(chair), betOf(chair), 0.02); }
+  private betAt(chair: number): { x: number; z: number; turn: number } { return reach(this.seat(chair), betOf(chair), betAside(chair)); }
   private potAt(): { x: number; z: number; turn: number } { return { ...LAYOUT.pot, turn: 0 }; }
   /** Points the page's own labels can be pinned to. */
   anchor(kind: 'bet' | 'pot' | 'stack', chair = 0): Vector3 {

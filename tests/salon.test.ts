@@ -1,3 +1,8 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { SceneNote } from '../src/studio/ui';
+import { builtInThemes } from '../src/themes/defaults';
+import type { Theme } from '../src/types';
 import { bed, SOUNDS, strike } from '../src/salon/audio/foley';
 import { dodge, spread, type Tag } from '../src/salon/hud/spread';
 import { castFor } from '../src/salon/game/casting';
@@ -212,4 +217,10 @@ test('a label steps round the page\'s own buttons by the shortest way', () => {
   const beside = dodge(tag(896, 92), [sound, menu], 960, 540); assert.equal(beside.x, 0, 'it stays over its owner'); assert.ok(92 + beside.y - 32 >= sound.bottom, 'and drops below the button');
   const past = dodge(tag(50, 110), [sound, menu], 960, 540); assert.equal(past.y, 0, 'past a tall menu the short way is sideways'); assert.ok(50 + past.x - 33 >= menu.right);
   assert.deepEqual(dodge(tag(480, 300), [{ left: 0, right: 960, top: 0, bottom: 540 }], 960, 540), { x: 0, y: 0 }, 'with nowhere to go it stays put');
+});
+
+test('the studio says which choices a room of its own does not use, and says nothing on other themes', () => {
+  const words = (theme: Theme): string => renderToStaticMarkup(createElement(SceneNote, { theme, what: 'cards, chips and table' }));
+  assert.match(words(builtInThemes.find((theme) => theme.id === 'room-salon')!), /The Salon has its own cards, chips and table/);
+  for (const theme of builtInThemes) if (!theme.scene) assert.equal(words(theme), '');
 });
