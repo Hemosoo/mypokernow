@@ -81,7 +81,7 @@ export class Plates {
       const seats = this.document.querySelector('.table .seats') ?? this.document.querySelector('.table'), rect = seats?.getBoundingClientRect(); if (rect) this.origin = { x: rect.left, y: rect.top };
       for (const player of this.document.querySelectorAll<HTMLElement>('.table .table-player')) {
         const position = Number(/table-player-(\d+)/.exec(player.className)?.[1]), plate = player.querySelector<HTMLElement>('.table-player-infos-ctn, .table-player-seat-button'); if (!position || !plate) continue;
-        const base = plate.offsetHeight, extra = player.querySelector<HTMLElement>('.table-player-cards .card-container.flipped') && !player.classList.contains('you-player') ? player.querySelector<HTMLElement>('.table-player-cards')?.offsetHeight ?? 0 : 0; if (player.classList.contains('you-player')) this.own = { w: plate.offsetWidth, h: base }; this.sizes.set(position, { w: plate.offsetWidth, h: base, tall: base + extra });
+        const base = plate.offsetHeight, extra = player.querySelector<HTMLElement>('.table-player-cards .card-container.flipped') && !player.classList.contains('you-player') ? player.querySelector<HTMLElement>('.table-player-cards')?.offsetHeight ?? 0 : player.querySelector<HTMLElement>('.table-player-status-icon')?.offsetHeight ?? 0; if (player.classList.contains('you-player')) this.own = { w: plate.offsetWidth, h: base }; this.sizes.set(position, { w: plate.offsetWidth, h: base, tall: base + extra });
       }
       this.controls = this.around(width, height);
     }

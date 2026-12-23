@@ -224,3 +224,12 @@ test('the studio says which choices a room of its own does not use, and says not
   assert.match(words(builtInThemes.find((theme) => theme.id === 'room-salon')!), /The Salon has its own cards, chips and table/);
   for (const theme of builtInThemes) if (!theme.scene) assert.equal(words(theme), '');
 });
+
+test('cards that vanish without a fold are taken in, and only then', () => {
+  const board = [{ rank: 'A', suit: 'spades' }, { rank: 'K', suit: 'hearts' }, { rank: '7', suit: 'clubs' }] as SeatState['hand'], back = [undefined, undefined];
+  const playing = table([seat(1, { you: true, hand: back }), seat(4, { hand: back }), seat(6, { hand: back })], { community: board, button: 6 });
+  const away = table([seat(1, { you: true, hand: back }), seat(4, { hand: back }), seat(6, { hand: [] })], { community: board, button: 6 });
+  assert.deepEqual(step(playing, away), [{ type: 'fold', chair: 5 }]);
+  const finished = table([seat(1, { you: true, hand: [] }), seat(4, { hand: [] }), seat(6, { hand: [] })], { community: board, button: 6 });
+  assert.ok(!types(step(playing, finished)).includes('fold'), 'the end of a hand is a clear, not three folds');
+});

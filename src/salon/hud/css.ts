@@ -13,7 +13,7 @@ ${ROOT},${ROOT} body,${ROOT} body *:has(.table){background:transparent !importan
 ${ROOT} #canvas,${ROOT} .game-main-container{overflow:visible !important}
 ${ROOT} .table{background-image:none !important;pointer-events:none}
 ${ROOT} .table::before,${ROOT} .table::after,${ROOT} .seats::before,${ROOT} .seats::after{display:none !important}
-${ROOT} .table .table-cards,${ROOT} .table .table-player-cards,${ROOT} .table .dealer-button-ctn,${ROOT} .table .table-player-status-icon,${ROOT} .table .player-table-signals-container{${PUT_AWAY}}
+${ROOT} .table .table-cards,${ROOT} .table .table-player-cards,${ROOT} .table .dealer-button-ctn{${PUT_AWAY}}
 ${ROOT} .seats{pointer-events:none}
 ${ROOT}[data-pnc-salon-hover],${ROOT}[data-pnc-salon-hover] body{cursor:pointer}
 
@@ -37,6 +37,12 @@ ${ROOT} .table .table-player:not(.you-player):has(.table-player-cards:not(.hide-
 ${ROOT} .table .table-player:not(.you-player):has(.table-player-cards:not(.hide-cards) .card-container.flipped) .player-hand-message-ctn{bottom:3.75rem !important}
 ${ROOT} .table .player-hand-message-ctn{left:4px !important;top:auto !important;bottom:1.72rem !important;translate:-50% 0;width:max-content;min-width:0;max-width:none;pointer-events:none}
 ${ROOT} .table .table-player-chat-message{left:4px !important;right:auto !important;top:auto !important;bottom:1.95rem !important;translate:-50% 0;width:max-content;max-width:12rem}
+
+/* What PokerNow says about a player (Fold, Away, Waiting) sits over their name, and its small signals beside it. */
+${ROOT} .table .table-player .table-player-status-icon{position:absolute !important;left:4px !important;right:auto !important;top:auto !important;bottom:1.6rem !important;translate:-50% 0;width:max-content !important;height:auto !important;margin:0 !important;padding:.06rem .34rem !important;border:0;border-radius:1rem;transform:none !important;font-size:.36rem !important;line-height:1.35 !important;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:rgba(255,232,192,.86) !important;background:rgba(12,8,6,.62) !important;pointer-events:none;animation:none !important}
+${ROOT} .table .table-player .table-player-status-icon::before,${ROOT} .table .table-player .table-player-status-icon::after{display:none !important}
+${ROOT} .table .table-player.you-player .table-player-status-icon{bottom:1.95rem !important}
+${ROOT} .table .table-player .player-table-signals-container{position:absolute !important;left:4px !important;right:auto !important;top:auto !important;bottom:0 !important;translate:2.2rem 0;width:max-content !important;height:auto !important;margin:0 !important;transform:none !important}
 
 /* Your own plate stays put at the foot of the view; you do not need to look at yourself. */
 ${ROOT} .table .table-player.you-player .table-player-infos-ctn{min-width:4.4rem;padding:.28rem .7rem .34rem}

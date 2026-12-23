@@ -69,6 +69,16 @@ try {
   assert.deepEqual(await page.evaluate(() => __table.pressed), ['Call 60', 'Raise', 'Fold'], 'every real button takes its own click');
   console.log('Call, Raise and Fold are PokerNow\'s own buttons and take the click.');
 
+  // Your cards answer the cursor, but not through a window PokerNow has opened on top of them.
+  const over = async () => { await page.mouse.move(20, 300); await page.mouse.move(650, 550, { steps: 3 }); return page.evaluate(() => document.documentElement.hasAttribute('data-pnc-salon-hover')); };
+  assert.equal(await over(), true, 'the cursor finds your cards');
+  await page.evaluate(() => { const panel = document.createElement('div'); panel.id = 'site-window'; panel.style.cssText = 'position:fixed;inset:120px 200px;z-index:50;background:#222'; panel.innerHTML = '<p>Ledger</p>'; document.body.append(panel); });
+  assert.equal(await over(), false, 'a window over the table is not the room');
+  await page.evaluate(() => { document.getElementById('site-window').style.background = 'none'; });
+  assert.equal(await over(), true, 'an empty container over the table does not block it');
+  await page.evaluate(() => document.getElementById('site-window').remove());
+  console.log('PokerNow\'s own windows keep the mouse to themselves.');
+
   // Mute, in the room's own small menu; the choice is kept by the extension.
   const menu = await page.locator('[data-pnc-salon-control]').first().boundingBox();
   assert.ok(menu, 'the room has its own controls');

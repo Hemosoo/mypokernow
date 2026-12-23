@@ -1,8 +1,25 @@
 import type { Head } from './head';
 
 /** The page's own controls: while the cursor is on one, the view holds still and the Salon ignores the press. */
-const CONTROL = 'button,a,input,select,textarea,label,summary,[role="button"],[role="dialog"],[role="slider"],[contenteditable="true"],[data-pnc-salon-control]';
-const isControl = (event: Event): boolean => event.composedPath().some((node) => node instanceof Element && node.matches(CONTROL));
+const CONTROL = 'button,a,input,select,textarea,label,summary,[role="button"],[role="dialog"],[role="slider"],[contenteditable="true"],[data-pnc-salon-control],.table-player-infos-ctn';
+let looked: { at: EventTarget; covered: boolean } | undefined;
+/**
+ * Something PokerNow has drawn over the table (its options, the ledger, the chat) is not the room, even between its buttons.
+ * The page's bare containers, which only hold the table or show nothing themselves, are.
+ */
+export function covers(target: Element): boolean {
+  const table = target.ownerDocument.querySelector('.table'), view = target.ownerDocument.defaultView; if (!table || !view || table.contains(target)) return false;
+  for (let node: Element | null = target; node && !node.contains(table); node = node.parentElement) {
+    const { backgroundColor, backgroundImage } = view.getComputedStyle(node), alpha = /^rgba\(.*[,/]\s*([\d.]+)\)$/.exec(backgroundColor);
+    if ((backgroundImage && backgroundImage !== 'none') || (backgroundColor && backgroundColor !== 'transparent' && (alpha ? Number(alpha[1]) > 0.04 : true))) return true;
+  }
+  return false;
+}
+const isControl = (event: Event): boolean => {
+  if (event.composedPath().some((node) => node instanceof Element && node.matches(CONTROL))) return true; const { target } = event; if (!(target instanceof Element)) return false;
+  // The answer only changes with what is under the cursor; a press always looks again.
+  if (event.type !== 'pointermove' || looked?.at !== target) looked = { at: target, covered: covers(target) }; return looked.covered;
+};
 
 export interface LookHandlers {
   /** A press on the scene that was not a drag. Coordinates run −1…1, y up. */
@@ -39,11 +56,11 @@ export class Look {
     });
     on('pointerdown', (event) => {
       if (event.pointerType === 'touch' || isControl(event) || (event.button !== 0 && event.button !== 2)) return;
-      if (event.button === 0 && handlers.grab((event.clientX / view.innerWidth) * 2 - 1, 1 - (event.clientY / view.innerHeight) * 2)) { this.held = performance.now(); return; }
+      if (event.button === 0 && handlers.grab((event.clientX / view.innerWidth) * 2 - 1, 1 - (event.clientY / view.innerHeight) * 2)) { this.held = event.timeStamp; return; }
       this.dragging = { x: event.clientX, y: event.clientY, moved: 0, button: event.button };
     });
     on('pointerup', (event) => {
-      if (this.held !== undefined) { handlers.release(performance.now() - this.held); this.held = undefined; return; }
+      if (this.held !== undefined) { handlers.release(event.timeStamp - this.held); this.held = undefined; return; }
       const drag = this.dragging; this.dragging = undefined;
       if (drag && drag.button === 0 && drag.moved <= 5 && !isControl(event)) handlers.press((event.clientX / view.innerWidth) * 2 - 1, 1 - (event.clientY / view.innerHeight) * 2);
     });
@@ -56,6 +73,7 @@ export class Look {
     on('pointerup', (event) => { if (event.button === 2) this.rightMoved = performance.now(); }, { passive: true, capture: true });
     on('keydown', (event) => { if (event.key === 'Home' && !isControl(event) && !event.ctrlKey && !event.metaKey && !event.altKey) head.reset(); });
   }
+  /** When the press itself was made, not when the page got round to it: on a slow computer a quick click must not become a hold. */
   private held: number | undefined;
   private rightMoved = 0;
   private lastDragMoved(): boolean { return (this.dragging?.button === 2 && this.dragging.moved > 5) || performance.now() - this.rightMoved < 60; }
@@ -65,5 +83,5 @@ export class Look {
     if (event.ctrlKey) return true;
     return event.composedPath().some((node) => node instanceof Element && node !== node.ownerDocument.documentElement && node !== node.ownerDocument.body && node.scrollHeight > node.clientHeight + 4 && /auto|scroll/.test(this.view.getComputedStyle(node).overflowY));
   }
-  dispose(): void { for (const undo of this.undo.splice(0)) undo(); }
+  dispose(): void { for (const undo of this.undo.splice(0)) undo(); looked = undefined; }
 }

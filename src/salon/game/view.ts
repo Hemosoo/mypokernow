@@ -58,21 +58,23 @@ export function happenings(before: { state: TableState; view: View }, after: { s
   const chair = (position: number): number => chairOf(position, now.viewpoint), actions = diffTable(before.state, after.state), events: Happening[] = [];
 
   const newlyDealt: number[] = [], shown: number[] = [];
-  let mucked = false;
+  const mucked: number[] = [];
   for (const sitter of now.sitters.values()) {
     const previous = was.sitters.get(sitter.chair);
     if (!previous || previous.name !== sitter.name) { if (previous) events.push({ type: 'leave', chair: sitter.chair }); events.push({ type: 'join', chair: sitter.chair }); }
     const had = previous && previous.name === sitter.name ? previous.hand.length : 0;
     if (sitter.hand.length > 0 && had === 0 && !sitter.folded) newlyDealt.push(sitter.chair);
-    if (had > 0 && sitter.hand.length === 0 && !sitter.folded) mucked = true;
+    if (had > 0 && sitter.hand.length === 0 && !sitter.folded) mucked.push(sitter.chair);
     if (!sitter.you && had > 0 && sitter.hand.some((card, index) => card && !previous!.hand[index])) shown.push(sitter.chair);
   }
   for (const sitter of was.sitters.values()) if (!now.sitters.has(sitter.chair)) events.push({ type: 'leave', chair: sitter.chair });
 
   const collect = actions.find((action) => action.type === 'collect'), award = actions.find((action) => action.type === 'award');
-  const over = actions.some((action) => action.type === 'new-hand') || (was.board.length > 0 && now.board.length === 0) || (mucked && now.board.length === 0);
+  const over = actions.some((action) => action.type === 'new-hand') || (was.board.length > 0 && now.board.length === 0) || (mucked.length > 0 && now.board.length === 0);
   // Bets of the street that just closed, then folds and checks, are all older than a new board card.
   for (const action of actions) if (action.type === 'fold' || action.type === 'check' || action.type === 'all-in') events.push({ type: action.type, chair: chair(action.position) });
+  // Cards that went without a fold (somebody stood up, or lost the showdown) are taken in too, while others still hold theirs.
+  if (!over && [...now.sitters.values()].some((sitter) => sitter.hand.length > 0)) for (const seat of mucked) events.push({ type: 'fold', chair: seat });
   const bets = actions.flatMap((action) => (action.type === 'bet' ? [{ type: 'bet' as const, chair: chair(action.position), added: action.added, total: action.amount }] : []));
   if (collect?.type === 'collect') events.push({ type: 'collect', bets: collect.bets.map((bet) => ({ chair: chair(bet.position), amount: bet.amount })) });
   if (award?.type === 'award') events.push({ type: 'award', chairs: award.winners.map(chair), amount: award.pot });

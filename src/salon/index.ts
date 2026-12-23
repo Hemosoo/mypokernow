@@ -125,7 +125,7 @@ class SalonScene implements Salon {
     // The key left of 1, wherever the layout puts it: a letter could be one of PokerNow's own shortcuts, and a peek must never be taken for an action.
     const key = (event: KeyboardEvent): void => {
       if (event.code !== 'Backquote' || event.ctrlKey || event.metaKey || event.altKey || (event.target instanceof Element && event.target.matches('input,textarea,select,[contenteditable="true"]'))) return;
-      if (event.type === 'keydown') { if (!event.repeat && this.director?.hero().length) { this.lifted = !this.peeking; this.peeking = true; this.pressed = performance.now(); } } else this.letGo(performance.now() - this.pressed);
+      if (event.type === 'keydown') { if (!event.repeat && this.director?.hero().length) { this.lifted = !this.peeking; this.peeking = true; this.pressed = event.timeStamp; } } else this.letGo(event.timeStamp - this.pressed);
     };
     this.view.addEventListener('keydown', key); this.view.addEventListener('keyup', key); this.undo.push(() => { this.view.removeEventListener('keydown', key); this.view.removeEventListener('keyup', key); this.options.document.documentElement.removeAttribute('data-pnc-salon-hover'); });
     this.speaker = new Speaker(this.view, this.prefs);
