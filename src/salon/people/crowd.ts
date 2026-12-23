@@ -13,6 +13,8 @@ import { dress } from './wardrobe';
 
 const BASE = ['neutral', 'neutral2', 'relaxed', 'waiting'] as const, ASIDES = ['look', 'face', 'scratch', 'roll', 'thoughtful', 'shrug'] as const;
 /** Where your cards come up to when you look at them: low enough to leave the board in view. */
+/** How far apart cards sit when `count` of them are fanned in your hands. */
+export const fanned = (count: number): number => Math.min(0.074, 0.2 / Math.max(1, count - 1));
 export const HOLD = new Vector3(0.062, 0.89, 0.5);
 /** How far behind the rail the hips are, and how much the cushions add to the captured chair. */
 const SIT = { back: 0.335, lift: 0.045 };
@@ -28,7 +30,8 @@ interface Guest {
 /** Everyone else in the room: the people in the chairs and the dealer. */
 export class Crowd implements Omit<Cast, 'regard'> {
   private readonly guests = new Map<number, Guest>();
-  private readonly bodies = new Map<number, Promise<Body>>();
+  private readonly spares = new Map<number, Body[]>();
+  private readonly arriving = new Set<Promise<void>>();
   private clips = new Map<string, Clip>();
   private people: PeopleManifest | undefined;
   private dealer: Body | undefined;
@@ -86,8 +89,9 @@ export class Crowd implements Omit<Cast, 'regard'> {
     if (this.view && (this.view.viewpoint !== view.viewpoint || this.view.spectator !== view.spectator)) { for (const [chair, guest] of [...this.guests]) this.gone(chair, guest); this.wanted.clear(); arrive = false; }
     this.view = view;
     for (const [chair, guest] of this.guests) { const sitter = view.sitters.get(chair); if (guest.state !== 'leaving' && (!sitter || sitter.name !== guest.name)) this.leave(chair); }
-    for (const sitter of view.sitters.values()) if (!sitter.you && this.wanted.get(sitter.chair) !== sitter.name && this.guests.get(sitter.chair)?.name !== sitter.name) void this.welcome(sitter.chair, sitter.name, arrive);
+    for (const sitter of view.sitters.values()) if (!sitter.you && this.wanted.get(sitter.chair) !== sitter.name && this.guests.get(sitter.chair)?.name !== sitter.name) this.expect(sitter.chair, sitter.name, arrive);
   }
+  private expect(chair: number, name: string, arrive: boolean): void { const coming = this.welcome(chair, name, arrive); this.arriving.add(coming); void coming.finally(() => this.arriving.delete(coming)); }
   private async welcome(chair: number, name: string, arrive: boolean): Promise<void> {
     const people = this.people; if (!people) return;
     this.wanted.set(chair, name);
@@ -96,18 +100,21 @@ export class Crowd implements Omit<Cast, 'regard'> {
     const holder = { name, face, state: 'arriving', loading: true } as unknown as Guest; const before = this.guests.get(chair); if (before) this.gone(chair, before); this.guests.set(chair, holder);
     const body = await this.dressed(face).catch(() => undefined);
     this.wanted.delete(chair);
-    if (!body || this.disposed || this.guests.get(chair) !== holder) return;
+    if (!body || this.disposed) return; if (this.guests.get(chair) !== holder) { this.spare(face).push(body); return; }
     const guest: Guest = { name, face, body, state: 'seated', aside: 6 + Math.random() * 14, glance: Math.random() * 2, busy: 0 }; this.guests.set(chair, guest);
     body.inPlace = false; body.lift = SIT.lift + (body.legs > 1 ? 0.02 : 0); body.left.weight = body.right.weight = 0; body.lean = 0.05 + Math.random() * 0.06; body.root.visible = true; this.scene.add(body.root);
     if (arrive) this.walkIn(chair, guest); else { this.toChair(chair, body); const clip = this.clips.get(pick(BASE))!; body.play(clip, { loop: true, at: Math.random() * clip.length * 0.8, speed: 0.92 + Math.random() * 0.14 }); }
   }
-  /** Faces are loaded once each and reused; two players only share one when the table outnumbers the cast. */
-  private dressed(face: number): Promise<Body> {
-    const people = this.people!, spec = people.cast[face]!, waiting = this.bodies.get(face); if (waiting) return waiting;
-    const made = dress(this.assets, people, spec, this.size).then((body) => { body.legs = spec.hip / 0.8952; return body; }); this.bodies.set(face, made); return made;
+  /** Somebody who has left is kept for the next person with that face. When a table outnumbers the cast, two people share a face but never a body. */
+  private async dressed(face: number): Promise<Body> {
+    const idle = this.spare(face).pop(); if (idle) return idle;
+    const people = this.people!, spec = people.cast[face]!, body = await dress(this.assets, people, spec, this.size); body.legs = spec.hip / 0.8952; return body;
   }
+  private spare(face: number): Body[] { let list = this.spares.get(face); if (!list) this.spares.set(face, list = []); return list; }
+  /** Everyone at the table is in their chair, or `limit` milliseconds have gone by. */
+  async settled(limit: number): Promise<void> { await Promise.race([Promise.allSettled([...this.arriving]), new Promise((resolve) => setTimeout(resolve, limit))]); }
   private toChair(chair: number, body: Body, back = SIT.back): void { const seat = this.manifest.seats[chair]!; body.root.position.set(seat.x + seat.nx * back, 0, seat.z + seat.nz * back); body.root.rotation.set(0, Math.atan2(-seat.nx, -seat.nz), 0); }
-  private gone(chair: number, guest: Guest): void { guest.body?.root.removeFromParent(); if (this.guests.get(chair) === guest) this.guests.delete(chair); }
+  private gone(chair: number, guest: Guest): void { if (guest.body?.root.parent) { guest.body.root.removeFromParent(); this.spare(guest.face).push(guest.body); } if (this.guests.get(chair) === guest) this.guests.delete(chair); }
 
   /** Round the outside of the chairs, the short way, between the door and a seat. */
   private route(chair: number, stand: Vector3): Vector3[] {
@@ -127,7 +134,7 @@ export class Crowd implements Omit<Cast, 'regard'> {
   private readonly junk = Array.from({ length: 64 }, () => new Quaternion());
   private readonly timers: { at: number; run(): void }[] = [];
   private travel(guest: Guest, path: Vector3[], then: () => void): void { let length = 0; for (let i = 1; i < path.length; i++) length += path[i]!.distanceTo(path[i - 1]!); guest.walk = { path, at: 0, length, then }; }
-  join(chair: number): void { const view = this.director().view; if (view && view.viewpoint === this.view?.viewpoint) { this.view = view; const sitter = view.sitters.get(chair); if (sitter && !sitter.you && this.guests.get(chair)?.name !== sitter.name) void this.welcome(chair, sitter.name, true); } }
+  join(chair: number): void { const view = this.director().view; if (view && view.viewpoint === this.view?.viewpoint) { this.view = view; const sitter = view.sitters.get(chair); if (sitter && !sitter.you && this.guests.get(chair)?.name !== sitter.name) this.expect(chair, sitter.name, true); } }
   leave(chair: number): void {
     const guest = this.guests.get(chair); if (!guest || guest.state === 'leaving') return; if (!guest.body || guest.state === 'arriving') { this.gone(chair, guest); return; }
     const { body } = guest, rise = this.clips.get('standup'), walk = this.clips.get('walk'); guest.state = 'leaving'; body.gaze = undefined; body.lean = 0; body.left.weight = body.right.weight = 0; if (!rise || !walk) { this.gone(chair, guest); return; }
@@ -139,16 +146,24 @@ export class Crowd implements Omit<Cast, 'regard'> {
   /* ---- what they do ---- */
   /** Your hands at rest on the cloth, and round your cards when you are looking at them. */
   private pose(you: Guest, peek: number): void {
-    const { left, right } = you.body, { top } = this.manifest.table, z = this.manifest.seats[0]!.z, p = smooth(peek), t = this.time, set = (hold: Grip, restAt: Vector3, restAlong: Vector3, restPalm: Vector3, at: Vector3, along: Vector3, palm: Vector3): void => { hold.at.lerpVectors(restAt, at, p); hold.at.y += Math.sin(p * Math.PI) * 0.035; hold.along.lerpVectors(restAlong, along, p).normalize(); hold.palm.lerpVectors(restPalm, palm, p).normalize(); hold.weight = 1; };
+    const { left, right } = you.body, { top } = this.manifest.table, z = this.manifest.seats[0]!.z, p = smooth(peek), t = this.time, set = (hold: Grip, restAt: Vector3, restAlong: Vector3, restPalm: Vector3, at: Vector3, along: Vector3, palm: Vector3): void => { hold.at.lerpVectors(restAt, at, p); hold.at.y += Math.sin(p * Math.PI) * 0.012; hold.at.x += (hold === left ? -1 : 1) * Math.sin(p ** 1.9 * Math.PI) * 0.12; hold.at.addScaledVector(facing, -Math.sin(p ** 2.4 * Math.PI) * 0.055); hold.along.lerpVectors(restAlong, along, p).normalize(); hold.palm.lerpVectors(restPalm, palm, p).normalize(); hold.weight = 1; };
     const breathe = Math.sin(t * 1.3) * 0.0012;
-    // Fingers behind the cards, thumbs in front, wrists low and to the sides.
+    // The hands part, the cards come up between them, and they close.
+    // Fingers behind the cards, thumbs in front, wrists low and to the sides: all measured from the cards, which tilt to face your eyes.
+    const wide = this.fan;
+    const facing = this.facing.subVectors(this.eye, HOLD).setX(0).normalize(), up = this.above.set(0, facing.z, -facing.y), frame = (x: number, u: number, f: number): Vector3 => new Vector3(x, 0, 0).addScaledVector(up, u).addScaledVector(facing, f);
     for (const [hold, side, restAt] of [[left, -1, new Vector3(-0.115, top + 0.052 + breathe, z - 0.30)], [right, 1, new Vector3(0.265, top + 0.052 - breathe, z - 0.31)]] as const) {
-      set(hold, restAt, new Vector3(-side * 0.32, -0.17, -0.93), new Vector3(-side * 0.15, -0.98, 0), new Vector3(HOLD.x + side * 0.170, HOLD.y - 0.082, HOLD.z - 0.006), new Vector3(-side * 0.84, 0.42, -0.36), new Vector3(-side * 0.18, 0.55, 0.82));
-      hold.curl = p > 0.5 ? HANDS.cards : HANDS.rest; (hold.thumb ??= new Vector3()).set(HOLD.x + side * 0.058, HOLD.y + 0.010, HOLD.z + 0.036); hold.press = Math.max(0, p * 1.6 - 0.6);
+      set(hold, restAt, new Vector3(-side * 0.32, -0.17, -0.93), new Vector3(-side * 0.15, -0.98, 0), frame(side * (0.157 + wide), -0.05, -0.082).add(HOLD), frame(-side * 0.84, 0.5, -0.28), frame(-side * 0.1, 0, 1));
+      hold.curl = p > 0.5 ? HANDS.cards : HANDS.rest; (hold.thumb ??= new Vector3()).copy(frame(side * (0.052 + wide), -0.012, 0.014)).add(HOLD); hold.press = Math.max(0, p * 1.6 - 0.6);
     }
   }
   /** 0–1: how far you have your cards lifted. */
-  peek(amount: number): void { this.peeking = amount; }
+  peek(amount: number, eye: Vector3, count = 2): void { this.peeking = amount; this.eye.copy(eye); if (count) this.fan = (fanned(count) * (count - 1) - fanned(2)) / 2; }
+  /** How much further apart your hands are than round two cards. */
+  private fan = 0;
+  private readonly eye = new Vector3(0, 1.29, 1.2);
+  private readonly facing = new Vector3();
+  private readonly above = new Vector3();
 
   private guest(chair: number): Guest | undefined {
     if (chair === 0 && this.you && this.view && !this.view.spectator) return this.you; const guest = this.guests.get(chair); return guest?.body && guest.state === 'seated' ? guest : undefined; }

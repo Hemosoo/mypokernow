@@ -20,6 +20,15 @@ def tex(path, name, size, fn=None, quality=84, mode='RGB'):
     if fn: im = Image.fromarray(fn(np.asarray(im).astype('f4')).astype('uint8'))
     im.save(f'{OUT}/people/{name}.webp', quality=quality, method=6); return name
 
+def hair(path, name, size):
+    """Hair cards: carry each strand's colour out under the transparent part, or the smaller mipmaps average black into it."""
+    a = np.asarray(Image.open(path).convert('RGBA').resize((size, size), Image.LANCZOS)).astype('f4'); w = (a[..., 3:] / 255) ** 2; levels = [(a[..., :3] * w, w)]
+    half = lambda v: (v[::2, ::2] + v[1::2, ::2] + v[::2, 1::2] + v[1::2, 1::2]) / 4
+    while levels[-1][0].shape[0] > 1: levels.append((half(levels[-1][0]), half(levels[-1][1])))
+    fill = levels[-1][0] / np.maximum(levels[-1][1], 1e-6)
+    for colour, weight in reversed(levels[:-1]): fill = fill.repeat(2, 0).repeat(2, 1); k = np.clip(weight * 4, 0, 1); fill = fill * (1 - k) + colour / np.maximum(weight, 1e-6) * k
+    out = np.dstack([fill, a[..., 3]]); Image.fromarray(np.clip(out, 0, 255).astype('uint8'), 'RGBA').save(f'{OUT}/people/{name}.webp', quality=84, alpha_quality=90, exact=True, method=6); return name
+
 def surface(path, name, size, part):
     """The library's specular map, as roughness: cloth stays dull, skin has a sheen, leather and lips catch the lamp."""
     s = np.asarray(Image.open(path).convert('L').resize((size, size), Image.LANCZOS)).astype('f4') / 255; rough = np.clip((.70 if part == 'head' else .92) - s * (.62 if part == 'head' else .7), .26, 1)
@@ -32,7 +41,7 @@ for short, who in CAST.items():
         part = re.search(r'_(\w+)_color', os.path.basename(path)).group(1)
         if short == 'arms' and part != 'body': continue
         base = path[:-len('color.tga')]
-        if part == 'opacity': parts[part] = {'map': tex(path, f'{short}_opacity', 512, mode='RGBA'), 'alpha': True}; continue
+        if part == 'opacity': parts[part] = {'map': hair(path, f'{short}_opacity', 512), 'alpha': True}; continue
         entry = {'map': tex(path, f'{short}_{part}', near if part == 'body' or short != 'arms' else near, livery if short == 'dealer' and part == 'body' else None, 88 if part == 'head' or short == 'arms' else 82)}
         if os.path.exists(base + 'normal.tga'): entry['nor'] = tex(base + 'normal.tga', f'{short}_{part}_n', near, None, 90)
         if os.path.exists(base + 'specular.tga'): entry['arm'] = surface(base + 'specular.tga', f'{short}_{part}_r', 512, part)

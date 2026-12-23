@@ -11,7 +11,7 @@ export interface Grip { at: Vector3; along: Vector3; palm: Vector3; /** 0 open â
 export const grip = (): Grip => ({ at: new Vector3(), along: new Vector3(0, 0, 1), palm: new Vector3(0, -1, 0), curl: HANDS.rest, weight: 0 });
 /** Finger shapes, thumb first. */
 export const HANDS = {
-  rest: [0.25, 0.22, 0.28, 0.34, 0.4], flat: [0.05, 0.02, 0.02, 0.03, 0.06], pinch: [0.62, 0.62, 0.66, 0.7, 0.78], push: [0.2, 0.16, 0.14, 0.18, 0.26], cup: [0.36, 0.4, 0.42, 0.44, 0.48], hold: [0.7, 0.46, 0.5, 0.55, 0.62], tap: [0.4, 0.12, 0.2, 0.62, 0.72], cards: [0.15, 0.16, 0.2, 0.26, 0.34], fist: [0.8, 0.95, 0.98, 0.98, 0.95], deck: [0.5, 0.52, 0.55, 0.58, 0.6],
+  rest: [0.25, 0.22, 0.28, 0.34, 0.4], flat: [0.05, 0.02, 0.02, 0.03, 0.06], pinch: [0.62, 0.62, 0.66, 0.7, 0.78], push: [0.2, 0.16, 0.14, 0.18, 0.26], cup: [0.36, 0.4, 0.42, 0.44, 0.48], hold: [0.7, 0.46, 0.5, 0.55, 0.62], tap: [0.4, 0.12, 0.2, 0.62, 0.72], cards: [0.12, 0.08, 0.1, 0.14, 0.2], fist: [0.8, 0.95, 0.98, 0.98, 0.95], deck: [0.5, 0.52, 0.55, 0.58, 0.6],
 } as const satisfies Record<string, readonly number[]>;
 
 /**
@@ -54,7 +54,8 @@ export class Body {
 
   constructor(model: Object3D, manifest: PeopleManifest) {
     this.root.add(model);
-    model.traverse((node) => { if ((node as Bone).isBone) this.bones.set(node.name, node as Bone); if ((node as SkinnedMesh).isSkinnedMesh) { const mesh = node as SkinnedMesh; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; this.meshes.push(mesh); } });
+    model.traverse((node) => { if ((node as Bone).isBone) this.bones.set(node.name, node as Bone); if ((node as SkinnedMesh).isSkinnedMesh) { const mesh = node as SkinnedMesh; mesh.frustumCulled = false; mesh.receiveShadow = true; // Strips of hair would draw hard-edged patches on the head beneath them.
+      mesh.castShadow = (mesh.material as { name?: string }).name !== 'opacity'; this.meshes.push(mesh); } });
     this.driven = manifest.bones.map((name) => this.bones.get(name.replace(' ', '_'))); this.performer = new Performer(manifest.bones.length);
     for (const [name, sign] of [['REyeBlinkTop', 1], ['LEyeBlinkTop', 1], ['REyeBlinkBottom', -0.25], ['LEyeBlinkBottom', -0.25]] as const) { const bone = this.bones.get(name); if (bone) this.lids.push({ bone, rest: bone.quaternion.clone(), sign }); }
     for (const name of ['REye', 'LEye']) { const bone = this.bones.get(name); if (bone) this.eyes.push({ bone, rest: bone.quaternion.clone() }); }

@@ -1,5 +1,5 @@
 import { bed, SOUNDS, strike } from '../src/salon/audio/foley';
-import { spread, type Tag } from '../src/salon/hud/spread';
+import { dodge, spread, type Tag } from '../src/salon/hud/spread';
 import { castFor } from '../src/salon/game/casting';
 import { clean, DEFAULTS } from '../src/salon/preferences';
 import test from 'node:test';
@@ -204,4 +204,12 @@ test('labels never cover one another, keep still when they can, and move no furt
   const pinned = [tag(300, 300, { fixed: true, w: 60, h: 26 }), tag(310, 305), tag(290, 290)], ys = spread(pinned, 720); apart(pinned, ys); assert.equal(ys[0], 300, 'a bet or the pot stays on its chips');
   const low = [tag(60, 700, { fixed: true }), tag(60, 705)]; apart(low, spread(low, 720)); assert.ok(spread(low, 720)[1]! < 700, 'at the foot of the window there is only room above');
   const swap = [tag(60, 200, { now: 260 }), tag(60, 202, { now: 210 })]; assert.ok(spread(swap, 720)[1]! < spread(swap, 720)[0]!, 'two that sway past each other keep their order');
+});
+
+test('a label steps round the page\'s own buttons by the shortest way', () => {
+  const sound = { left: 890, right: 926, top: 50, bottom: 86 }, menu = { left: 28, right: 80, top: 28, bottom: 172 }, tag = (x: number, y: number): Tag => ({ x, y, w: 66, h: 32 });
+  assert.deepEqual(dodge(tag(500, 100), [sound, menu], 960, 540), { x: 0, y: 0 });
+  const beside = dodge(tag(896, 92), [sound, menu], 960, 540); assert.equal(beside.x, 0, 'it stays over its owner'); assert.ok(92 + beside.y - 32 >= sound.bottom, 'and drops below the button');
+  const past = dodge(tag(50, 110), [sound, menu], 960, 540); assert.equal(past.y, 0, 'past a tall menu the short way is sideways'); assert.ok(50 + past.x - 33 >= menu.right);
+  assert.deepEqual(dodge(tag(480, 300), [{ left: 0, right: 960, top: 0, bottom: 540 }], 960, 540), { x: 0, y: 0 }, 'with nowhere to go it stays put');
 });

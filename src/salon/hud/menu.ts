@@ -37,7 +37,7 @@ export class Menu {
   private readonly undo: (() => void)[] = [];
   constructor(private readonly document: Document, private prefs: Preferences, private readonly actions: MenuActions) {
     this.host = document.createElement('div'); this.host.setAttribute('data-pnc-overlay', 'salon-menu'); this.host.setAttribute('data-pnc-salon-control', '');
-    this.host.style.cssText = 'position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:30;pointer-events:auto;';
+    this.host.style.cssText = 'position:fixed;top:8px;left:58%;transform:translateX(-50%);z-index:30;pointer-events:auto;';
     this.root = this.host.attachShadow({ mode: 'closed' }); const style = document.createElement('style'); style.textContent = CSS; this.wrap = document.createElement('div'); this.wrap.className = 'wrap'; this.root.append(style, this.wrap);
     this.build(); document.documentElement.append(this.host);
     const view = document.defaultView!, wake = (): void => this.wake(), away = (event: Event): void => { if (this.wrap.classList.contains('open') && !event.composedPath().includes(this.host)) this.toggle(false); }, key = (event: KeyboardEvent): void => { if (event.key === 'Escape' && this.wrap.classList.contains('open')) this.toggle(false); };

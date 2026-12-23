@@ -1,7 +1,7 @@
 import { Vector3, type PerspectiveCamera } from 'three';
 import { positionOf } from '../game/seating';
 import type { View } from '../game/view';
-import { spread, type Tag } from './spread';
+import { dodge, spread, type Box, type Tag } from './spread';
 import { hudCss, ROOT, SCENE_ATTRIBUTE } from './css';
 
 interface Pin { rule: CSSStyleRule; x: number; y: number; scale: number; hidden: boolean }
@@ -23,8 +23,8 @@ export class Plates {
   /** How far each plate currently stands from where it would like to be; eased, so making room never jumps. */
   private readonly nudges = new Map<number, number>();
   /** PokerNow's own controls around the table; plates keep clear of them. */
-  private controls: { left: number; right: number; top: number; bottom: number }[] = [];
-  private readonly shifts = new Map<number, number>();
+  private controls: Box[] = [];
+  private readonly shifts = new Map<number, { x: number; y: number }>();
   private before = 0;
   private readonly point = new Vector3();
   private readonly ahead = new Vector3();
@@ -73,12 +73,7 @@ export class Plates {
     return places.find(([x, y]) => !this.controls.some((box) => x + size.w / 2 > box.left - 6 && x - size.w / 2 < box.right + 6 && y > box.top - 4 && y - size.h < box.bottom + 4)) ?? places[4]!;
   }
   private own = { w: 100, h: 48 };
-  /** How far to step sideways, towards the middle, to stop covering a control. */
-  private clear(x: number, y: number, w: number, h: number, width: number): number {
-    let at = x; const inward = x < width / 2 ? 1 : -1;
-    for (let pass = 0; pass < 4; pass++) { const hit = this.controls.find((box) => at + w / 2 > box.left - 6 && at - w / 2 < box.right + 6 && y > box.top - 6 && y - h < box.bottom + 6); if (!hit) return at - x; at = inward > 0 ? hit.right + 7 + w / 2 : hit.left - 7 - w / 2; if (at < w / 2 || at > width - w / 2) return 0; }
-    return at - x;
-  }
+  private clear(x: number, y: number, w: number, h: number, width: number, height: number): { x: number; y: number } { return dodge({ x, y, w, h }, this.controls, width, height); }
 
   update(view: View | undefined, camera: PerspectiveCamera, width: number, height: number, now: number): void {
     if (now - this.measured > 0.4) {
@@ -100,7 +95,7 @@ export class Plates {
         const world = this.anchors.head(chair), at = this.project(world, camera, width, height); scale = Math.min(1.12, Math.max(0.78, 2.0 / Math.max(0.6, at.depth)));
         // Someone out of view keeps a plate at the edge you would turn towards to see them, lower the further round they are.
         camera.getWorldDirection(this.ahead); const dx = world.x - camera.position.x, dz = world.z - camera.position.z;
-        const aside = Math.atan2(this.ahead.x * dz - this.ahead.z * dx, this.ahead.x * dx + this.ahead.z * dz), half = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect), beyond = (Math.abs(aside) - half * 0.9) / 1.5;
+        const aside = Math.atan2(this.ahead.x * dz - this.ahead.z * dx, this.ahead.x * dx + this.ahead.z * dz), half = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect), beyond = (Math.abs(aside) - half * 1.06) / 1.5;
         const dock = Math.min(1, Math.max(0, beyond * 7)), edge = 58 * scale, low = height * (0.2 + 0.52 * Math.min(1, Math.max(0, beyond)));
         const free = { x: Math.min(width - edge, Math.max(edge, at.x)), y: Math.min(height - 30, Math.max(46, at.y)) }, side = aside > 0 ? width - edge : edge;
         sx = at.behind ? side : free.x + (side - free.x) * dock; sy = at.behind ? low : free.y + (low - free.y) * dock; order = 30 - Math.round(Math.min(9, at.depth) * 3);
@@ -108,14 +103,14 @@ export class Plates {
       wanted.push({ chair, sx, sy, scale, order });
     }
     for (const plate of wanted) {
-      if (plate.chair === 0 && !view.spectator) continue; const size = this.sizes.get(positionOf(plate.chair, view.viewpoint)) ?? { w: 80, h: 40, tall: 40 }, aside = this.clear(plate.sx, plate.sy, size.w * plate.scale, size.tall * plate.scale, width), now = this.shifts.get(plate.chair) ?? aside, next = now + (aside - now) * ease; this.shifts.set(plate.chair, next); plate.sx += next;
+      if (plate.chair === 0 && !view.spectator) continue; const size = this.sizes.get(positionOf(plate.chair, view.viewpoint)) ?? { w: 80, h: 40, tall: 40 }, aside = this.clear(plate.sx, plate.sy, size.w * plate.scale, size.tall * plate.scale, width, height), now = this.shifts.get(plate.chair) ?? aside, next = { x: now.x + (aside.x - now.x) * ease, y: now.y + (aside.y - now.y) * ease }; this.shifts.set(plate.chair, next); plate.sx += next.x; plate.sy += next.y;
     }
     // Bets and the pot stay on their chips; plates and Sit buttons make room for them.
     const here = wanted.filter(({ chair }) => view.sitters.has(chair) || view.open.includes(chair)), tags: Tag[] = here.map(({ chair, sx, sy, scale }) => { const size = this.sizes.get(positionOf(chair, view.viewpoint)) ?? { w: 80, h: 40, tall: 40 }; return { x: sx, y: sy, w: size.w * scale, h: size.tall * scale, now: sy + (this.nudges.get(chair) ?? 0), fixed: chair === 0 && !view.spectator }; });
     for (const sitter of view.sitters.values()) if (sitter.bet > 0 || sitter.checked) { const at = this.project(this.anchors.bet(sitter.chair), camera, width, height); if (!at.behind) tags.push({ x: at.x, y: at.y + 12, w: 50, h: 24, fixed: true }); }
     const middle = this.project(this.anchors.pot(), camera, width, height); if (!middle.behind && view.pot > 0) tags.push({ x: middle.x, y: middle.y + 15, w: 70, h: 30, fixed: true });
     const places = spread(tags, height);
-    here.forEach((plate, index) => { const now = this.nudges.get(plate.chair) ?? 0, next = now + (places[index]! - plate.sy - now) * ease; this.nudges.set(plate.chair, next); plate.sy += next; });
+    here.forEach((plate, index) => { const now = this.nudges.get(plate.chair) ?? places[index]! - plate.sy, next = now + (places[index]! - plate.sy - now) * ease; this.nudges.set(plate.chair, next); plate.sy += next; });
     for (const { chair, sx, sy, scale, order } of wanted) {
       const position = positionOf(chair, view.viewpoint), seat = this.seats.get(position)!, bet = this.bets.get(position)!; this.move(seat, sx - ox - 4, sy - oy - 8, scale, false, false, order);
       const chips = this.project(this.anchors.bet(chair), camera, width, height);

@@ -14,7 +14,7 @@ import { Menu } from './hud/menu';
 import { Plates } from './hud/plates';
 import type { View } from './game/view';
 import { clean, DEFAULTS, type Preferences } from './preferences';
-import { Crowd, HOLD } from './people/crowd';
+import { Crowd, fanned, HOLD } from './people/crowd';
 import type { Card, Pose } from './props/cards';
 import type { Salon, SalonDebug, SalonOptions } from './types';
 import { Room } from './world/room';
@@ -114,6 +114,8 @@ class SalonScene implements Salon {
     this.post = new Post(renderer, this.tier); room.shadows(this.tier.shadow);
     this.resize();
     room.update(0); room.capture(renderer); await crowd.open(); if (this.disposed) return;
+    // PokerNow's own table stays up until everybody is in their chair, so nobody pops into place; but it never waits long.
+    director.read(this.state); this.attendTable(undefined); await crowd.settled(6000); if (this.disposed) return;
     await renderer.compileAsync(room.scene, this.camera);
     if (this.disposed) return;
     this.look = new Look(this.view, this.head, {
@@ -125,7 +127,6 @@ class SalonScene implements Salon {
       if (event.type === 'keydown') { if (!event.repeat && this.director?.hero().length) { this.lifted = !this.peeking; this.peeking = true; this.pressed = performance.now(); } } else this.letGo(performance.now() - this.pressed);
     };
     this.view.addEventListener('keydown', key); this.view.addEventListener('keyup', key); this.undo.push(() => { this.view.removeEventListener('keydown', key); this.view.removeEventListener('keyup', key); this.options.document.documentElement.removeAttribute('data-pnc-salon-hover'); });
-    director.read(this.state); this.attendTable(undefined);
     this.speaker = new Speaker(this.view, this.prefs);
     const resize = (): void => this.resize(), visible = (): void => { const { hidden } = this.options.document; this.speaker?.hush(hidden); if (hidden) this.halt(); else this.run(); };
     this.view.addEventListener('resize', resize); this.options.document.addEventListener('visibilitychange', visible);
@@ -157,7 +158,7 @@ class SalonScene implements Salon {
   private holdUp(cards: Card[], eye: Vector3): void {
     const { held } = this, n = cards.length;
     cards.forEach((card, index) => {
-      const side = index - (n - 1) / 2; held.position.copy(HOLD).addScaledVector(X, side * Math.min(0.074, 0.2 / Math.max(1, n - 1))).setY(HOLD.y - Math.abs(side) * 0.004);
+      const side = index - (n - 1) / 2; held.position.copy(HOLD).addScaledVector(X, side * fanned(n)).setY(HOLD.y - Math.abs(side) * 0.004);
       const facing = this.toEye.subVectors(eye, HOLD).setX(0).normalize(), up = this.toTop.crossVectors(facing, X).normalize(); held.position.addScaledVector(facing, index * 0.0016);
       held.rotation.setFromRotationMatrix(this.basis.makeBasis(X, up, facing)).multiply(this.fan.setFromAxisAngle(Z, -side * 0.11)); card.raise(this.peel, held);
     });
@@ -220,7 +221,7 @@ class SalonScene implements Salon {
       if (!director.hero().length) { this.peeking = false; this.lowered = false; }
       const up = this.peeking || (this.prefs.show && !this.lowered && director.hero().length > 0 && director.show.idle);
       // The hands arrive first, then the cards come up between them.
-      this.reachOut += ((up ? 1 : 0) - this.reachOut) * ease(up ? 8 : 6, dt); this.crowd?.peek(this.reachOut);
+      this.reachOut += ((up ? 1 : 0) - this.reachOut) * ease(up ? 8 : 6, dt); this.crowd?.peek(this.reachOut, camera.position, director.hero().length);
       this.peel += ((up && this.reachOut > 0.72 ? 1 : 0) - this.peel) * ease(up ? 8 : 12, dt);
       head.attend(this.peeking ? { yaw: 0, pitch: -0.2, lean: 0.34 } : this.regard && this.time > this.regard.from ? { yaw: this.regard.yaw, pitch: 0, lean: 0 } : undefined);
       if (this.regard && this.time > this.regard.until) this.regard = undefined;
