@@ -1,0 +1,46 @@
+import type { TableState } from '../adapter/pokernow/table-state';
+import type { Settings, Theme } from '../types';
+
+/**
+ * The contract between the shared Runtime and the Salon, the first-person 3D room.
+ * No Three.js import here: the content script talks to the module through this file
+ * and downloads the module (dist/salon.js) only when the Salon is in use.
+ */
+export type Quality = 'low' | 'medium' | 'high' | 'ultra';
+
+export interface SalonOptions {
+  document: Document;
+  /** Where the room's meshes and textures are served from, without a trailing slash. */
+  assets: string;
+  /** The room is loaded, drawn and on screen: the flat table can be put away. */
+  onReady(): void;
+  /** The room cannot be shown (no WebGL, a missing file, a lost context): the flat table must come back. */
+  onFail(reason: string): void;
+  onProgress?(loaded: number): void;
+}
+
+export interface Salon {
+  configure(theme: Theme, settings: Settings): void;
+  /** Latest reading of the table, or undefined when no table is recognised. */
+  table(state: TableState | undefined): void;
+  /** Point the view (radians from rest, lean 0–1), for recordings and tests. */
+  aim(yaw: number, pitch: number, lean?: number): void;
+  dispose(): void;
+  /** Read-only state for tests and diagnostics. */
+  debug(): SalonDebug;
+}
+
+export interface SalonDebug {
+  ready: boolean;
+  quality: Quality;
+  scale: number;
+  frames: number;
+  fps: number;
+  calls: number;
+  triangles: number;
+  yaw: number;
+  pitch: number;
+  [key: string]: unknown;
+}
+
+export interface SalonModule { createSalon(options: SalonOptions): Salon }

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Library, Street, Theme } from '../types';
 import { getPreset } from '../animation/registry';
 import { SHOWPIECE_UPGRADES } from '../animation/presets/showpiece';
-import { builtInThemes, DEFAULT_THEME_ID, defaultEffects, LEGACY_BUILT_IN, ROOMS_SINCE_V4, ROOMS_SINCE_V5, ROOMS_SINCE_V6, ROOMS_SINCE_V8, ROOMS_SINCE_V10, RETIRED_ROOMS, BUILT_IN_TIMESTAMP, CLASSIC_COLOURWAYS, builtInTheme, colourwayOf } from './defaults';
+import { builtInThemes, DEFAULT_THEME_ID, defaultEffects, LEGACY_BUILT_IN, ROOMS_SINCE_V4, ROOMS_SINCE_V5, ROOMS_SINCE_V6, ROOMS_SINCE_V8, ROOMS_SINCE_V10, ROOMS_SINCE_V11, RETIRED_ROOMS, BUILT_IN_TIMESTAMP, CLASSIC_COLOURWAYS, builtInTheme, colourwayOf } from './defaults';
 
 const hex = z.string().regex(/^#[0-9a-f]{6}$/i, 'Use a 6-digit colour code such as #1a7f4b');
 const asset = z.string().regex(/^asset:[a-zA-Z0-9-]{1,80}$/).optional();
@@ -38,12 +38,13 @@ export const themeSchema = z.object({
     coat: z.enum(['golden', 'chocolate', 'cream', 'midnight', 'silver']).optional(), collar: z.enum(['ruby', 'sapphire', 'emerald', 'violet']).optional(),
     catCoat: z.enum(['grey', 'black', 'tabby', 'tuxedo', 'calico', 'bluegrey']).optional(), eyes: z.enum(['green', 'amber', 'blue']).optional(),
   }).strict().optional(),
+  scene: z.enum(['salon']).optional(),
 }).strict();
 
 const effectsSchema = z.object({ chips: z.boolean(), celebrations: z.boolean(), moments: z.boolean(), ambience: z.boolean(),
   winSize: z.enum(['quiet', 'balanced', 'loud']).default('balanced'), othersWins: z.boolean().default(true) }).strict();
 export const librarySchema = z.object({
-  version: z.literal(10),
+  version: z.literal(11),
   settings: z.object({ enabled: z.boolean(), reducedMotion: z.boolean(), speed: finite(0.25, 3), activeThemeId: z.string().min(1).max(100), effects: effectsSchema,
     favorites: z.array(z.string().regex(/^[a-z0-9.-]{1,80}$/)).max(64).default([]),
     recent: z.array(z.string().regex(/^[a-zA-Z0-9-]{1,100}$/)).max(12).default([]),
@@ -239,6 +240,7 @@ export function migrateLibrary(value: unknown): unknown {
   if (isObject(library) && library.version === 7 && Array.isArray(library.themes)) library = addNewRooms(library, ROOMS_SINCE_V8, 8);
   if (isObject(library) && library.version === 8 && Array.isArray(library.themes)) library = refreshAnimeDeck(library);
   if (isObject(library) && library.version === 9 && Array.isArray(library.themes)) library = addNewRooms(retireLeftoverRooms(library), ROOMS_SINCE_V10, 10);
+  if (isObject(library) && library.version === 10 && Array.isArray(library.themes)) library = addNewRooms(library, ROOMS_SINCE_V11, 11);
   return library;
 }
 

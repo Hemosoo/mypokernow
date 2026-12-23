@@ -32,8 +32,9 @@ scenario.prepare(embedded ? 'turn' : 'river');
 if (params.get('chrome') === '1') addChrome(root);
 let settings: Settings = createDefaultLibrary().settings;
 type AnimationListener = (handle: AnimationHandle, event?: VisualEvent) => void;
+let salonState = 'off';
 let animationListener: AnimationListener | undefined;
-const runtime = new Runtime({ document, fontBase: './fonts', allowAnyLocation: true, preloadCinema: true, onAnimation: (handle, event) => animationListener?.(handle, event), loadCompanion: () => import('../puppy') });
+const runtime = new Runtime({ document, fontBase: './fonts', allowAnyLocation: true, preloadCinema: true, onAnimation: (handle, event) => animationListener?.(handle, event), loadCompanion: () => import('../puppy'), loadSalon: () => import('../salon'), salonAssets: './salon', onSalon: (state, detail) => { salonState = detail ? `${state}: ${detail}` : state; } });
 let theme = builtInThemes[0]!;
 runtime.configure(theme, settings);
 
@@ -145,7 +146,7 @@ function companionAt(): { x: number; y: number } | undefined { const debug = run
 /** The studio's close-up zoom, so the companion renders sharply while enlarged. */
 function companionZoom(factor: number): void { runtime.companionZoom(factor); }
 Object.assign(globalThis, { __pncReplica: {
-  scenario, runtime, cinemaReady: () => Boolean(getCinema()), get settings() { return settings; }, get theme() { return theme; }, play, hand, loop, stop, rest, configure, setPlayers, companion, companionAt, companionZoom, win,
+  scenario, runtime, cinemaReady: () => Boolean(getCinema()), salon: () => runtime.salonDebug(), salonState: () => salonState, aim: (yaw: number, pitch: number, lean?: number) => runtime.salonAim(yaw, pitch, lean), get settings() { return settings; }, get theme() { return theme; }, play, hand, loop, stop, rest, configure, setPlayers, companion, companionAt, companionZoom, win,
   onAnimation(listener: AnimationListener | undefined) { animationListener = listener; },
 } });
 window.addEventListener('pagehide', () => { stop(); runtime.dispose(); }, { once: true });

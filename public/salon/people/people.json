@@ -1,0 +1,349 @@
+{
+ "bones": [
+  "Pelvis",
+  "Spine",
+  "Spine1",
+  "Spine2",
+  "Neck",
+  "Head",
+  "L Clavicle",
+  "L UpperArm",
+  "L Forearm",
+  "L Hand",
+  "L Finger0",
+  "L Finger01",
+  "L Finger02",
+  "L Finger1",
+  "L Finger11",
+  "L Finger12",
+  "L Finger2",
+  "L Finger21",
+  "L Finger22",
+  "L Finger3",
+  "L Finger31",
+  "L Finger32",
+  "L Finger4",
+  "L Finger41",
+  "L Finger42",
+  "L Thigh",
+  "L Calf",
+  "L Foot",
+  "L Toe0",
+  "R Clavicle",
+  "R UpperArm",
+  "R Forearm",
+  "R Hand",
+  "R Finger0",
+  "R Finger01",
+  "R Finger02",
+  "R Finger1",
+  "R Finger11",
+  "R Finger12",
+  "R Finger2",
+  "R Finger21",
+  "R Finger22",
+  "R Finger3",
+  "R Finger31",
+  "R Finger32",
+  "R Finger4",
+  "R Finger41",
+  "R Finger42",
+  "R Thigh",
+  "R Calf",
+  "R Foot",
+  "R Toe0"
+ ],
+ "clips": {
+  "breathe": {
+   "frames": 42,
+   "fps": 15.0,
+   "quats": 504,
+   "hips": 0
+  },
+  "face": {
+   "frames": 113,
+   "fps": 15.0,
+   "quats": 19332,
+   "hips": 17976
+  },
+  "look": {
+   "frames": 131,
+   "fps": 15.0,
+   "quats": 67912,
+   "hips": 66340
+  },
+  "neutral": {
+   "frames": 450,
+   "fps": 15.0,
+   "quats": 127808,
+   "hips": 122408
+  },
+  "neutral2": {
+   "frames": 450,
+   "fps": 15.0,
+   "quats": 320408,
+   "hips": 315008
+  },
+  "relaxed": {
+   "frames": 450,
+   "fps": 15.0,
+   "quats": 513008,
+   "hips": 507608
+  },
+  "roll": {
+   "frames": 124,
+   "fps": 15.0,
+   "quats": 701696,
+   "hips": 700208
+  },
+  "scratch": {
+   "frames": 143,
+   "fps": 15.0,
+   "quats": 754996,
+   "hips": 753280
+  },
+  "shrug": {
+   "frames": 53,
+   "fps": 15.0,
+   "quats": 815120,
+   "hips": 814484
+  },
+  "sitdown": {
+   "frames": 64,
+   "fps": 15.0,
+   "quats": 837936,
+   "hips": 837168
+  },
+  "stand": {
+   "frames": 176,
+   "fps": 15.0,
+   "quats": 866672,
+   "hips": 864560
+  },
+  "standup": {
+   "frames": 52,
+   "fps": 15.0,
+   "quats": 940512,
+   "hips": 939888
+  },
+  "thoughtful": {
+   "frames": 251,
+   "fps": 15.0,
+   "quats": 965156,
+   "hips": 962144
+  },
+  "waiting": {
+   "frames": 350,
+   "fps": 15.0,
+   "quats": 1073772,
+   "hips": 1069572
+  },
+  "walk": {
+   "frames": 17,
+   "fps": 15.0,
+   "quats": 1219576,
+   "hips": 1219372
+  }
+ },
+ "dealer": {
+  "id": "dealer",
+  "hip": 0.8952,
+  "parts": {
+   "body": {
+    "map": "dealer_body",
+    "nor": "dealer_body_n",
+    "arm": "dealer_body_r"
+   },
+   "head": {
+    "map": "dealer_head",
+    "nor": "dealer_head_n",
+    "arm": "dealer_head_r"
+   }
+  }
+ },
+ "arms": {
+  "id": "arms",
+  "hip": 0.8952,
+  "parts": {
+   "body": {
+    "map": "arms_body",
+    "nor": "arms_body_n",
+    "arm": "arms_body_r"
+   }
+  }
+ },
+ "cast": [
+  {
+   "id": "p0",
+   "hip": 0.8952,
+   "parts": {
+    "body": {
+     "map": "p0_body",
+     "nor": "p0_body_n",
+     "arm": "p0_body_r"
+    },
+    "head": {
+     "map": "p0_head",
+     "nor": "p0_head_n",
+     "arm": "p0_head_r"
+    },
+    "opacity": {
+     "map": "p0_opacity",
+     "alpha": true
+    }
+   }
+  },
+  {
+   "id": "p1",
+   "hip": 0.8952,
+   "parts": {
+    "body": {
+     "map": "p1_body",
+     "nor": "p1_body_n",
+     "arm": "p1_body_r"
+    },
+    "head": {
+     "map": "p1_head",
+     "nor": "p1_head_n",
+     "arm": "p1_head_r"
+    }
+   }
+  },
+  {
+   "id": "p2",
+   "hip": 0.9233,
+   "parts": {
+    "body": {
+     "map": "p2_body",
+     "nor": "p2_body_n",
+     "arm": "p2_body_r"
+    },
+    "head": {
+     "map": "p2_head",
+     "nor": "p2_head_n",
+     "arm": "p2_head_r"
+    },
+    "opacity": {
+     "map": "p2_opacity",
+     "alpha": true
+    }
+   }
+  },
+  {
+   "id": "p3",
+   "hip": 0.8952,
+   "parts": {
+    "body": {
+     "map": "p3_body",
+     "nor": "p3_body_n",
+     "arm": "p3_body_r"
+    },
+    "head": {
+     "map": "p3_head",
+     "nor": "p3_head_n",
+     "arm": "p3_head_r"
+    },
+    "opacity": {
+     "map": "p3_opacity",
+     "alpha": true
+    }
+   }
+  },
+  {
+   "id": "p4",
+   "hip": 0.9233,
+   "parts": {
+    "body": {
+     "map": "p4_body",
+     "nor": "p4_body_n",
+     "arm": "p4_body_r"
+    },
+    "head": {
+     "map": "p4_head",
+     "nor": "p4_head_n",
+     "arm": "p4_head_r"
+    },
+    "opacity": {
+     "map": "p4_opacity",
+     "alpha": true
+    }
+   }
+  },
+  {
+   "id": "p5",
+   "hip": 0.8952,
+   "parts": {
+    "body": {
+     "map": "p5_body",
+     "nor": "p5_body_n",
+     "arm": "p5_body_r"
+    },
+    "head": {
+     "map": "p5_head",
+     "nor": "p5_head_n",
+     "arm": "p5_head_r"
+    },
+    "opacity": {
+     "map": "p5_opacity",
+     "alpha": true
+    }
+   }
+  },
+  {
+   "id": "p6",
+   "hip": 0.9233,
+   "parts": {
+    "body": {
+     "map": "p6_body",
+     "nor": "p6_body_n",
+     "arm": "p6_body_r"
+    },
+    "head": {
+     "map": "p6_head",
+     "nor": "p6_head_n",
+     "arm": "p6_head_r"
+    },
+    "opacity": {
+     "map": "p6_opacity",
+     "alpha": true
+    }
+   }
+  },
+  {
+   "id": "p7",
+   "hip": 0.8952,
+   "parts": {
+    "body": {
+     "map": "p7_body",
+     "nor": "p7_body_n",
+     "arm": "p7_body_r"
+    },
+    "head": {
+     "map": "p7_head",
+     "nor": "p7_head_n",
+     "arm": "p7_head_r"
+    }
+   }
+  },
+  {
+   "id": "p8",
+   "hip": 0.9233,
+   "parts": {
+    "body": {
+     "map": "p8_body",
+     "nor": "p8_body_n",
+     "arm": "p8_body_r"
+    },
+    "head": {
+     "map": "p8_head",
+     "nor": "p8_head_n",
+     "arm": "p8_head_r"
+    },
+    "opacity": {
+     "map": "p8_opacity",
+     "alpha": true
+    }
+   }
+  }
+ ]
+}

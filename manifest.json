@@ -44,7 +44,9 @@
     {
       "resources": [
         "fonts/*",
-        "puppy.js"
+        "puppy.js",
+        "salon.js",
+        "salon/*"
       ],
       "matches": [
         "https://www.pokernow.com/*",

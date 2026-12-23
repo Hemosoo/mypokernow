@@ -1,0 +1,162 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Head, soften } from '../src/salon/engine/head';
+import { Governor, guessTier } from '../src/salon/engine/governor';
+
+const run = (head: Head, seconds: number, dt = 1 / 60) => { let pose = head.update(dt); for (let t = dt; t < seconds; t += dt) pose = head.update(dt); return pose; };
+
+test('your head rests on the table, looks where you drag it, and never turns further than a neck can', () => {
+  const head = new Head({ x: 0, y: 1.2, z: 1.1 });
+  const rest = run(head, 2);
+  assert.ok(Math.abs(rest.yaw) < 0.01 && Math.abs(rest.pitch - Head.REST.pitch) < 0.01, 'at rest you look across the board');
+  head.turn(1, 0); const left = run(head, 2);
+  assert.ok(left.yaw > 0.9, 'dragging turns the head');
+  assert.ok(left.x < rest.x - 0.04, 'and the eyes swing with it, which is what gives parallax');
+  for (let i = 0; i < 40; i++) head.turn(1, 1);
+  const far = run(head, 3);
+  assert.ok(far.yaw < Head.LIMITS.yaw + 0.01 && far.pitch < Head.LIMITS.up + 0.01, 'limits hold however hard you pull');
+  for (let i = 0; i < 40; i++) head.turn(-1, -1);
+  const other = run(head, 3);
+  assert.ok(other.yaw > -Head.LIMITS.yaw - 0.01 && other.pitch > -Head.LIMITS.down - 0.01);
+  head.reset(); const back = run(head, 3);
+  assert.ok(Math.abs(back.yaw) < 0.01 && Math.abs(back.pitch - Head.REST.pitch) < 0.01, 'reset looks back at the table');
+});
+
+test('turning eases into its limit instead of stopping dead', () => {
+  let previous = 0;
+  for (let v = 0; v < 6; v += 0.05) { const s = soften(v, 1.9); assert.ok(s >= previous && s < 1.9, `monotonic at ${v}`); previous = s; }
+  assert.equal(soften(0.5, 1.9), 0.5, 'ordinary looking is untouched');
+});
+
+test('the view is the same at any frame rate and holds still over a control or with reduced motion', () => {
+  const at = (dt: number) => { const head = new Head({ x: 0, y: 1.2, z: 1.1 }); head.turn(0.8, 0.2); head.leanBy(0.6); return run(head, 1.2, dt); };
+  const slow = at(1 / 24), fast = at(1 / 144);
+  assert.ok(Math.abs(slow.yaw - fast.yaw) < 0.02 && Math.abs(slow.fov - fast.fov) < 0.3, '24 and 144 frames a second agree');
+  const steady = new Head({ x: 0, y: 1.2, z: 1.1 }); run(steady, 1); steady.steady = true; steady.cursor(1, 1);
+  assert.ok(Math.abs(run(steady, 2).yaw) < 0.01, 'reaching for a button does not swing the room');
+  const calm = new Head({ x: 0, y: 1.2, z: 1.1 }); calm.still = true; calm.cursor(1, 1);
+  const a = run(calm, 1), b = run(calm, 1.7);
+  assert.ok(Math.abs(a.y - b.y) < 1e-9 && Math.abs(a.x - b.x) < 1e-9, 'reduced motion does not breathe');
+});
+
+test('looking around always wins over something asking for your attention', () => {
+  const head = new Head({ x: 0, y: 1.2, z: 1.1 });
+  head.attend({ yaw: 0, pitch: -0.4, lean: 0.5 });
+  assert.ok(run(head, 2).pitch < Head.REST.pitch - 0.3, 'the view dips to the cards');
+  head.turn(0.9, 0);
+  const pose = run(head, 2);
+  assert.ok(Math.abs(pose.pitch - Head.REST.pitch) < 0.03 && pose.yaw > 0.8, 'until you look away');
+  head.reset(); head.attend(undefined);
+  assert.ok(Math.abs(run(head, 3).pitch - Head.REST.pitch) < 0.01);
+});
+
+test('the governor gives up pixels when frames run long, takes them back slowly, and ignores pauses', () => {
+  const governor = new Governor();
+  for (let i = 0; i < 200; i++) governor.sample(16.7);
+  assert.equal(governor.scale, 1, 'a smooth room is left alone');
+  for (let i = 0; i < 6; i++) governor.sample(900);
+  assert.equal(governor.scale, 1, 'coming back to the tab is not a slow frame');
+  for (let i = 0; i < 400; i++) governor.sample(34);
+  const low = governor.scale;
+  assert.ok(low < 0.9 && low >= governor.floor);
+  for (let i = 0; i < 4000; i++) governor.sample(40);
+  assert.equal(governor.scale, governor.floor, 'never below the floor');
+  let changes = 0; for (let i = 0; i < 3000; i++) if (governor.sample(19.5)) changes++;
+  assert.equal(changes, 0, 'between the two thresholds nothing hunts');
+  for (let i = 0; i < 9000; i++) governor.sample(15);
+  assert.equal(governor.scale, 1);
+});
+
+test('graphics cards get a sensible first guess', () => {
+  assert.equal(guessTier('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device))', 16), 'low');
+  assert.equal(guessTier('ANGLE (NVIDIA GeForce RTX 3070)', 16), 'high');
+  assert.equal(guessTier('ANGLE (Apple, ANGLE Metal Renderer: Apple M1)', 8), 'high');
+  assert.equal(guessTier('ANGLE (Intel(R) UHD Graphics 620)', 4), 'low');
+  assert.equal(guessTier('', 8), 'medium');
+});
+
+/* ---------- the game, with no GPU in sight ---------- */
+import { boardSpot, chairOf, LAYOUT, positionOf, reach } from '../src/salon/game/seating';
+import { Show } from '../src/salon/game/show';
+import { columns, piles, worth } from '../src/salon/game/chips';
+import { happenings, viewOf, type Happening } from '../src/salon/game/view';
+import type { SeatState, TableState } from '../src/adapter/pokernow/table-state';
+
+const rect = { x: 0, y: 0, width: 50, height: 50 };
+const seat = (position: number, extra: Partial<SeatState> = {}): SeatState => ({ position, plate: rect, you: false, deciding: false, winner: false, folded: false, allIn: false, check: false, cards: [], hand: [], urgent: false, stack: 1000, name: `P${position}`, ...(extra.bet ? { betRect: rect } : {}), ...extra });
+const table = (seats: SeatState[], extra: Partial<TableState> = {}): TableState => ({ table: rect, seats, boardCount: (extra.community ?? []).length, community: [], pot: 0, bigBlind: 20, ...extra });
+const step = (before: TableState, after: TableState): Happening[] => { const found = happenings({ state: before, view: viewOf(before) }, { state: after, view: viewOf(after) }); assert.notEqual(found, 'reset'); return found as Happening[]; };
+const types = (events: Happening[]) => events.map((event) => event.type);
+
+test('chairs follow PokerNow\'s order from wherever you sit, and belong to positions', () => {
+  for (let view = 1; view <= 10; view++) for (let position = 1; position <= 10; position++) assert.equal(positionOf(chairOf(position, view), view), position);
+  assert.equal(chairOf(4, 4), 0, 'your own seat is always chair 0');
+  assert.equal(chairOf(5, 4), 1, 'the next seat clockwise is at your left hand');
+  assert.equal(chairOf(3, 4), 9, 'and the one before it at your right');
+  const you = { x: 0, z: 0.9, nx: 0, nz: 1 }, stack = reach(you, 0.3, 0.2);
+  assert.ok(stack.z < you.z && stack.x > 0, 'your chips sit in front of you, to your right');
+  const across = reach({ x: 0, z: -0.9, nx: 0, nz: -1 }, 0.3, 0.2);
+  assert.ok(across.z > -0.9 && across.x < 0, 'someone opposite keeps theirs at their own right');
+  assert.equal(boardSpot(2).x, 0); assert.ok(LAYOUT.bet > LAYOUT.cards + 0.1, 'bets go past the cards');
+});
+
+test('a spectator watches from behind the first chair without taking anyone\'s seat', () => {
+  const view = viewOf(table([seat(1), seat(6)], { open: [3] }));
+  assert.ok(view.spectator); assert.deepEqual([...view.sitters.keys()], [0, 5]); assert.deepEqual(view.open, [2]);
+});
+
+test('a whole hand reads in the order it happened', () => {
+  const you = (extra: Partial<SeatState> = {}) => seat(1, { you: true, ...extra }), back = [undefined, undefined], mine = [{ rank: 'A', suit: 'hearts' }, { rank: 'J', suit: 'hearts' }] as SeatState['hand'];
+  const idle = table([you(), seat(4), seat(6)], { button: 6 });
+  const blinds = table([you({ bet: 10 }), seat(4, { bet: 20 }), seat(6)], { button: 6 });
+  assert.deepEqual(types(step(idle, blinds)), ['bet', 'bet']);
+  const dealt = table([you({ bet: 10, hand: mine }), seat(4, { bet: 20, hand: back }), seat(6, { hand: back, deciding: true })], { button: 6 });
+  const deal = step(blinds, dealt);
+  assert.deepEqual(types(deal), ['deal', 'turn']);
+  assert.deepEqual((deal[0] as { chairs: number[] }).chairs, [0, 3, 5].sort((a, b) => ((a - 5 - 1 + 20) % 10) - ((b - 5 - 1 + 20) % 10)), 'dealt from the button\'s left, the button last');
+  const acted = table([you({ bet: 20, hand: mine }), seat(4, { bet: 20, hand: back }), seat(6, { hand: [], folded: true })], { button: 6 });
+  assert.deepEqual(types(step(dealt, acted)), ['fold', 'bet']);
+  const flop = table([you({ hand: mine }), seat(4, { hand: back }), seat(6, { folded: true })], { button: 6, pot: 40, community: [{ rank: 'A', suit: 'spades' }, undefined, undefined] });
+  assert.deepEqual(types(step(acted, flop)), ['collect', 'board'], 'the street\'s bets are swept before the flop comes');
+  const turned = { ...flop, community: [{ rank: 'A', suit: 'spades' }, { rank: 'K', suit: 'hearts' }, { rank: '7', suit: 'clubs' }] } as TableState;
+  assert.deepEqual(types(step(flop, turned)), [], 'cards finishing their turn are not new cards');
+  const show = table([you({ hand: mine }), seat(4, { hand: [{ rank: 'K', suit: 'diamonds' }, { rank: 'Q', suit: 'spades' }] })], { button: 6, pot: 40, community: turned.community });
+  assert.deepEqual(types(step({ ...turned, seats: turned.seats.slice(0, 2) }, show)), ['show']);
+  const won = table([you({ hand: mine, winner: true, stack: 1040 }), seat(4, { hand: show.seats[1]!.hand })], { button: 6, pot: 0, community: turned.community });
+  const award = step(show, won); assert.deepEqual(types(award), ['award']); assert.equal((award[0] as { amount: number }).amount, 40);
+  const next = table([you({ bet: 20 }), seat(4, { bet: 10 })], { button: 1 });
+  assert.deepEqual(types(step(won, next)), ['clear', 'button', 'bet', 'bet'], 'the old hand is gone before anything of the new one');
+});
+
+test('people come and go, split pots pay everyone, and a table that does not follow is laid out afresh', () => {
+  const before = table([seat(1, { you: true }), seat(4), seat(6)], { pot: 300, community: [] });
+  assert.deepEqual(step(before, table([seat(1, { you: true }), seat(6), seat(8)], { pot: 300 })), [{ type: 'join', chair: 7 }, { type: 'leave', chair: 3 }]);
+  assert.deepEqual(types(step(before, table([seat(1, { you: true }), seat(4, { name: 'New' }), seat(6)], { pot: 300 }))), ['leave', 'join'], 'a chair that changed hands');
+  const split = step(before, table([seat(1, { you: true, winner: true }), seat(4, { winner: true }), seat(6)], { pot: 0 }));
+  assert.deepEqual(split, [{ type: 'award', chairs: [0, 3], amount: 300 }]);
+  const a = table([seat(1, { you: true })], { community: [{ rank: '2', suit: 'clubs' }] }), b = table([seat(1, { you: true })], { community: [{ rank: '9', suit: 'clubs' }] });
+  assert.equal(happenings({ state: a, view: viewOf(a) }, { state: b, view: viewOf(b) }), 'reset');
+  const moved = table([seat(3, { you: true }), seat(4)]);
+  assert.equal(happenings({ state: before, view: viewOf(before) }, { state: moved, view: viewOf(moved) }), 'reset', 'you changed seats');
+});
+
+test('the show speeds up when it falls behind, finishes what it starts, and can be cut', () => {
+  const show = new Show(); const log: string[] = [];
+  show.add(0, 1, (p) => { if (p >= 1) log.push('a'); }, () => { log.push('a done'); show.at(0, () => log.push('after')); });
+  assert.equal(show.speed, 1); show.tick(5); assert.deepEqual(log, ['a', 'a done'], 'one long frame still gives a last step and an ending'); show.tick(0.01); assert.deepEqual(log.at(-1), 'after'); assert.ok(show.idle);
+  for (let i = 0; i < 6; i++) show.add(i, 1, () => {});
+  assert.ok(show.speed > 1.8 && show.speed <= 4); let real = 0; while (!show.idle && real < 20) { show.tick(1 / 60); real += 1 / 60; }
+  assert.ok(real < 5, `six seconds of show caught up in ${real.toFixed(1)}`);
+  show.add(12, 1, () => log.push('never')); assert.ok(show.late); show.cut(); assert.ok(show.idle && show.backlog === 0); show.tick(20); assert.ok(!log.includes('never'));
+});
+
+test('amounts become believable chips that add up', () => {
+  for (const amount of [1, 7, 20, 60, 140, 999, 2480, 12345, 87.65, 1000000]) {
+    const found = piles(amount, 400); assert.ok(Math.abs(worth(found) - amount) < 0.005, `${amount} → ${worth(found)}`);
+  }
+  assert.deepEqual(piles(0), []); assert.deepEqual(piles(Number.NaN), []); assert.deepEqual(piles(-5), []);
+  const stack = piles(2480), count = stack.reduce((sum, pile) => sum + pile.count, 0);
+  assert.ok(count >= 12 && count <= 60, `a 2,480 stack is ${count} chips`); assert.ok(stack.length >= 3, 'in several colours');
+  assert.ok(piles(987654321, 40).reduce((sum, pile) => sum + pile.count, 0) <= 40, 'a fortune does not fill the room');
+  assert.ok(columns(piles(5000, 60), 16).every((pile) => pile.count <= 16));
+});

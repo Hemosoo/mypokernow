@@ -5,6 +5,7 @@ import { resolveThemeAssets } from '../storage/assets';
 import type { RuntimeStatus } from '../storage/diagnostics';
 import type { Library, Theme } from '../types';
 import type { CompanionModule } from '../puppy/types';
+import type { SalonModule } from '../salon/types';
 
 const VERSION = '0.3.0';
 const globals = globalThis as typeof globalThis & { __pncCleanup?: () => void };
@@ -28,7 +29,11 @@ let fontBase: string | undefined;
 try { fontBase = chrome.runtime.getURL('fonts'); } catch { fontBase = undefined; }
 // The 3D puppy is a separate module, fetched from the extension only on a Puppy table.
 const loadCompanion = (): Promise<CompanionModule> => import(/* @vite-ignore */ chrome.runtime.getURL('puppy.js')) as Promise<CompanionModule>;
-const runtime = new Runtime({ document, fontBase, onStatus: publish, loadCompanion });
+// The Salon (the first-person 3D room) likewise: its code and its room are fetched only when that theme is on.
+const loadSalon = (): Promise<SalonModule> => import(/* @vite-ignore */ chrome.runtime.getURL('salon.js')) as Promise<SalonModule>;
+let salonAssets: string | undefined;
+try { salonAssets = chrome.runtime.getURL('salon').replace(/\/$/, ''); } catch { salonAssets = undefined; }
+const runtime = new Runtime({ document, fontBase, onStatus: publish, loadCompanion, loadSalon, salonAssets });
 
 async function applyLibrary(next: Library): Promise<void> {
   const currentRevision = ++revision;
