@@ -301,7 +301,7 @@ test('two rows of cards lie clear of each other, of the pot and of the bets', ()
 
 /* ---------- hands and folds ---------- */
 import { FOLD, FOLDS, followed, glideTime, nextFold, slid, strokeTime } from '../src/salon/game/folds';
-import { inwardOf, surfaceAt } from '../src/salon/world/table';
+import { inwardOf, surfaceAt, clearanceAt } from '../src/salon/world/table';
 
 test('three folds, never the same one twice running, and every one of them comes up', () => {
   let last: ReturnType<typeof nextFold> | undefined; const seen = new Map<string, number>();
@@ -329,6 +329,9 @@ test('the table is solid: cloth inside, a padded rail round it, nothing beyond',
     for (let r = 0.2; r < 1.7; r += 0.001) { const here = surfaceAt(shape, x * r, z * r); if (here > -Infinity) { if (before !== undefined && before > -Infinity) assert.ok(Math.abs(here - before) < 0.006, 'no step for a hand to catch on'); high = Math.max(high, here); } before = here; }
     assert.ok(high > shape.top + 0.045 && high < shape.top + 0.06, `the rail stands ${((high - shape.top) * 100).toFixed(1)} cm up`);
   }
+  // Hands follow a gentler shape that is never lower than the real one, comes down to the cloth, and has no steep side.
+  for (let r = 0.3, before: number | undefined; r < 1.72; r += 0.001) { const hand = clearanceAt(shape, r, 0), real = surfaceAt(shape, r, 0); assert.ok(hand >= real); if (hand > -Infinity && before !== undefined) assert.ok(Math.abs(hand - before) < 0.0045, `a hand climbs gently at ${r.toFixed(3)}`); before = hand; }
+  assert.equal(clearanceAt(shape, 1.5 - 0.24, 0), shape.top);
   assert.ok(Math.abs(inwardOf(shape, 1.5, 0)) < 1e-9 && Math.abs(inwardOf(shape, 0, -0.9)) < 1e-9, 'the edge is the edge'); assert.ok(Math.abs(inwardOf(shape, 1.4, 0) - 0.1) < 0.01);
 });
 

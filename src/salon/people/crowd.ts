@@ -9,7 +9,7 @@ import { FOLD, followed, GRAB, type FoldStyle } from '../game/folds';
 import { smooth } from '../game/show';
 import type { View } from '../game/view';
 import { CARD } from '../props/cards';
-import { surfaceAt } from '../world/table';
+import { clearanceAt } from '../world/table';
 import { grip, HANDS, type Body, type Grip } from './body';
 import { openClips, type Clip, type PeopleManifest } from './motion';
 import { dress } from './wardrobe';
@@ -69,7 +69,7 @@ export class Crowd implements Omit<Cast, 'regard'> {
     arms.floor = this.floor; arms.care = 1; arms.left.weight = arms.right.weight = 1; arms.left.elbow = new Vector3(-0.7, -0.65, 0.2); arms.right.elbow = new Vector3(0.7, -0.65, 0.2); this.you = { name: 'you', face: -1, body: arms, state: 'seated', aside: 1e9, glance: 1e9, busy: 0 }; this.pose(this.you, 0);
   }
 
-  private readonly floor = (x: number, z: number): number => surfaceAt(this.manifest.table, x, z);
+  private readonly floor = (x: number, z: number): number => clearanceAt(this.manifest.table, x, z);
 
   private bowTie(dealer: Body): void {
     const neck = dealer.bones.get('Spine2'), head = dealer.bones.get('Neck'); if (!neck || !head) return;
@@ -217,7 +217,7 @@ export class Crowd implements Omit<Cast, 'regard'> {
       if (seconds >= total) { this.goHome(hold, this.homeOf(body, side), { at: last, along, palm }, (seconds - total) / release); return; }
       let index = 0, start = 0; while (index < stops.length - 1 && seconds >= start + stops[index]![0]) start += stops[index++]![0];
       const ahead = seconds + 0.17; let next = 0, begun = 0; while (next < stops.length - 1 && ahead >= begun + stops[next]![0]) begun += stops[next++]![0];
-      if (next) (hold.soon ??= new Vector3()).lerpVectors(stops[next - 1]![1], stops[next]![1], smooth(Math.min(1, (ahead - begun) / stops[next]![0])));
+      (hold.soon ??= new Vector3()).lerpVectors(next ? stops[next - 1]![1] : held.weight < 0.02 ? stops[0]![1] : held.at, stops[next]![1], smooth(Math.min(1, (ahead - begun) / stops[next]![0])));
       const [length, to, curl] = stops[index]!, p = smooth((seconds - start) / length), first = index === 0 ? p : 1, idle = held.weight < 0.02;
       hold.at.lerpVectors(index ? stops[index - 1]![1] : idle ? to : held.at, to, p); this.coast(hold, held, seconds);
       hold.along.lerpVectors(idle ? along : held.along, along, first).normalize(); hold.palm.lerpVectors(idle ? palm : held.palm, palm, first).normalize(); hold.curl = curl; hold.weight = held.weight + (1 - held.weight) * first;
@@ -241,7 +241,7 @@ export class Crowd implements Omit<Cast, 'regard'> {
   fold(chair: number, delay: number, style: FoldStyle, from: { x: number; z: number }, to: { x: number; z: number }): void {
     const guest = this.guest(chair); if (!guest) return; const { body } = guest, hold = body.right, ahead = inward(this.manifest.seats[chair]!), path = new Vector3(to.x - from.x, 0, to.z - from.z), distance = path.length(), { stroke, follow } = FOLD[style], top = this.manifest.table.top, tip = new Vector3(), along = new Vector3(), at = new Vector3(), last = { at: new Vector3(), along: new Vector3(), palm: DOWN }; path.normalize();
     // The wrist turns the way the cards will.
-    const [before, after] = style === 'spin' ? [0.42, -0.55] : style === 'reverse' ? [-0.4, 0.6] : [0, 0], release = 0.6, away = 0.75, total = GRAB + away + release; let held: Held | undefined;
+    const [before, after] = style === 'spin' ? [0.32, -0.42] : style === 'reverse' ? [-0.3, 0.46] : [0, 0], release = 0.6, away = 0.75, total = GRAB + away + release; let held: Held | undefined;
     guest.busy = this.time + delay + total + 0.2;
     const reachFor = (t: number): void => {
       const gone = Math.max(0, followed(style, distance, t)), wrist = before + (after - before) * smooth(gone / (stroke + follow)), let_go = smooth((gone - stroke) / follow);
@@ -256,8 +256,11 @@ export class Crowd implements Omit<Cast, 'regard'> {
     });
   }
   win(chair: number, delay: number): void {
-    const guest = this.guest(chair); if (!guest) return; const along = inward(this.manifest.seats[chair]!).setY(-0.3).normalize(), out_ = (r: number): Vector3 => this.spot(chair, betOf(chair) - 0.05, r, 0.06), home = (r: number): Vector3 => this.spot(chair, stackOf(chair).inward - CUPPED, chair === 0 ? r - 0.36 : r, 0.055);
-    guest.busy = this.time + delay + 1.8; this.hand(guest.body, 'right', delay, [[0.42, out_(0.17), HANDS.cup], [0.55, home(0.2), HANDS.cup]], along); this.hand(guest.body, 'left', delay, [[0.42, out_(-0.08), HANDS.cup], [0.55, home(0.02), HANDS.cup]], along);
+    const guest = this.guest(chair); if (!guest) return; const along = inward(this.manifest.seats[chair]!).setY(-0.3).normalize(), out_ = (r: number): Vector3 => this.spot(chair, betOf(chair) - 0.05, r, 0.06), home = (r: number): Vector3 => this.spot(chair, stackOf(chair).inward - CUPPED, r, 0.055);
+    guest.busy = this.time + delay + 1.8;
+    // Your chips come to your left, past your cards: one hand meets them there and draws them in.
+    if (chair === 0) { const { inward: deep, right } = stackOf(0); this.hand(guest.body, 'left', delay, [[0.45, this.spot(0, deep - CUPPED + 0.12, right, 0.07), HANDS.cup], [0.5, this.spot(0, deep - CUPPED - 0.01, right, 0.055), HANDS.cup]], along); return; }
+    this.hand(guest.body, 'right', delay, [[0.42, out_(0.17), HANDS.cup], [0.55, home(0.2), HANDS.cup]], along); this.hand(guest.body, 'left', delay, [[0.42, out_(-0.08), HANDS.cup], [0.55, home(0.02), HANDS.cup]], along);
   }
   /**
    * Deal to these chairs, one card every `gap` seconds from `begin`. One movement from the first

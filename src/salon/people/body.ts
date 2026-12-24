@@ -50,6 +50,7 @@ export class Body {
   legs = 1;
   /** Height of whatever solid thing is under a point. Hands and forearms are kept above it, whatever moves them. */
   floor: ((x: number, z: number) => number) | undefined;
+  private readonly raised = { L: 0, R: 0 };
   /** Eased in as somebody sits down; 1 at once for people who were already here. */
   care = 0;
   private readonly driven: (Bone | undefined)[];
@@ -93,7 +94,7 @@ export class Body {
     for (const [side, hold] of [['L', this.left], ['R', this.right]] as const) {
       const k = 1 - Math.exp(-15 * dt); hold.fingers.forEach((now, finger) => { hold.fingers[finger] = now + (hold.curl[finger]! - now) * k; });
       if (hold.weight > 0.001) this.place(side, hold); else for (let finger = 0; finger < 5; finger++) hold.fingers[finger] = hold.curl[finger]!;
-      if (this.floor && this.care > 0) this.keepAbove(side);
+      if (this.floor && this.care > 0) this.keepAbove(side, dt); else this.raised[side] = 0;
     }
   }
 
@@ -109,7 +110,7 @@ export class Body {
         return Math.max(at.distanceTo(hold.at), hold.soon ? at.distanceTo(hold.soon) : 0) - long;
       };
       if (short(0) <= 0) continue; let low = 0, high = 1; if (short(1) <= 0) for (let i = 0; i < 8; i++) { const middle = (low + high) / 2; if (short(middle) <= 0) high = middle; else low = middle; }
-      need[side] = high * hold.weight;
+      need[side] = high * Math.min(1, hold.weight * 3);
     }
     return need;
   }
@@ -198,7 +199,7 @@ export class Body {
    * surface, fingers that would still go in are tipped up along it, and the elbow rises if
    * the sleeve would cut through the rail.
    */
-  private keepAbove(side: 'L' | 'R'): void {
+  private keepAbove(side: 'L' | 'R', dt: number): void {
     const { floor, care } = this, upper = this.bones.get(`${side}_UpperArm`), fore = this.bones.get(`${side}_Forearm`), hand = this.bones.get(`${side}_Hand`); if (!floor || !upper || !fore || !hand) return;
     const wrist = hand.getWorldPosition(new Vector3()), deep = (at: Vector3, thick: number): number => floor(at.x, at.z) + thick - at.y;
     let lift = Math.max(0, deep(wrist, 0.027)); for (const name of ['Finger1', 'Finger4']) { const knuckle = this.bones.get(`${side}_${name}`); if (knuckle) lift = Math.max(lift, deep(knuckle.getWorldPosition(v1), 0.013)); }
@@ -210,7 +211,8 @@ export class Body {
     }
     for (const { deep: more, far } of tips) if (more > lift) tip = Math.max(tip, Math.atan2(more - lift, Math.max(0.05, far)));
     if (tip > 0.5) { tip = 0.5; for (const { deep: more, far } of tips) lift = Math.max(lift, more - Math.tan(tip) * far); }
-    lift *= care; tip *= care;
+    // Up at once, down no faster than a hand would settle.
+    this.raised[side] = lift = Math.max(lift, this.raised[side] - dt * 0.3); lift *= care; tip *= care;
     // Along the sleeve, nearer the elbow a rise at the elbow helps more.
     const elbow = fore.getWorldPosition(v1); let raise = 0; for (const s of [0.3, 0.5, 0.7, 0.86]) { v2.lerpVectors(elbow, wrist, s); raise = Math.max(raise, (deep(v2, 0.044 - s * 0.012) - lift * s) / (1 - s)); } raise = Math.min(0.3, raise * care);
     if (lift < 1e-4 && tip < 1e-4 && raise < 1e-3) return;

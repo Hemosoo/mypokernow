@@ -19,3 +19,7 @@ export function surfaceAt(shape: TableShape, x: number, z: number): number {
   for (let i = 1; i < PROFILE.length; i++) { const [end, high] = PROFILE[i]!; if (d <= end) { const [start, low] = PROFILE[i - 1]!; return shape.top + low + ((high - low) * (d - start)) / (end - start); } }
   return shape.top;
 }
+/** What a hand should clear: the same surface, but with a gentle slope up to the rail instead of its steep padded side, which a moving hand would climb in a single frame. */
+export function clearanceAt(shape: TableShape, x: number, z: number): number {
+  const slope = 0.05 * (1 - (inwardOf(shape, x, z) - 0.09) / 0.085); return Math.max(surfaceAt(shape, x, z), slope > 0 && slope <= 0.05 ? shape.top + slope : -Infinity);
+}
