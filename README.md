@@ -91,7 +91,7 @@ Ten built-in themes:
 | Cat Café | Teal felt with cat paws and yarn, warm wood, a strand of yarn round the rail, cat deck, the 3D grey tabby | The cat deals and reveals every street |
 | Anime | Dusk-violet felt with a manga screentone, a hot-pink rail, the Cel Hero deck (anime title-card ranks, cel-shaded suits, a dusk band; sunset-ray backs), drifting petals | 3D cinematic: Afterimage Deal, Skyfall, Thunder Drop, Final Strike |
 | Chrome | Matte carbon-fibre felt with an inlaid chrome ring around the board and a stitched black leather rail. The Couture deck: chrome frames and foil in the suit's own colour (red or black, or four colours), pale chrome indices and a giant gold italic numeral across the foil; silver foil backs with a four-suit medallion. While nobody acts, light drifts slowly over the table and the board's cards catch a foil glint | Dealer Flick, Crystal Spread, Spotlight, Crystallization |
-| The Salon (preview) | Not a skin but a place: a private card room in first person and in 3D, with a dealer, players in the chairs and your own hands on the felt | The dealer shuffles, pitches, burns, turns and pushes the pot; everyone bets, checks and folds by hand |
+| The Salon (preview) | Not a skin but a place: a private card room in first person and in 3D, with a dealer, players in the chairs and your own hands on the felt | The dealer shuffles, pitches, burns, turns and pushes the pot, cutting it into a pile for each winner when it is split; everyone bets, checks and folds by hand |
 
 ### The Salon: first-person 3D
 

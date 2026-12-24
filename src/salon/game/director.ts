@@ -4,8 +4,10 @@ import type { SalonManifest, Station } from '../engine/assets';
 import { Card, CARD, CardStock, lying } from '../props/cards';
 import { ChipField, piles, type ChipPose } from '../props/chips';
 import type { Sound } from '../audio/foley';
+import { VALUES } from './chips';
 import { betAside, betOf, boardSpot, cardsOf, LAYOUT, reach, stackOf } from './seating';
 import { out, Show, smooth } from './show';
+import { divide, shares, stated, type Claim } from './split';
 import { happenings, viewOf, type Happening, type Sitter, type View } from './view';
 
 /** What the table asks of whoever is sitting at it. Every call says how long from now the moment is. */
@@ -13,7 +15,9 @@ export interface Cast {
   pitch(chair: number, delay: number): void;
   street(cards: number, delay: number, from: number): void;
   gather(delay: number): void;
-  push(chair: number, delay: number): void;
+  /** Cut the pot into piles at these spots, one every `beat` seconds, the first after `begin`. */
+  cut(spots: { x: number; z: number }[], delay: number, begin: number, beat: number): void;
+  push(chair: number, delay: number, from: { x: number; z: number }): void;
   bet(chair: number, delay: number, big: boolean): void;
   fold(chair: number, delay: number): void;
   check(chair: number, delay: number): void;
@@ -28,6 +32,9 @@ export interface Cast {
 }
 export type Cue = Sound;
 export interface DirectorHooks { cast?: Partial<Cast>; cue?(name: Cue, x: number, z: number, strength?: number): void }
+
+/** A win on its way to being paid, and what the table looked like when it was called. */
+interface Due { chairs: number[]; pot: number; view: View; before: View; staked: Map<number, number>; hand: number; /** What each winner is to end up with, once it has been worked out. */ owed: Map<number, number> }
 
 const hash = (n: number): number => { const s = Math.sin(n * 91.7 + 11.3) * 24634.6345; return s - Math.floor(s); };
 const wander = (n: number, by: number): number => (hash(n) - 0.5) * 2 * by;
@@ -53,6 +60,16 @@ export class Director {
   /** Amounts each pile was last laid out for, so nothing is rebuilt without need. */
   private readonly amounts = new Map<string, number>();
   private quiet = 0;
+  private due: Due | undefined;
+  private earlier: View | undefined;
+  /** Counts hands, so a pile still travelling when the next one starts is not mistaken for part of it. */
+  private hand = 0;
+  /** The win that emptied the middle this hand, whatever the page still says beside it. */
+  private settled: Due | undefined;
+  /** What each player has had swept into the pot this hand. */
+  private readonly staked = new Map<number, number>();
+  /** Wins already in front of a player that the page has not added to their stack. */
+  private readonly won = new Map<number, { stack: number; amount: number }>();
   private mix = 0;
   private seed = 0;
   /** How far your cards are peeled up, 0–1. Driven by your hands. */
@@ -76,7 +93,7 @@ export class Director {
   read(state: TableState | undefined): void {
     if (!state) return;
     const next = { state, view: viewOf(state) }, before = this.last;
-    this.last = next;
+    this.last = next; this.earlier = before?.view;
     if (this.stock.fourColour !== next.view.fourColour) { this.stock.fourColour = next.view.fourColour; for (const card of this.everyCard()) card.repaint(); }
     if (!before) { this.layout(); return; }
     const events = happenings(before, next);
@@ -115,12 +132,13 @@ export class Director {
   /* ---- the table exactly as it is, at once ---- */
   layout(): void {
     const view = this.last?.view;
-    this.show.cut(); for (const card of this.everyCard()) card.remove(); this.holes.clear(); this.board = []; this.loose.clear(); this.chips.clear(); this.amounts.clear();
+    this.show.cut(); this.due = undefined; for (const card of this.everyCard()) card.remove(); this.holes.clear(); this.board = []; this.loose.clear(); this.chips.clear(); this.amounts.clear(); this.turnOver();
     if (!view) return;
     for (const sitter of view.sitters.values()) { this.dealAtOnce(sitter); this.stand(`stack:${sitter.chair}`, sitter.stack, sitter.chair); this.stand(`bet:${sitter.chair}`, sitter.bet, sitter.chair); }
     this.board = view.board.map((identity, index) => { const card = new Card(this.stock, this.cloth), at = boardSpot(index); card.show(identity); card.size(LAYOUT.board.scale); card.place(lying(at.x, at.z, 0, 1, this.top)); return card; });
     this.stand('pot', view.pot); this.placePuck(view.button);
   }
+  private turnOver(): void { this.hand++; this.settled = undefined; this.staked.clear(); this.won.clear(); }
   private dealAtOnce(sitter: Sitter): void {
     if (!sitter.hand.length || (sitter.folded && !sitter.you)) return;
     const open = !sitter.you && sitter.hand.some(Boolean);
@@ -149,10 +167,10 @@ export class Director {
       case 'fold': cast?.fold?.(event.chair, delay); show.at(delay + 0.28, () => this.muck(event.chair, 0)); return delay + 0.15;
       case 'bet': this.bet(event.chair, event.added, event.total, view, delay); return delay + 0.1;
       case 'collect': return this.collect(event.bets, view, delay);
-      case 'deal': return this.deal(event.chairs, event.each, view, delay);
+      case 'deal': if (this.settled) this.turnOver(); return this.deal(event.chairs, event.each, view, delay);
       case 'board': return this.street(event.from, event.to, view, delay);
       case 'show': cast?.regard?.(event.chair, delay); this.showdown(event.chair, delay); return delay + 0.15;
-      case 'award': return this.award(event.chairs, view, delay);
+      case 'award': return this.award(event.chairs, event.amount, view, delay);
       case 'clear': return this.clear(delay);
       case 'all-in': cast?.allIn?.(event.chair, delay); cast?.regard?.(event.chair, delay); return delay;
       case 'turn': return delay;
@@ -209,7 +227,7 @@ export class Director {
     cast?.bet?.(chair, delay, Boolean(sitter?.allIn));
     this.show.at(delay + 0.3, () => {
       const chips = this.chips.arrange(piles(added, sitter?.allIn ? 54 : 18, false), { ...from, x: from.x }, 10, 4);
-      this.stand(`stack:${chair}`, this.last?.view.sitters.get(chair)?.stack ?? 0, chair);
+      const seated = this.last?.view.sitters.get(chair); this.stand(`stack:${chair}`, seated ? this.worth(seated) : 0, chair);
       const flight = this.chips.launch({ chips, progress: 0, move: (t, chip, index, into) => { const late = smooth(Math.min(1, Math.max(0, t * 1.12 - (index % 5) * 0.012))); into.x = chip.x + (to.x - from.x) * late; into.z = chip.z + (to.z - from.z) * late; into.y = chip.y + Math.sin(late * Math.PI) * 0.006; into.spin = chip.spin + late * 0.5; } });
       cue?.('chips', to.x, to.z, Math.min(1, chips.length / 16));
       this.show.add(0, 0.42, (t) => { flight.progress = t; }, () => { this.chips.land(flight); this.amounts.delete(`bet:${chair}`); const now = this.last?.view.sitters.get(chair)?.bet || total; this.stand(`bet:${chair}`, now, chair); cue?.('chip', to.x, to.z); });
@@ -217,7 +235,7 @@ export class Director {
   }
 
   private collect(bets: { chair: number; amount: number }[], view: View, delay: number): number {
-    const { cast, cue } = this.hooks, pot = this.potAt(); cast?.gather?.(delay);
+    const { cast, cue } = this.hooks, pot = this.potAt(); cast?.gather?.(delay); for (const { chair, amount } of bets) this.staked.set(chair, (this.staked.get(chair) ?? 0) + amount);
     this.show.at(delay + 0.25, () => {
       for (const [order, { chair, amount }] of bets.entries()) {
         const from = this.betAt(chair), chips = this.chips.get(`bet:${chair}`).length ? this.chips.get(`bet:${chair}`) : this.chips.arrange(piles(amount, 26, false), from, 9, 4); this.stand(`bet:${chair}`, 0);
@@ -230,18 +248,88 @@ export class Director {
     return delay + 0.95;
   }
 
-  private award(chairs: number[], view: View, delay: number): number {
-    const { cast, cue } = this.hooks, pot = this.potAt(), start = delay + 0.55;
-    chairs.forEach((chair, index) => { cast?.push?.(chair, start + index * 0.35 - 0.3); cast?.win?.(chair, start + 0.4 + index * 0.35); });
-    this.show.at(start, () => {
-      const heap = this.chips.get('pot'); this.chips.set('pot', []); this.amounts.set('pot', 0);
-      chairs.forEach((chair, share) => {
-        const to = this.stackAt(chair), mine: ChipPose[] = heap.filter((_, index) => index % chairs.length === share), flight = this.chips.launch({ chips: mine, progress: 0, move: (t, chip, index, into) => { const p = smooth(Math.min(1, Math.max(0, t * 1.2 - (index % 9) * 0.02))); into.x = chip.x + (to.x - pot.x) * p; into.z = chip.z + (to.z - pot.z) * p; into.y = chip.y + Math.sin(p * Math.PI) * 0.008; into.spin = chip.spin + p * 3; } });
-        this.show.add(share * 0.35, 0.8, (t) => { flight.progress = t; }, () => { this.chips.land(flight); this.stand(`stack:${chair}`, this.last?.view.sitters.get(chair)?.stack ?? view.sitters.get(chair)?.stack ?? 0, chair); cue?.('chips', to.x, to.z, 0.8); });
-      });
-      cue?.('push', 0, pot.z);
+  /**
+   * A win. The page may name the winners one after another, or put their figures up a moment
+   * later, so the chips are not touched until the dealer's hand is about to reach them.
+   */
+  private award(chairs: number[], pot: number, view: View, delay: number): number {
+    if (this.due) { this.due.chairs.push(...chairs.filter((chair) => !this.due!.chairs.includes(chair))); return delay; }
+    this.due = { chairs: [...chairs], pot, view, before: this.earlier ?? view, staked: new Map(this.staked), hand: this.hand, owed: new Map() };
+    this.show.at(delay + 0.2, () => this.pay());
+    return delay + (chairs.length > 1 ? 3.1 : 1.8);
+  }
+  private pay(): void {
+    const { due } = this, view = this.last?.view; this.due = undefined; if (!due || !view) return;
+    const { chairs, before } = due, first = this.settled, late = Boolean(first);
+    // The page may have emptied the middle a moment before it named anybody; the badges then say how much there was.
+    due.pot ||= chairs.reduce((sum, chair) => sum + Math.max(0, view.sitters.get(chair)?.prize ?? 0), 0);
+    // A pot that has gone down on the page, but not to nothing, has another winner to come. One that has not moved is only a number left standing.
+    const rest = !late && due.hand === this.hand && view.pot > 0 && view.pot < before.pot ? view.pot : 0, pot = due.pot - rest;
+    const claimsOf = (winners: number[], since: View): Claim[] => winners.map((chair) => {
+      const now = view.sitters.get(chair), then = due.view.sitters.get(chair), prize = now?.prize ?? then?.prize; return { ...(prize === undefined ? {} : { prize }), paid: due.staked.get(chair) ?? 0, grown: Math.max(0, ((now ?? then)?.stack ?? 0) - (since.sitters.get(chair)?.stack ?? 0)) };
     });
-    return start + 0.9 + chairs.length * 0.35;
+    const whole = [pot, ...[...view.sitters.values()].flatMap((sitter) => [sitter.stack, sitter.prize ?? 0])].every(Number.isInteger);
+    let amounts: number[];
+    if (first) {
+      // Somebody named after the pot has gone is paid from the dealer's side; and now that every figure is up, whoever had it all keeps only their part.
+      const everyone = stated(first.pot, claimsOf([...first.chairs, ...chairs], first.before)); amounts = everyone?.slice(first.chairs.length) ?? claimsOf(chairs, before).map(({ prize, grown }) => Math.max(0, prize ?? grown));
+      if (everyone) first.chairs.forEach((chair, index) => { first.owed.set(chair, everyone[index]!); const won = this.won.get(chair), sitter = view.sitters.get(chair); if (!won || !sitter) return; won.amount = everyone[index]!; this.stand(`stack:${chair}`, this.worth(sitter), chair); });
+      first.chairs.push(...chairs);
+    } else amounts = shares(pot, claimsOf(chairs, before), whole ? 1 : 0.01);
+    chairs.forEach((chair, index) => { due.owed.set(chair, amounts[index]!); first?.owed.set(chair, amounts[index]!); });
+    if (!first && due.hand === this.hand && rest === 0) this.settled = due;
+    if (chairs.length === 1 && !late && rest === 0) this.push(chairs[0]!, due, 'pot', LAYOUT.pot, 0.35);
+    else this.split(chairs, amounts, rest, due, late);
+  }
+
+  /** Cut the pot into a pile for each winner, where everyone can see it, and only then push them out. */
+  private split(chairs: number[], amounts: number[], rest: number, due: Due, late: boolean): void {
+    const { cast, cue } = this.hooks, count = chairs.length, order = chairs.map((_, index) => index).sort((a, b) => this.seat(chairs[a]!).x - this.seat(chairs[b]!).x || chairs[a]! - chairs[b]!);
+    let heap = late ? [] : this.chips.get('pot'); if (!heap.length && !late) heap = this.chips.heap(piles(due.pot, 64), this.potAt());
+    const { cuts, left } = divide(heap.map((chip) => chip.kind), amounts), gap = Math.min(0.32, 0.92 / Math.max(1, count - 1)), across = count < 4 ? 3 : count < 6 ? 2 : 1;
+    const spots = order.map((_, place) => ({ x: LAYOUT.pot.x + (place - (count - 1) / 2) * gap, z: LAYOUT.pot.z, turn: 0 })), beat = Math.min(0.55, 1.7 / count), next = Math.min(0.45, 1.3 / count), begin = 0.3, ready = begin + beat * count + 0.35;
+    const waiting = new Set(heap.keys()), hold = (): void => { this.chips.set('cutting', heap.filter((_, index) => waiting.has(index))); };
+    if (!late) { this.chips.set('pot', []); this.amounts.set('pot', 0); } hold(); cast?.cut?.(spots, 0, begin, beat);
+    order.forEach((share, place) => {
+      const chair = chairs[share]!, spot = spots[place]!, { taken, change } = cuts[share]!, counts = new Map<number, number>(), name = `share:${chair}`;
+      for (const index of taken) counts.set(heap[index]!.kind, (counts.get(heap[index]!.kind) ?? 0) + 1); for (const { kind, count: more } of change) counts.set(kind, (counts.get(kind) ?? 0) + more);
+      const pile = this.chips.arrange([...counts].sort((a, b) => b[0] - a[0]).map(([kind, held]) => ({ kind, count: held })), spot, 8, across), sources = new Map<number, ChipPose[]>(); for (const index of taken) sources.set(heap[index]!.kind, [...(sources.get(heap[index]!.kind) ?? []), heap[index]!]);
+      // Each chip comes from where it lay in the pot; the ones the dealer adds come from under his hand.
+      const from = pile.map((chip) => sources.get(chip.kind)?.shift() ?? { ...chip, x: LAYOUT.bank.x + (chip.x - spot.x) * 0.5, z: LAYOUT.bank.z + (chip.z - spot.z) * 0.5 });
+      this.show.at(begin + beat * (place + 0.25), () => {
+        for (const index of taken) waiting.delete(index); hold();
+        const flight = this.chips.launch({ chips: pile, progress: 0, move: (t, chip, index, into) => { const start = from[index]!, p = smooth(Math.min(1, Math.max(0, t * 1.25 - (index % 10) * 0.025))); into.x = start.x + (chip.x - start.x) * p; into.z = start.z + (chip.z - start.z) * p; into.y = start.y + (chip.y - start.y) * p + Math.sin(p * Math.PI) * 0.012; into.spin = start.spin + (chip.spin - start.spin) * p; } });
+        cue?.('chips', spot.x, spot.z, 0.55); this.show.add(0, Math.max(0.3, beat * 0.85), (t) => { flight.progress = t; }, () => { this.chips.land(flight); this.chips.set(name, pile); cue?.('chip', spot.x, spot.z); });
+      });
+      this.push(chair, due, name, spot, ready + place * next);
+    });
+    // What would not divide goes back to the dealer, unless that part of the pot is still to be won.
+    if (rest > 0) this.show.at(ready, () => { this.chips.set('cutting', []); this.stand('pot', rest); });
+    else if (left.length) this.show.at(begin + beat * 0.25, () => {
+      const away = left.map((index) => heap[index]!); for (const index of left) waiting.delete(index); hold(); const { x, z } = LAYOUT.bank, flight = this.chips.launch({ chips: away, progress: 0, move: (t, chip, _, into) => { const p = smooth(t); into.x = chip.x + (x - chip.x) * p; into.z = chip.z + (z - chip.z) * p; into.y = chip.y + Math.sin(p * Math.PI) * 0.01; into.spin = chip.spin + p; } });
+      this.show.add(0, 0.5, (t) => { flight.progress = t; }, () => this.chips.land(flight));
+    });
+  }
+
+  /** Send a pile that is standing on the cloth over to its winner, who draws it in. */
+  private push(chair: number, due: Due, name: string, from: { x: number; z: number }, delay: number): void {
+    const { cast, cue } = this.hooks, to = this.stackAt(chair); cast?.push?.(chair, Math.max(0, delay - 0.3), from); cast?.win?.(chair, delay + 0.4);
+    this.show.at(delay, () => {
+      const chips = this.chips.get(name), trail = name === 'pot' ? 0.02 : 0.004; this.chips.set(name, []); if (name === 'pot') this.amounts.set('pot', 0); // a heap straggles, a cut pile keeps its shape
+      const flight = this.chips.launch({ chips, progress: 0, move: (t, chip, index, into) => { const p = smooth(Math.min(1, Math.max(0, t * 1.2 - (index % 9) * trail))); into.x = chip.x + (to.x - from.x) * p; into.z = chip.z + (to.z - from.z) * p; into.y = chip.y + Math.sin(p * Math.PI) * 0.008; into.spin = chip.spin + p * 3; } });
+      cue?.('push', from.x, from.z);
+      this.show.add(0, 0.8, (t) => { flight.progress = t; }, () => {
+        this.chips.land(flight); cue?.('chips', to.x, to.z, 0.8); const sitter = this.last?.view.sitters.get(chair), amount = due.owed.get(chair) ?? 0; if (!sitter) return;
+        // The page counts a win beside the stack at first, and adds it in later. The chips are there either way.
+        if (due.hand === this.hand && sitter.name === due.view.sitters.get(chair)?.name && sitter.stack < (due.before.sitters.get(chair)?.stack ?? 0) + amount * 0.5) this.won.set(chair, { stack: sitter.stack, amount });
+        this.stand(`stack:${chair}`, this.worth(sitter), chair);
+      });
+    });
+  }
+  /** What belongs in front of a player: the page's number, and a win it has not added to it yet. */
+  private worth(sitter: Sitter): number {
+    const won = this.won.get(sitter.chair); if (won && won.stack !== sitter.stack) this.won.delete(sitter.chair);
+    return sitter.stack + (won?.stack === sitter.stack ? won.amount : 0);
   }
 
   private showdown(chair: number, delay: number): void {
@@ -264,7 +352,7 @@ export class Director {
     this.holes.delete(chair); cards.forEach((card, index) => this.toss(card, delay + index * 0.03, LAYOUT.muck, 0.5)); this.hooks.cue?.('slide', this.seat(chair).x * 0.7, this.seat(chair).z * 0.7);
   }
   private clear(delay: number): number {
-    const cards = this.everyCard().filter((card) => card.mesh.parent); this.holes.clear(); this.board = [];
+    const cards = this.everyCard().filter((card) => card.mesh.parent); this.holes.clear(); this.board = []; this.turnOver();
     cards.forEach((card, index) => this.toss(card, delay + index * 0.012, LAYOUT.deck, 0.42));
     this.show.at(delay + 0.05, () => { this.hooks.cue?.('sweep', 0, LAYOUT.deck.z, 0.4); this.stand('pot', this.last?.view.pot ?? 0); });
     this.hooks.cast?.gather?.(delay); if (this.mix > 0) this.hooks.cast?.shuffle?.(delay + 0.75, this.mix);
@@ -299,9 +387,12 @@ export class Director {
     for (const sitter of view.sitters.values()) if ((this.holes.get(sitter.chair)?.length ?? 0) !== (sitter.folded && !sitter.you ? 0 : sitter.hand.length)) wrong = true;
     for (const chair of this.holes.keys()) if (!view.sitters.has(chair)) wrong = true;
     if (wrong) { this.layout(); return; }
-    for (const sitter of view.sitters.values()) { this.stand(`stack:${sitter.chair}`, sitter.stack, sitter.chair); this.stand(`bet:${sitter.chair}`, sitter.bet, sitter.chair); }
-    this.stand('pot', view.pot);
+    for (const sitter of view.sitters.values()) { this.stand(`stack:${sitter.chair}`, this.worth(sitter), sitter.chair); this.stand(`bet:${sitter.chair}`, sitter.bet, sitter.chair); }
+    this.stand('pot', this.settled ? 0 : view.pot);
   }
+
+  /** What the chips lying on the cloth add up to, pile by pile. */
+  counted(): Record<string, number> { return Object.fromEntries(this.chips.names().map((name) => [name, Math.round(this.chips.get(name).reduce((sum, chip) => sum + VALUES[chip.kind]!, 0) * 100) / 100])); }
 
   dispose(): void { this.show.cut(); this.stock.dispose(); this.chips.dispose(); this.puck.geometry.dispose(); for (const material of this.puck.material as MeshStandardMaterial[]) { material.map?.dispose(); material.dispose(); } this.cloth.removeFromParent(); this.puck.removeFromParent(); }
 }

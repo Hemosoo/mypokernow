@@ -87,7 +87,7 @@ Scripts live in `art/salon`, so every shipped file can be regenerated.
 | 1. Environment and camera | Done | Frames filmed on the replica from every direction, 760×900 to 1600×900 |
 | 2. Live game | Done on the replica | `tests/salon.test.ts` (seating, events, order of a hand, spectators, labels); filmed with 2, 6, 8 and 10 players, a spectator, players joining and leaving, the bet form open |
 | 3. Your hands | Done | The lift filmed frame by frame, two and four cards, resting, betting, folding |
-| 4. Dealer | Done | Shuffle, deal, burn, board, sweep and award filmed |
+| 4. Dealer | Done | Shuffle, deal, burn, board, sweep, award and split pots filmed |
 | 5. Players | Done | Nine people and a dealer; bets, checks, folds, arrivals, departures, gaze |
 | 6. Polish | Sound, settings, quality tiers and clean-up done | `npm run test:extension`; 0.4 ms of script per frame with ten players; memory level over repeated switches |
 
@@ -99,7 +99,7 @@ The theme stays marked as a preview until a real PokerNow table has been played 
   the balance of the sounds and PokerNow markup the replica does not know are unproven.
 - PokerNow's full list of keyboard shortcuts could not be confirmed, so the Salon uses none of the letters:
   only the key left of 1, Home and Escape, and it never stops a key from reaching PokerNow.
-- Split and side pots are pushed to each winner from one middle pile, because PokerNow shows one total.
+- A side pot is not kept apart from the main pot while the hand is played, because PokerNow shows one total. It is divided when the winners are named.
 - The deck is always the Salon's own; a theme's card and felt choices do not carry in.
 - Two people pushing past one another on the way to their chairs can walk through each other.
 

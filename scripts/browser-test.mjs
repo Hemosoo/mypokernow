@@ -183,6 +183,16 @@ try {
  const through=await evaluate(`(()=>{const cards=[...document.querySelectorAll('.table .card-container')];return {cards:cards.length,showing:cards.filter(card=>{const holder=card.closest('.table-cards,.table-player-cards');return !holder||getComputedStyle(holder).clipPath!=='inset(50%)';}).length};})()`);
  console.log('Flat cards behind the Salon:',through);
  assert.ok(through.cards>0,'The page keeps its own cards');assert.equal(through.showing,0,'No flat card shows through the Salon');
+ // A split pot: the dealer cuts it into a pile for each winner before anything is pushed, and the chips add up at every point.
+ await until('!!globalThis.__pncReplica.salon()?.ready',30000);
+ const split=await evaluate(`(async()=>{const R=globalThis.__pncReplica,C=R.scenario,kept=structuredClone(C.state),turn=()=>new Promise(r=>setTimeout(r,80)),piles=()=>R.salon().piles,cut={};
+  C.stop();Object.assign(C.state,{pot:900,board:C.state.board});for(const seat of C.state.seats)Object.assign(seat,{bet:undefined,winner:false,gained:undefined});C.render();await turn();R.step(1/30,120);const before=piles();
+  C.state.pot=0;for(const [index,share] of [[0,150],[2,750]]){const seat=C.state.seats[index];seat.winner=true;seat.gained=share;seat.stack+=share;}C.render();await turn();
+  for(let i=0;i<28;i++){R.step(1/30,5);for(const [name,value] of Object.entries(piles()))if(name.startsWith('share:'))cut[name]=value;}
+  const after=piles(),grown=Object.keys(before).filter(name=>name.startsWith('stack:')).map(name=>after[name]-before[name]).filter(Boolean).sort((a,b)=>a-b);Object.assign(C.state,kept);C.render();await turn();
+  return {pot:before.pot,cut:Object.values(cut).sort((a,b)=>a-b),grown,left:after.pot??0};})()`);
+ console.log('Split pot in the Salon:',split);
+ assert.deepEqual(split,{pot:900,cut:[150,750],grown:[150,750],left:0},'A split pot is cut into exact piles, and each winner keeps theirs');
  // Everything below is about the flat table, which must be whole again once the Salon is left.
  await pick(flat.at(-1));await until(`!document.documentElement.hasAttribute('data-pnc-scene')`);await sleep(600);
  await evaluate(`(()=>{const r=globalThis.__pncReplica.runtime;const theme=structuredClone(r.state.theme);theme.card.aura={enabled:true,color:'#f0c77a',strength:.65};r.configure(theme,r.state.settings);r.scan();})()`);

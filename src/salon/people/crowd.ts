@@ -219,8 +219,14 @@ export class Crowd implements Omit<Cast, 'regard'> {
     const { dealer } = this; if (!dealer) return; const top = this.manifest.table.top + 0.055, along = new Vector3(0.45, -0.25, 0.86);
     this.hand(dealer, 'right', delay, [[0.3, new Vector3(-0.36, top, LAYOUT.pot.z - 0.07), HANDS.cup], [0.45, new Vector3(-0.09, top, LAYOUT.pot.z - 0.1), HANDS.cup]], along, new Vector3(0.75, -0.6, 0), 0.5);
   }
-  push(chair: number, delay: number): void {
-    const { dealer } = this; if (!dealer) return; const seat = this.manifest.seats[chair]!, top = this.manifest.table.top + 0.055, away = new Vector3(seat.x - LAYOUT.pot.x, 0, seat.z - LAYOUT.pot.z).normalize(), start = new Vector3(LAYOUT.pot.x, top, LAYOUT.pot.z - 0.1), end = start.clone().addScaledVector(away, 0.24); end.z = Math.min(end.z, -0.08);
+  /** Break the pot down: the dealer's free hand goes back to the middle for each pile and draws it out to its place. */
+  cut(spots: { x: number; z: number }[], delay: number, begin: number, beat: number): void {
+    const { dealer } = this; if (!dealer) return; const top = this.manifest.table.top + 0.055, behind = LAYOUT.pot.z - 0.09, middle = new Vector3(LAYOUT.pot.x, top, behind);
+    this.hand(dealer, 'right', delay, [[begin, middle, HANDS.cup], ...spots.flatMap(({ x }, index): [number, Vector3, readonly number[]][] => [[beat * 0.3, index ? middle.clone().lerp(new Vector3(spots[index - 1]!.x, top, behind), 0.25).setY(top + 0.02) : middle, HANDS.cup], [beat * 0.7, new Vector3(x, top, behind), HANDS.push]])], new Vector3(0.1, -0.3, 0.95), undefined, 0.5);
+    this.everyone(new Vector3(LAYOUT.pot.x, this.manifest.table.top, LAYOUT.pot.z), begin + beat * spots.length + 0.4);
+  }
+  push(chair: number, delay: number, from: { x: number; z: number } = LAYOUT.pot): void {
+    const { dealer } = this; if (!dealer) return; const seat = this.manifest.seats[chair]!, top = this.manifest.table.top + 0.055, away = new Vector3(seat.x - from.x, 0, seat.z - from.z).normalize(), start = new Vector3(from.x, top, from.z - 0.1), end = start.clone().addScaledVector(away, 0.24); end.z = Math.min(end.z, -0.08);
     this.hand(dealer, 'right', delay, [[0.3, start, HANDS.push], [0.5, end, HANDS.push]], away.clone().setY(-0.25).setZ(Math.max(0.2, away.z)).normalize(), undefined, 0.5); this.everyone(new Vector3(seat.x, 1.2, seat.z), 1.6);
   }
 
