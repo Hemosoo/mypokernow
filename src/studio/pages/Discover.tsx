@@ -16,10 +16,29 @@ const FEATURED: { id: string; street: Street }[] = [
 const VISITED = 'pnc.studio.visited';
 const seen = (): boolean => { try { return localStorage.getItem(VISITED) === '1'; } catch { return false; } };
 
+/** A row that moves sideways by its own arrows, a swipe or the keyboard, and so needs no scroll bar. */
+function useShelf(motion: boolean) {
+  const row = useRef<HTMLDivElement>(null);
+  const [ends, setEnds] = useState({ atStart: true, atEnd: false });
+  useEffect(() => {
+    const element = row.current; if (!element) return;
+    const look = () => {
+      const atStart = element.scrollLeft <= 2, atEnd = element.scrollLeft + element.clientWidth >= element.scrollWidth - 2;
+      setEnds((was) => was.atStart === atStart && was.atEnd === atEnd ? was : { atStart, atEnd });
+    };
+    look(); element.addEventListener('scroll', look, { passive: true });
+    const watch = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(look); watch?.observe(element);
+    return () => { element.removeEventListener('scroll', look); watch?.disconnect(); };
+  }, []);
+  const move = (way: 1 | -1) => row.current?.scrollBy({ left: way * row.current.clientWidth * 0.8, behavior: motion ? 'smooth' : 'auto' });
+  return { row, move, ...ends };
+}
+
 export function Discover({ studio }: { studio: Studio }) {
   const { library, theme } = studio;
   const [chapter, setChapter] = useState(-1);
   const compare = useCompareSource();
+  const shelf = useShelf(studio.motionAllowed);
   const [seek, setSeek] = useState<{ frame: number; at: number } | undefined>();
   const [returning] = useState(seen);
   const [guide, setGuide] = useState(!returning);
@@ -75,8 +94,12 @@ export function Discover({ studio }: { studio: Studio }) {
     </section>}
 
     <section className="shelf" aria-labelledby="shelf-themes">
-      <header className="shelf-head"><h2 id="shelf-themes">Themes</h2><button type="button" className="text-button" onClick={() => studio.goTo('themes')}>See all<Icon name="chevron" size={14} /></button></header>
-      <div className="theme-row">
+      <header className="shelf-head"><h2 id="shelf-themes">Themes</h2><div className="shelf-tools">
+        <button type="button" className="icon-button back" aria-label="Earlier themes" disabled={shelf.atStart} onClick={() => shelf.move(-1)}><Icon name="chevron" size={16} /></button>
+        <button type="button" className="icon-button" aria-label="More themes" disabled={shelf.atEnd} onClick={() => shelf.move(1)}><Icon name="chevron" size={16} /></button>
+        <button type="button" className="text-button" onClick={() => studio.goTo('themes')}>See all<Icon name="chevron" size={14} /></button>
+      </div></header>
+      <div className="theme-row" ref={shelf.row}>
         {builtInThemes.map((room) => {
           const item = library.themes.find((candidate) => candidate.id === room.id) ?? room;
           return <ThemeTile key={item.id} item={item} note={item.id === theme.id ? 'In use' : room.description ?? ''} active={item.id === theme.id} motion={studio.motionAllowed} onPick={() => previewTheme(item.id)} />;

@@ -68,6 +68,11 @@ try {
  assert.ok(comparison.a>1.5&&!comparison.paused&&comparison.loop,'The comparison plays on its own, looped: '+JSON.stringify(comparison));
  assert.ok(Math.abs(comparison.a-comparison.b)<0.25,'Both comparison clips stay in step: '+JSON.stringify(comparison));
  assert.equal(await evaluate('document.querySelectorAll(".live-table-frame").length'),0,'Discover renders no hidden preview table');
+ // The row of themes is wider than the page: it moves by its arrows, without a scroll bar.
+ const shelf=()=>evaluate(`(()=>{const row=document.querySelector('.theme-row'),[back,on]=document.querySelectorAll('.shelf-tools .icon-button');return {bar:row.offsetHeight-row.clientHeight,style:getComputedStyle(row).scrollbarWidth,left:row.scrollLeft>2,back:!back.disabled,on:!on.disabled};})()`);
+ assert.deepEqual(await shelf(),{bar:0,style:'none',left:false,back:false,on:true},'The theme row starts at its beginning, with no scroll bar');
+ await evaluate(`document.querySelector('[aria-label="More themes"]').click()`);await until(`!document.querySelector('[aria-label="Earlier themes"]').disabled`);assert.equal((await shelf()).left,true,'The arrow moves the row');
+ await evaluate(`document.querySelector('.theme-row').scrollTo({left:0,behavior:'instant'})`);
  await evaluate(effectsTab);await until('document.querySelectorAll(".fx-card").length>0&&!!document.querySelector(".live-table.is-ready")',15000);await sleep(500);
  const layout=await evaluate('({width:innerWidth,scroll:document.documentElement.scrollWidth,small:[...document.querySelectorAll("body *")].filter(e=>e.offsetParent!==null&&[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())&&parseFloat(getComputedStyle(e).fontSize)<12).length})');
  assert.ok(layout.scroll<=layout.width,'Desktop horizontal overflow');assert.equal(layout.small,0,'No studio text is smaller than 12px');
@@ -185,6 +190,17 @@ try {
  const through=await evaluate(`(()=>{const cards=[...document.querySelectorAll('.table .card-container')];return {cards:cards.length,showing:cards.filter(card=>{const holder=card.closest('.table-cards,.table-player-cards');return !holder||getComputedStyle(holder).clipPath!=='inset(50%)';}).length};})()`);
  console.log('Flat cards behind the Salon:',through);
  assert.deepEqual(await beyond(),[0,0],'No scroll bars in the Salon');
+ // PokerNow's page is a row: its wide table has to give way to whatever stands beside it, and stay inside the window.
+ const row=()=>evaluate(`(()=>{const canvas=document.querySelector('#canvas'),beside=document.createElement('div'),kept=canvas.style.cssText;document.body.style.display='flex';beside.style.cssText='flex:none;width:54px';document.body.append(beside);Object.assign(canvas.style,{aspectRatio:'1.954',width:'auto',height:'100%'});
+  const d=document.scrollingElement,box=canvas.getBoundingClientRect(),edge=beside.getBoundingClientRect(),seen={scroll:[d.scrollWidth-d.clientWidth,d.scrollHeight-d.clientHeight],inside:box.left>=-1&&box.right<=edge.left+1,beside:Math.round(edge.right)===innerWidth};beside.remove();canvas.style.cssText=kept;document.body.style.display='';return seen;})()`);
+ const narrow={scroll:[0,0],inside:true,beside:true};await call('Emulation.setDeviceMetricsOverride',{width:1000,height:543,deviceScaleFactor:1,mobile:false});await sleep(300);
+ assert.deepEqual(await row(),narrow,'The Salon leaves room for what is beside the table');
+ // Names, statuses and badges stay inside the table's part of the window too, however long they are.
+ await evaluate(`(()=>{const beside=document.createElement('div');beside.id='beside-test';beside.style.cssText='flex:none;width:90px';document.body.style.display='flex';document.body.append(beside);})()`);
+ const outside=`(()=>{const {left,right}=document.querySelector('#main-container').getBoundingClientRect();return [...document.querySelectorAll('.table .table-player-infos-ctn,.table .table-player-status-icon,.table .player-table-signals-container')].filter(label=>{const box=label.getBoundingClientRect();return box.width>0&&box.top<innerHeight&&(box.left<left-1||box.right>right+1);}).length;})()`;
+ await until(`${outside}===0`,12000);await evaluate(`document.querySelector('#beside-test').remove();document.body.style.display=''`);
+ for(const room of flat){await pick(room);await sleep(200);assert.deepEqual(await row(),narrow,`${room} leaves room for what is beside the table`);}
+ await call('Emulation.setDeviceMetricsOverride',{width:1100,height:900,deviceScaleFactor:1,mobile:false});await pick('room-salon');await until(`document.documentElement.getAttribute('data-pnc-scene')==='salon'`,30000);
  assert.ok(through.cards>0,'The page keeps its own cards');assert.equal(through.showing,0,'No flat card shows through the Salon');
  // A split pot: the dealer cuts it into a pile for each winner before anything is pushed, and the chips add up at every point.
  await until('!!globalThis.__pncReplica.salon()?.ready',30000);

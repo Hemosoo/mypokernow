@@ -114,6 +114,9 @@ ${ROOT}{
 @keyframes pnc-settle{0%{transform:translateY(-.3rem) scale(.9);opacity:0}100%{transform:none;opacity:1}}
 
 /* Room */
+/* The table gives way to whatever PokerNow puts beside it, rather than pushing that off the side of the window. The page is never meant to scroll sideways. */
+${ROOT},${ROOT} body{overflow-x:clip !important}
+${ROOT} #main-container,${ROOT} #canvas{min-width:0 !important}
 ${ROOT} .game-main-container{background:${backdrop} !important;background-size:auto,auto,56px 56px,auto !important;font-family:var(--pnc-sans)}
 ${upload ? `${ROOT} .game-main-container{background-size:auto,cover !important}` : ''}
 ${ROOT} #canvas{box-shadow:0 0 0 .05rem ${rgba(trim.mid, 0.14)},0 0 3rem rgba(0,0,0,.6)}

@@ -11,6 +11,8 @@ const PUT_AWAY = 'clip-path:inset(50%) !important;pointer-events:none !important
 export const hudCss = (): string => `
 ${ROOT},${ROOT} body,${ROOT} body *:has(.table){background:transparent !important;box-shadow:none !important}
 ${ROOT} #canvas,${ROOT} .game-main-container{overflow:visible !important}
+/* A box that shows its overflow also refuses to shrink: without this PokerNow's wide table would hang over both sides of a narrower window. */
+${ROOT} #main-container,${ROOT} #canvas{min-width:0 !important;min-height:0 !important}
 /* Labels and the cards put away here may stand past the edge of the window. PokerNow's outermost box is exactly the window, so cutting there gives the page nothing to scroll to, while a page that PokerNow itself makes longer still scrolls. */
 ${ROOT} #main-container{overflow:clip !important}
 ${ROOT} .table{background-image:none !important;pointer-events:none}
