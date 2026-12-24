@@ -7,7 +7,7 @@ import { ChipField, piles, type ChipPose } from '../props/chips';
 import type { Sound } from '../audio/foley';
 import { VALUES } from './chips';
 import { FOLD, GRAB, nextFold, slid, strokeTime, type FoldStyle, glideTime } from './folds';
-import { betAside, betOf, boardScale, boardSpot, cardsOf, LAYOUT, reach, stackOf } from './seating';
+import { betAside, betOf, boardScale, boardSpot, cardsOf, LAYOUT, reach, stackOf, STREET } from './seating';
 import { out, Show, smooth } from './show';
 import { divide, shares, stated, type Claim } from './split';
 import { happenings, viewOf, type Happening, type Sitter, type View } from './view';
@@ -207,10 +207,10 @@ export class Director {
   /** Something only the dealer can do: it starts when their hands are free, and they are not free again until it is done. */
   private dealer(delay: number, act: (at: number) => number): number { const done = act(Math.max(delay, this.occupied - this.show.now)); this.occupied = this.show.now + done; return done; }
 
-  private carry(card: Card, from: { x: number; z: number; turn: number; flip: number; y?: number }, to: { x: number; z: number; turn: number; flip: number; y?: number }, delay: number, length: number, lift: number, spins: number, done?: () => void): void {
+  private carry(card: Card, from: { x: number; z: number; turn: number; flip: number; y?: number }, to: { x: number; z: number; turn: number; flip: number; y?: number }, delay: number, length: number, lift: number, spins: number, done?: () => void, ease = out): void {
     const pose = { position: card.mesh.position.clone(), rotation: card.mesh.quaternion.clone() };
     this.show.add(delay, length, (t) => {
-      const p = out(t), y = (from.y ?? this.top) + ((to.y ?? this.top) - (from.y ?? this.top)) * p + Math.sin(Math.min(1, t * 1.08) * Math.PI) * lift;
+      const p = ease(t), y = (from.y ?? this.top) + ((to.y ?? this.top) - (from.y ?? this.top)) * p + Math.sin(Math.min(1, t * 1.08) * Math.PI) * lift;
       card.mesh.visible = true; card.place(lying(from.x + (to.x - from.x) * p, from.z + (to.z - from.z) * p, from.turn + (to.turn - from.turn + spins * Math.PI * 2) * p, from.flip + (to.flip - from.flip) * smooth(t), y, pose));
     }, done);
   }
@@ -246,11 +246,11 @@ export class Director {
     const made = columns.map((column) => { const card = new Card(this.stock, this.cloth); card.mesh.visible = false; card.size(scale); card.show(row ? view.second.get(column) : view.board[column]); if (row) this.second.set(column, card); else this.board[column] = card; return card; });
     const spots = columns.map((column) => boardSpot(column, row, this.two)), first = spots[0]!, deck = { ...LAYOUT.deck, turn: 0, flip: 0, y: this.top + 0.02 }; cast?.street?.(spots, at);
     made.forEach((card, i) => {
-      const y = this.top + i * CARD.thickness * 1.5, home = spots[i]!, start = at + i * 0.05;
-      this.carry(card, deck, { ...first, turn: 0, flip: 0, y }, start, 0.34, 0.02, 0);
+      const y = this.top + i * CARD.thickness * 1.5, home = spots[i]!, start = at + i * 0.015;
+      this.carry(card, deck, { ...first, turn: 0, flip: 0, y }, start, STREET.bring, 0.02, 0, undefined, smooth);
       // Turned over together, then drawn across into their places.
-      this.carry(card, { ...first, turn: 0, flip: 0, y }, { ...first, turn: 0, flip: 1, y: this.top + (made.length - 1 - i) * CARD.thickness * 1.5 }, at + 0.48, 0.34, 0.014, 0);
-      if (home.x !== first.x) this.carry(card, { ...first, turn: 0, flip: 1, y: this.top + (made.length - 1 - i) * CARD.thickness * 1.5 }, { ...home, turn: wander(this.seed + i, 0.012), flip: 1 }, at + 0.84, 0.38, 0.0, 0);
+      this.carry(card, { ...first, turn: 0, flip: 0, y }, { ...first, turn: 0, flip: 1, y: this.top + (made.length - 1 - i) * CARD.thickness * 1.5 }, at + STREET.turn, STREET.over, 0.014, 0);
+      if (home.x !== first.x) this.carry(card, { ...first, turn: 0, flip: 1, y: this.top + (made.length - 1 - i) * CARD.thickness * 1.5 }, { ...home, turn: wander(this.seed + i, 0.012), flip: 1 }, at + STREET.spread, STREET.across, 0.0, 0, undefined, smooth);
     });
     this.show.at(at + 0.05, () => cue?.('slide', first.x, first.z)); this.show.at(at + 0.6, () => cue?.('flip', first.x, first.z)); if (made.length > 1) this.show.at(at + 0.86, () => cue?.('slide', 0, first.z));
     return at + (made.length > 1 ? 1.2 : 0.85);

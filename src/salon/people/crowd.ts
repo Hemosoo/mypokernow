@@ -4,7 +4,7 @@ import type { Assets, SalonManifest } from '../engine/assets';
 import { castFor } from '../game/casting';
 import type { Cast, Director } from '../game/director';
 import type { Sound } from '../audio/foley';
-import { betAside, betOf, cardsOf, LAYOUT, reach, stackOf } from '../game/seating';
+import { betAside, betOf, cardsOf, LAYOUT, reach, stackOf, STREET } from '../game/seating';
 import { FOLD, followed, GRAB, type FoldStyle } from '../game/folds';
 import { smooth } from '../game/show';
 import type { View } from '../game/view';
@@ -61,11 +61,11 @@ export class Crowd implements Omit<Cast, 'regard'> {
   async open(): Promise<void> {
     const [people, motion] = await Promise.all([this.assets.file<PeopleManifest>('people/people.json', 'json'), this.assets.file<ArrayBuffer>('people/motion.bin', 'arrayBuffer')]);
     this.people = people; this.clips = openClips(people, motion); const dealer = await dress(this.assets, people, people.dealer, Math.max(this.size, 1024)); if (this.disposed) return;
-    const at = this.manifest.dealer; dealer.root.position.set(at.x + at.nx * 0.13, 0, at.z + at.nz * 0.13); dealer.root.rotation.y = Math.atan2(-at.nx, -at.nz); dealer.play(this.clips.get('stand'), { loop: true, at: 1 }); dealer.lean = 0.1; dealer.stoop = 1.05; dealer.attention = 0.8;
+    const at = this.manifest.dealer; dealer.root.position.set(at.x + at.nx * 0.13, 0, at.z + at.nz * 0.13); dealer.root.rotation.y = Math.atan2(-at.nx, -at.nz); dealer.play(this.clips.get('stand'), { loop: true, at: 1 }); dealer.lean = 0.1; dealer.stoop = 1.2; dealer.elastic = 0.22; dealer.attention = 0.8;
     this.dealer = dealer; dealer.floor = this.floor; dealer.care = 1; this.scene.add(dealer.root); this.bowTie(dealer); this.holdDeck(dealer); dealer.update(0.016);
     const arms = await dress(this.assets, people, people.arms, this.size >= 1024 ? 2048 : 1024); if (this.disposed) return;
     // Your shoulders belong just behind your eyes, a little closer in than the others sit.
-    this.toChair(0, arms, 0.215); arms.lift = SIT.lift + 0.01; arms.lean = 0.02; arms.stoop = 0.06; arms.elastic = 0.75; arms.play(this.clips.get('neutral'), { loop: true, at: 2 }); for (const mesh of arms.meshes) mesh.castShadow = true;
+    this.toChair(0, arms, 0.215); arms.lift = SIT.lift + 0.01; arms.lean = 0.02; arms.stoop = 0.06; arms.twist = 0; arms.elastic = 0.75; arms.play(this.clips.get('neutral'), { loop: true, at: 2 }); for (const mesh of arms.meshes) mesh.castShadow = true;
     arms.floor = this.floor; arms.care = 1; arms.left.weight = arms.right.weight = 1; arms.left.elbow = new Vector3(-0.7, -0.65, 0.2); arms.right.elbow = new Vector3(0.7, -0.65, 0.2); this.you = { name: 'you', face: -1, body: arms, state: 'seated', aside: 1e9, glance: 1e9, busy: 0 }; this.pose(this.you, 0);
   }
 
@@ -187,6 +187,7 @@ export class Crowd implements Omit<Cast, 'regard'> {
    * lets go at once, so two of them can never pull it back and forth between them.
    */
   private take(hold: Grip): Held {
+    hold.soon = undefined;
     const turn = (this.turns.get(hold) ?? 0) + 1; this.turns.set(hold, turn); const moving = this.moving.get(hold)?.speed, speed = hold.weight > 0.5 && moving ? moving.clone().clampLength(0, 2.2) : new Vector3();
     return { mine: () => this.turns.get(hold) === turn, at: hold.at.clone(), along: hold.along.clone(), palm: hold.palm.clone(), weight: hold.weight, speed };
   }
@@ -204,7 +205,7 @@ export class Crowd implements Omit<Cast, 'regard'> {
   /** Where a hand goes when it has nothing to do. Players' hands go back to their own performance instead. */
   private homeOf(body: Body, side: 'left' | 'right'): Rest | undefined { return body === this.dealer ? (side === 'left' ? this.held : this.rest) : body === this.you?.body ? this.mine[side] : undefined; }
   private goHome(hold: Grip, home: Rest | undefined, from: { at: Vector3; along: Vector3; palm: Vector3 }, t: number): void {
-    const p = smooth(t); if (!home) { hold.weight = 1 - p; if (p > 0.4) hold.curl = HANDS.rest; return; }
+    hold.soon = undefined; const p = smooth(t); if (!home) { hold.weight = 1 - p; if (p > 0.4) hold.curl = HANDS.rest; return; }
     hold.at.lerpVectors(from.at, home.at, p); hold.along.lerpVectors(from.along, home.along, p); hold.palm.lerpVectors(from.palm, home.palm, p); if (p > 0.25) hold.curl = home.curl; hold.weight = 1;
   }
 
@@ -215,6 +216,8 @@ export class Crowd implements Omit<Cast, 'regard'> {
       held ??= this.take(hold); if (!held.mine()) return; const seconds = t * (total + release);
       if (seconds >= total) { this.goHome(hold, this.homeOf(body, side), { at: last, along, palm }, (seconds - total) / release); return; }
       let index = 0, start = 0; while (index < stops.length - 1 && seconds >= start + stops[index]![0]) start += stops[index++]![0];
+      const ahead = seconds + 0.17; let next = 0, begun = 0; while (next < stops.length - 1 && ahead >= begun + stops[next]![0]) begun += stops[next++]![0];
+      if (next) (hold.soon ??= new Vector3()).lerpVectors(stops[next - 1]![1], stops[next]![1], smooth(Math.min(1, (ahead - begun) / stops[next]![0])));
       const [length, to, curl] = stops[index]!, p = smooth((seconds - start) / length), first = index === 0 ? p : 1, idle = held.weight < 0.02;
       hold.at.lerpVectors(index ? stops[index - 1]![1] : idle ? to : held.at, to, p); this.coast(hold, held, seconds);
       hold.along.lerpVectors(idle ? along : held.along, along, first).normalize(); hold.palm.lerpVectors(idle ? palm : held.palm, palm, first).normalize(); hold.curl = curl; hold.weight = held.weight + (1 - held.weight) * first;
@@ -274,8 +277,8 @@ export class Crowd implements Omit<Cast, 'regard'> {
   private deckTop(): Vector3 { return new Vector3(LAYOUT.deck.x - 0.02, 0.862, LAYOUT.deck.z - 0.07); }
   /** Bring cards off the deck to `spots`, the first carrying them all, turn them over there and draw the rest across. */
   street(spots: { x: number; z: number }[], delay: number): void {
-    const { dealer } = this; if (!dealer) return; const first = spots[0]!, final = spots.at(-1)!, top = this.manifest.table.top, along = new Vector3(0.12, -0.25, 0.93), near = (x: number, z: number, y = 0.05): Vector3 => new Vector3(x, top + y, Math.min(z - REACH, LAYOUT.deck.z + 0.5)), lead = Math.min(0.34, delay);
-    this.hand(dealer, 'right', delay - lead, [[lead, this.deckTop(), HANDS.pinch], [0.34, near(first.x, first.z), HANDS.pinch], [0.24, near(first.x + 0.03, first.z, 0.085), HANDS.hold], [0.24, near(first.x + 0.02, first.z), HANDS.flat], ...(spots.length > 1 ? [[0.36, near(final.x - 0.03, final.z), HANDS.flat] as [number, Vector3, readonly number[]]] : [])], along);
+    const { dealer } = this; if (!dealer) return; const first = spots[0]!, final = spots.at(-1)!, top = this.manifest.table.top, along = new Vector3((first.x + final.x) / 2 + 0.12, 0, first.z + 0.55).normalize(), near = (x: number, z: number, y = 0.05): Vector3 => new Vector3(x - along.x * REACH, top + y, z - along.z * REACH), lead = Math.min(0.34, delay);
+    this.hand(dealer, 'right', delay - lead, [[lead, this.deckTop(), HANDS.pinch], [STREET.bring, near(first.x, first.z), HANDS.pinch], [0.23, near(first.x + 0.03, first.z, 0.085), HANDS.hold], [STREET.spread - STREET.bring - 0.23, near(first.x + 0.02, first.z), HANDS.flat], ...(spots.length > 1 ? [[STREET.across, near(final.x - 0.03, final.z), HANDS.flat] as [number, Vector3, readonly number[]]] : [])], along.clone().setY(-0.25).normalize());
     this.everyone(new Vector3(first.x, top, first.z), 2.2);
   }
   gather(delay: number): void {
@@ -318,9 +321,9 @@ export class Crowd implements Omit<Cast, 'regard'> {
   }
 
   /** Where every hand is right now, wrist first and then the fingertips, for tests: hands belong above the table. */
-  hands(): { who: number; side: 'L' | 'R'; busy: boolean; joints: number[][] }[] {
-    const found: { who: number; side: 'L' | 'R'; busy: boolean; joints: number[][] }[] = [], at = new Vector3();
-    const add = (who: number, body: Body): void => { for (const side of ['L', 'R'] as const) found.push({ who, side, busy: (side === 'L' ? body.left : body.right).weight > 0.02, joints: ['Forearm', 'Hand', 'Finger02', 'Finger12', 'Finger22', 'Finger32', 'Finger42'].flatMap((name) => { const bone = body.bones.get(`${side}_${name}`); if (!bone) return []; bone.getWorldPosition(at); return [[at.x, at.y, at.z]]; }) }); };
+  hands(): { who: number; side: 'L' | 'R'; busy: boolean; goal?: number[]; shoulder: number[]; joints: number[][] }[] {
+    const found: { who: number; side: 'L' | 'R'; busy: boolean; goal?: number[]; shoulder: number[]; joints: number[][] }[] = [], at = new Vector3();
+    const add = (who: number, body: Body): void => { for (const side of ['L', 'R'] as const) found.push({ who, side, busy: (side === 'L' ? body.left : body.right).weight > 0.02, ...((side === 'L' ? body.left : body.right).weight > 0.98 ? { goal: (side === 'L' ? body.left : body.right).at.toArray() } : {}), shoulder: body.bones.get(`${side}_UpperArm`)?.getWorldPosition(at).toArray() ?? [], joints: ['Forearm', 'Hand', 'Finger02', 'Finger12', 'Finger22', 'Finger32', 'Finger42'].flatMap((name) => { const bone = body.bones.get(`${side}_${name}`); if (!bone) return []; bone.getWorldPosition(at); return [[at.x, at.y, at.z]]; }) }); };
     if (this.dealer) add(-1, this.dealer); for (const [chair, { body, state }] of this.guests) if (body && state === 'seated') add(chair, body); if (this.you?.body.root.parent) add(0, this.you.body); return found;
   }
 

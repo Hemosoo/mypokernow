@@ -6,7 +6,7 @@
 export interface TableShape { a: number; b: number; n: number; top: number }
 
 /** Height of the surface above the cloth, by distance in from the outer edge. Outside the edge it falls away, so a hand coming in is raised gradually. */
-const PROFILE: readonly (readonly [number, number])[] = [[-0.11, -0.06], [-0.05, -0.012], [-0.012, 0.012], [0.002, 0.024], [0.02, 0.04], [0.046, 0.051], [0.074, 0.052], [0.1, 0.044], [0.119, 0.026], [0.127, 0.0065], [0.224, 0.0055], [0.23, 0]];
+const PROFILE: readonly (readonly [number, number])[] = [[-0.26, -0.5], [-0.17, -0.18], [-0.11, -0.06], [-0.05, -0.012], [-0.012, 0.012], [0.002, 0.024], [0.02, 0.04], [0.046, 0.051], [0.074, 0.052], [0.1, 0.044], [0.119, 0.026], [0.127, 0.0065], [0.224, 0.0055], [0.23, 0]];
 
 /** Metres in from the outer edge of the rail; negative outside. Exact at the edge, close everywhere a hand can reach. */
 export function inwardOf(shape: TableShape, x: number, z: number): number {

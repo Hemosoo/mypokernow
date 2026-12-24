@@ -28,3 +28,5 @@ export const betOf = (chair: number): number => (chair === 0 ? 0.665 : LAYOUT.be
 /** `row` 0 is the only board, or the first of two; `two` says whether there is a second. */
 export const boardSpot = (index: number, row = 0, two = false): { x: number; z: number } => (two ? { x: (index - 2) * LAYOUT.boards.gap, z: LAYOUT.boards.z[row]! } : { x: (index - 2) * LAYOUT.board.gap, z: LAYOUT.board.z });
 export const boardScale = (two: boolean): number => (two ? LAYOUT.boards.scale : LAYOUT.board.scale);
+/** Dealing a street, in seconds: the cards are brought off the deck under the hand, turned over, and from `spread` on drawn `across` into their places. Cards and hand share these. */
+export const STREET = { bring: 0.42, turn: 0.48, over: 0.32, spread: 0.84, across: 0.38 } as const;
