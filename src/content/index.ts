@@ -8,6 +8,7 @@ import type { Library, Theme } from '../types';
 import type { CompanionModule } from '../puppy/types';
 import type { PreferenceStore } from '../salon/preferences';
 import type { SalonModule } from '../salon/types';
+import { salonNotice, showNotice } from './notice';
 
 const VERSION = '0.3.0';
 const globals = globalThis as typeof globalThis & { __pncCleanup?: () => void };
@@ -16,11 +17,12 @@ globals.__pncCleanup?.();
 let library: Library | undefined;
 let stopped = false, suspended = false, revision = 0;
 let imageWarning = '';
+let salonWarning = '', clearNotice = (): void => {};
 let lastSignature = '';
 let status: RuntimeStatus = { state: 'starting', reason: 'The content script is loading extension settings.', tableCount: 0, boardCount: 0, seatCount: 0, cardCount: 0, observedAt: Date.now(), version: VERSION };
 
 function publish(state: RuntimeState, reason: string, layout: ObservedLayout = inspectLayout(document)): void {
-  status = { ...layout, state, reason: (reason + (imageWarning ? ' ' + imageWarning : '')).slice(0, 600), observedAt: Date.now(), version: VERSION };
+  status = { ...layout, state, reason: [reason, imageWarning, salonWarning].filter(Boolean).join(' ').slice(0, 600), observedAt: Date.now(), version: VERSION };
   const signature = JSON.stringify({ ...status, observedAt: 0 });
   if (signature === lastSignature) return;
   lastSignature = signature;
@@ -38,7 +40,10 @@ try { salonAssets = chrome.runtime.getURL('salon').replace(/\/$/, ''); } catch {
 // Sound and graphics belong to this computer, so they are kept beside the theme library, not in it.
 const SALON_KEY = 'pnc.salon';
 const salonPreferences: PreferenceStore = { read: async () => (await chrome.storage.local.get(SALON_KEY))[SALON_KEY], write: (value) => { void chrome.storage.local.set({ [SALON_KEY]: value }).catch(() => {}); } };
-const runtime = new Runtime({ document, fontBase, onStatus: publish, loadCompanion, loadSalon, salonAssets, salonPreferences });
+const runtime = new Runtime({ document, fontBase, onStatus: publish, loadCompanion, loadSalon, salonAssets, salonPreferences, onSalon: (state, reason) => {
+  if (state === 'off') return; clearNotice(); salonWarning = state === 'failed' ? salonNotice(reason ?? '') : '';
+  if (salonWarning) clearNotice = showNotice(document, salonWarning);
+} });
 
 async function applyLibrary(next: Library): Promise<void> {
   const currentRevision = ++revision;
@@ -46,7 +51,7 @@ async function applyLibrary(next: Library): Promise<void> {
   imageWarning = '';
   if (stopped || suspended) return;
   if (!next.settings.enabled) {
-    runtime.configure(undefined, next.settings);
+    clearNotice(); salonWarning = ''; runtime.configure(undefined, next.settings);
     publish('disabled', 'Customization is switched off in the extension studio.');
     return;
   }
@@ -68,6 +73,7 @@ async function applyLibrary(next: Library): Promise<void> {
     imageWarning = 'An uploaded image could not load; other customizations continue. Re-upload that image in the studio.';
   }
   if (currentRevision !== revision || stopped || suspended) return;
+  if (resolved.scene !== 'salon') { clearNotice(); salonWarning = ''; }
   runtime.configure(resolved, next.settings);
 }
 
@@ -89,6 +95,7 @@ function cleanup(): void {
   stopped = true;
   revision++;
   unsubscribe();
+  clearNotice();
   runtime.dispose();
   chrome.runtime.onMessage.removeListener(probe);
   window.removeEventListener('pagehide', pagehide);

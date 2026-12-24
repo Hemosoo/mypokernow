@@ -2,6 +2,21 @@
 
 Updated: 2026-10-22. Status labels distinguish implementation, local browser/fixture verification, and actual PokerNow verification. **No live PokerNow game has been inspected or exercised in this workspace.** See [integration investigation](POKERNOW_INTEGRATION.md) for evidence and access limitations.
 
+## Current state (2026-12-24)
+
+The sections below this one are the original 0.1 record and are kept for history. Since then the owner has played the extension on live tables, and layout checks use PokerNow's own published table stylesheet, wide and upright.
+
+| Situation | The Salon | Flat themes |
+| --- | --- | --- |
+| Hold'em, one board | Everything acted out | Everything animated |
+| Omaha (4 or more cards each) | Everything acted out | Board effects play; hole cards are dressed and dealt by PokerNow |
+| Double board, run twice | Both boards dealt, one row above the other | Both boards dressed; dealing is left to PokerNow |
+| Watching without a seat | From an empty chair | As when playing |
+| Upright phone-shaped window | Supported | Supported |
+| No WebGL | The flat table returns with a note | Companions and 3D shots are replaced by flat effects |
+
+Not proven by automated tests: the exact markup of a live second board, and frame rates on real graphics cards.
+
 ## Preset matrix
 
 | ID | Studio implementation | Local verification | Live PokerNow | Known limitation / outstanding verification |

@@ -24,13 +24,15 @@ const { createDefaultLibrary } = await import(pathToFileURL(`${out}/defaults.mjs
 const library = (id) => { const value = createDefaultLibrary(); value.settings.activeThemeId = id; return value; };
 const KEY = 'pokernow-customizer.library.v1';
 
+const files = { '/page.js': ['text/javascript', await readFile(`${out}/page.js`)], '/page.css': ['text/css', await readFile(`${out}/page.css`)] };
+const outside = [];
+/** A clean browser with the extension installed, and every request to pokernow.com answered here. */
+async function browser(graphics) {
 const profile = await mkdtemp(path.join(tmpdir(), 'pnc-extension-'));
 const context = await chromium.launchPersistentContext(profile, {
   channel: 'chromium', headless: true, viewport: { width: 1280, height: 720 },
-  args: [`--disable-extensions-except=${dist}`, `--load-extension=${dist}`, '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+  args: [`--disable-extensions-except=${dist}`, `--load-extension=${dist}`, ...graphics],
 });
-const files = { '/page.js': ['text/javascript', await readFile(`${out}/page.js`)], '/page.css': ['text/css', await readFile(`${out}/page.css`)] };
-const outside = [];
 await context.route(/^https?:/, (route) => {
   const url = new URL(route.request().url());
   if (!/(^|\.)pokernow\.com$/.test(url.hostname)) { outside.push(url.href); return route.abort(); }
@@ -40,11 +42,25 @@ await context.route(/^https?:/, (route) => {
   return route.fulfill({ contentType: 'text/html', headers: { 'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; font-src 'self'" },
     body: '<!doctype html><html><head><meta charset="utf-8"><title>Table</title><link rel="stylesheet" href="/page.css"></head><body><div id="main-container"></div><script src="/page.js"></script></body></html>' });
 });
+const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker', { timeout: 15000 });
+return { context, worker, store: (id) => worker.evaluate(async ([key, value]) => { await chrome.storage.local.set({ [key]: value }); }, [KEY, library(id)]), close: async () => { await context.close(); await rm(profile, { recursive: true, force: true }); } };
+}
 
+// A computer without 3D graphics: the flat table stays, says why, and stops saying so on another theme.
+{
+  const { context, store, close } = await browser(['--disable-3d-apis']);
+  try {
+    await store('room-salon'); const page = await context.newPage(); await page.goto('https://www.pokernow.com/games/test');
+    await page.waitForSelector('[data-pnc-notice]', { state: 'attached', timeout: 20000 }); await page.screenshot({ path: 'artifacts/extension-flat.png' });
+    assert.deepEqual(await page.evaluate(() => ({ scene: document.documentElement.hasAttribute('data-pnc-scene'), skin: document.documentElement.getAttribute('data-pnc-skin'), clicks: getComputedStyle(document.querySelector('[data-pnc-notice]')).pointerEvents })), { scene: false, skin: 'on', clicks: 'none' });
+    await store('room-monte-carlo'); await page.waitForSelector('[data-pnc-notice]', { state: 'detached', timeout: 8000 });
+    console.log('Without 3D graphics the flat table stays and says why.');
+  } finally { await close(); }
+}
+
+const { context, worker, store, close } = await browser(['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']);
 const problems = [];
 try {
-  const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker', { timeout: 15000 });
-  const store = (id) => worker.evaluate(async ([key, value]) => { await chrome.storage.local.set({ [key]: value }); }, [KEY, library(id)]);
   const saved = () => worker.evaluate(async () => (await chrome.storage.local.get('pnc.salon'))['pnc.salon']);
   await worker.evaluate(() => chrome.storage.local.set({ 'pnc.salon': { quality: 'low' } }));
   await store('room-salon');
@@ -58,6 +74,7 @@ try {
   const scene = (value) => page.waitForFunction((wanted) => document.documentElement.getAttribute('data-pnc-scene') === wanted, value, { timeout: 50000 });
   await scene('salon'); await page.waitForTimeout(3500);
   await page.screenshot({ path: 'artifacts/extension-salon.png' });
+  assert.deepEqual(await page.evaluate(() => { const d = document.scrollingElement; return [d.scrollWidth - d.clientWidth, d.scrollHeight - d.clientHeight]; }), [0, 0], 'the page has nothing to scroll to');
   console.log('The room opened on a PokerNow address, under a strict content policy.');
 
   // PokerNow's own buttons are still the ones being pressed.
@@ -108,5 +125,5 @@ try {
   console.log('Extension checks passed; screenshot artifacts/extension-salon.png');
 } finally {
   if (problems.length) console.log(problems.join('\n'));
-  await context.close(); await rm(profile, { recursive: true, force: true });
+  await close();
 }

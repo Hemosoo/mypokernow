@@ -36,3 +36,10 @@ test('actual content entry applies pregame appearance, survives a missing upload
   for(const[key,descriptor]of previous){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else Reflect.deleteProperty(globalThis,key);}
  }
 });
+test('a room that cannot open is explained in plain words, over a page that keeps every click',async()=>{
+ const{JSDOM}=createRequire(import.meta.url)('jsdom'),{salonNotice,showNotice}=await import('../src/content/notice'),dom=new JSDOM('<!doctype html><body></body>',{pretendToBeVisual:true}),document=dom.window.document as Document;
+ assert.match(salonNotice('This browser cannot draw 3D (WebGL is unavailable).'),/Use graphics acceleration/);assert.match(salonNotice('The graphics card dropped the scene.'),/Reload the page/);
+ const other=salonNotice('Failed to fetch chrome-extension://abc/salon.json');assert.doesNotMatch(other,/chrome-extension|fetch/);assert.match(other,/flat table/);
+ const clear=showNotice(document,other),host=document.querySelector<HTMLElement>('[data-pnc-notice]')!;assert.equal(host.style.pointerEvents,'none');clear();assert.equal(document.querySelector('[data-pnc-notice]'),null);
+ showNotice(document,other,0.02);await new Promise(resolve=>setTimeout(resolve,60));assert.equal(document.querySelector('[data-pnc-notice]'),null,'it leaves by itself');dom.window.close();
+});

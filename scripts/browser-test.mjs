@@ -169,9 +169,11 @@ try {
  assert.equal(await evaluate('document.documentElement.getAttribute("data-pnc-skin")'),'on');
  assert.equal(await evaluate('document.querySelectorAll(".table-player").length'),6);
  const rooms=await evaluate('Array.from(document.querySelector("select").options).map(x=>x.value)');
+ const beyond=()=>evaluate(`(()=>{const d=document.scrollingElement;return [d.scrollWidth-d.clientWidth,d.scrollHeight-d.clientHeight];})()`);
  for (const room of rooms) {
   await evaluate(`(()=>{const select=document.querySelector('select');select.value=${JSON.stringify(room)};select.dispatchEvent(new Event('change'));})()`);
   await sleep(200);
+  assert.deepEqual(await beyond(),[0,0],`${room} gives the page nothing to scroll to`);
   const image=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
   await writeFile(`artifacts/room-${room}.png`,Buffer.from(image.data,'base64'));
  }
@@ -182,6 +184,7 @@ try {
  await pick('room-salon');await until(`document.documentElement.getAttribute('data-pnc-scene')==='salon'`,30000);
  const through=await evaluate(`(()=>{const cards=[...document.querySelectorAll('.table .card-container')];return {cards:cards.length,showing:cards.filter(card=>{const holder=card.closest('.table-cards,.table-player-cards');return !holder||getComputedStyle(holder).clipPath!=='inset(50%)';}).length};})()`);
  console.log('Flat cards behind the Salon:',through);
+ assert.deepEqual(await beyond(),[0,0],'No scroll bars in the Salon');
  assert.ok(through.cards>0,'The page keeps its own cards');assert.equal(through.showing,0,'No flat card shows through the Salon');
  // A split pot: the dealer cuts it into a pile for each winner before anything is pushed, and the chips add up at every point.
  await until('!!globalThis.__pncReplica.salon()?.ready',30000);

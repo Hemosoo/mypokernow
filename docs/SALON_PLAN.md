@@ -91,12 +91,27 @@ Scripts live in `art/salon`, so every shipped file can be regenerated.
 | 5. Players | Done | Nine people and a dealer; bets, checks, folds, arrivals, departures, gaze |
 | 6. Polish | Sound, settings, quality tiers and clean-up done | `npm run test:extension`; 0.4 ms of script per frame with ten players; memory level over repeated switches |
 
-The theme stays marked as a preview until a real PokerNow table has been played on it.
+Its owner has since played it on real tables. What they reported is fixed and covered by tests
+or measurements: double boards were not drawn, hands dipped into the table, the dealer's hands
+jumped between two shuffles, and cards turned over before the dealer's hand reached them.
+
+### How hands are checked
+
+A scripted hand is stepped at 60 frames a second and every wrist and fingertip is recorded.
+Three things are read from it, for every person at tables of 6 and 10: how deep anything goes
+into the table (under 1 cm), how far each wrist is from where its gesture wants it (under 4 cm
+at the furthest card on the board, usually nothing), and any sudden change of speed.
+
+People reach by leaning from the hips, turning the reaching shoulder forward, and only then
+letting the arm give a little. The lean starts a moment ahead of the hand (`Grip.soon`), and
+cards moved by a hand share its timing (`STREET` in `game/seating.ts`, `game/folds.ts`,
+`game/riffle.ts`), so the two cannot drift apart.
 
 ## Not done, or not known
 
-- **No live PokerNow table, real graphics card or pair of ears has met it yet.** Frame rate,
-  the balance of the sounds and PokerNow markup the replica does not know are unproven.
+- **Measured frame rates on real graphics cards are still missing.** The balance of the sounds and
+  PokerNow markup the replica does not know are unproven too.
+- **The second board's markup is inferred** from PokerNow's stylesheet, not copied from a live double-board hand.
 - PokerNow's full list of keyboard shortcuts could not be confirmed, so the Salon uses none of the letters:
   only the key left of 1, Home and Escape, and it never stops a key from reaching PokerNow.
 - A side pot is not kept apart from the main pot while the hand is played, because PokerNow shows one total. It is divided when the winners are named.
@@ -105,7 +120,7 @@ The theme stays marked as a preview until a real PokerNow table has been played 
 
 ## Known risks
 
-- **Live PokerNow has never been available to this repository's tests.** Everything is
+- **Live PokerNow is not available to this repository's tests.** Everything automated is
   checked against the replica, whose markup mirrors the site. Real-table testing needs a person.
 - **No GPU here.** Frame rate is budgeted (draw calls, triangles, texture memory) and the
   governor adapts, but real numbers need a real graphics card.

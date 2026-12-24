@@ -60,7 +60,7 @@ npm run build
 2. Choose **Load unpacked** and select this project's `dist` directory.
 3. Click the extension's toolbar icon to open the full-page studio. Pin the icon if needed.
 4. Choose a theme, customize it, and pick effects. Changes save automatically and apply to PokerNow at once; undo is one click away.
-5. Reload an already open PokerNow game to load the content script. Only recognized single-board Hold'em layouts are candidates for presentation effects. No live scenario has yet been certified.
+5. Reload an already open PokerNow game to load the content script. Hold'em and Omaha hands on one board get the full effects. On double boards and when a hand is run twice, The Salon deals both boards; the other themes dress the cards and leave the dealing to PokerNow.
 
 There is no popup and no in-game settings panel. Switch off customization in the studio to restore the native page appearance. Browser **Remove** also removes the extension; reload any open game after unloading it.
 
@@ -82,6 +82,7 @@ Ten built-in themes:
 
 | Theme | Look | Effects |
 | --- | --- | --- |
+| The Salon | Not a skin but a place: a private card room in first person and in 3D, with a dealer, players in the chairs and your own hands on the felt | The dealer shuffles, pitches, burns, turns and pushes the pot, cutting it into a pile for each winner when it is split; everyone bets, checks and folds by hand, and throws their cards away in one of three ways |
 | Classic | Green felt, a gold inlay and engraved serif cards. Four more palettes (**Obsidian**, **Claret**, **Midnight**, **Sakura**) are in the in-use panel while Classic is in use | Signature; each palette has its own pace |
 | Neon | Night-city felt with a lit grid, a neon tube around the rail, glowing cards on black, circuit backs, flickering pixels | Digital: Dealer's Storm, Crystal Spread, Fragment Assembly, Crystallization |
 | Arcade | Dithered blue pixel felt, a marquee of gold and magenta bulbs, pixel cards in plain red and black, pixel-coin backs, twinkling pixels | Stepped, 12 frames a second: Pixel Deal, Pixel Flop, Pixel Drop |
@@ -91,7 +92,6 @@ Ten built-in themes:
 | Cat Café | Teal felt with cat paws and yarn, warm wood, a strand of yarn round the rail, cat deck, the 3D grey tabby | The cat deals and reveals every street |
 | Anime | Dusk-violet felt with a manga screentone, a hot-pink rail, the Cel Hero deck (anime title-card ranks, cel-shaded suits, a dusk band; sunset-ray backs), drifting petals | 3D cinematic: Afterimage Deal, Skyfall, Thunder Drop, Final Strike |
 | Chrome | Matte carbon-fibre felt with an inlaid chrome ring around the board and a stitched black leather rail. The Couture deck: chrome frames and foil in the suit's own colour (red or black, or four colours), pale chrome indices and a giant gold italic numeral across the foil; silver foil backs with a four-suit medallion. While nobody acts, light drifts slowly over the table and the board's cards catch a foil glint | Dealer Flick, Crystal Spread, Spotlight, Crystallization |
-| The Salon (preview) | Not a skin but a place: a private card room in first person and in 3D, with a dealer, players in the chairs and your own hands on the felt | The dealer shuffles, pitches, burns, turns and pushes the pot, cutting it into a pile for each winner when it is split; everyone bets, checks and folds by hand |
 
 ### The Salon: first-person 3D
 
@@ -111,7 +111,9 @@ You sit at the table. The game underneath is still PokerNow's: every button, the
 - **Sound** is generated on your computer and starts after your first click, as browsers require. Sound and graphics settings stay on that computer, apart from the theme library.
 - **Graphics** are chosen from your graphics card and lower themselves if frames run slow. The room is about 22 MB, inside the extension, and is only read when this theme is on.
 
-It stays a preview until it has been played on a real PokerNow table with a real graphics card; see [the design notes](docs/SALON_PLAN.md).
+- **Double boards** and hands run twice are laid out as two rows, one above the other, for players and spectators alike.
+
+How it is built, and what is still unproven: [the design notes](docs/SALON_PLAN.md).
 
 ### Chrome: idle motion
 
@@ -130,7 +132,7 @@ Each shot is rendered with bloom, depth of field and a film grade (colour grade,
 
 The main screen and the theme gallery show Classic alone. Its other palettes are a row of swatches in the studio's in-use panel while Classic is in use; one click dresses Classic in that palette.
 
-Libraries gain new rooms once, after every theme the owner made (version 8 adds Anime, version 9 moves an untouched Anime room onto its Cel Hero deck, version 10 adds Chrome, and version 11 adds The Salon); nothing is replaced, a room deleted later stays deleted, and a library already holding 100 themes keeps all of them. Version 7 folds Obsidian, Rouge, Riviera and Sakura (separate rooms until then) into Classic: copies exactly as shipped go, and if one was in use, Classic takes over wearing that colourway so the table looks the same. Version 7 kept copies the owner had changed; version 10 removes those leftovers too (themes the owner made or duplicated have their own ids and are never touched), and an edited Classic keeps its edits. An untouched Cat Café gets the new grey tabby.
+Libraries gain new rooms once, after every theme the owner made (version 8 adds Anime, version 9 moves an untouched Anime room onto its Cel Hero deck, version 10 adds Chrome, version 11 adds The Salon, and version 12 moves The Salon to the top of the list); nothing is replaced, a room deleted later stays deleted, and a library already holding 100 themes keeps all of them. Version 7 folds Obsidian, Rouge, Riviera and Sakura (separate rooms until then) into Classic: copies exactly as shipped go, and if one was in use, Classic takes over wearing that colourway so the table looks the same. Version 7 kept copies the owner had changed; version 10 removes those leftovers too (themes the owner made or duplicated have their own ids and are never touched), and an edited Classic keeps its edits. An untouched Cat Café gets the new grey tabby.
 
 ## Wins
 
