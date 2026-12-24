@@ -139,6 +139,14 @@ export class Director {
   private betAt(chair: number): { x: number; z: number; turn: number } { return reach(this.seat(chair), betOf(chair), betAside(chair)); }
   private potAt(): { x: number; z: number; turn: number } { return { ...LAYOUT.pot, turn: 0 }; }
   /** Points the page's own labels can be pinned to. */
+  /** The corners of the cards in the middle, while there are any. */
+  boardArea(): Vector3[] {
+    const cards = this.boardCards(); if (!cards.length) return [];
+    const rows = this.two ? [0, 1] : [0], last = Math.max(this.board.length - 1, ...this.second.keys()), first = this.board.length ? 0 : Math.min(...this.second.keys()), w = CARD.width * boardScale(this.two) / 2, h = CARD.height * boardScale(this.two) / 2;
+    const from = boardSpot(first, rows[0], this.two), to = boardSpot(last, rows[rows.length - 1], this.two);
+    return [[from.x - w, from.z - h], [to.x + w, from.z - h], [from.x - w, to.z + h], [to.x + w, to.z + h]].map(([x, z]) => new Vector3(x, this.top, z));
+  }
+
   anchor(kind: 'bet' | 'pot' | 'stack', chair = 0): Vector3 {
     if (kind === 'pot') return new Vector3(LAYOUT.pot.x, this.top + 0.135, LAYOUT.pot.z);
     const at = kind === 'bet' ? this.betAt(chair) : this.stackAt(chair), tall = Math.max(0, ...this.chips.get(`${kind}:${chair}`).map((chip) => chip.y - this.top)); return new Vector3(at.x, this.top + tall + 0.012, at.z);

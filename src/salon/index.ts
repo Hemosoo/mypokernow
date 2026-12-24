@@ -110,7 +110,7 @@ class SalonScene implements Salon {
     const director = new Director(this.options.document, room.scene, manifest, this.assets.anisotropy, { cast: castHooks(() => this.crowd, (chair, delay) => { const seat = seats[chair]!; if (chair !== 0 && this.prefs.sway && !this.reduced) this.regard = { yaw: Math.max(-0.42, Math.min(0.42, Math.atan2(-seat.x, eye.z - seat.z) * 0.5)), from: this.time + delay, until: this.time + delay + 1.9 }; }), cue }); this.director = director;
     const crowd = new Crowd(this.assets, manifest, room.scene, () => director, this.tier.rich ? 1024 : 512, cue); this.crowd = crowd;
     const head = new Vector3();
-    this.plates = new Plates(this.options.document, { head: (chair) => crowd.crown(chair, head) ? head : head.set(seats[chair]!.x + seats[chair]!.nx * 0.2, 1.47, seats[chair]!.z + seats[chair]!.nz * 0.2), bet: (chair) => director.anchor('bet', chair), pot: () => director.anchor('pot') });
+    this.plates = new Plates(this.options.document, { head: (chair) => crowd.crown(chair, head) ? head : head.set(seats[chair]!.x + seats[chair]!.nx * 0.2, 1.47, seats[chair]!.z + seats[chair]!.nz * 0.2), bet: (chair) => director.anchor('bet', chair), pot: () => director.anchor('pot'), board: () => director.boardArea() });
     this.post = new Post(renderer, this.tier); room.shadows(this.tier.shadow);
     this.resize();
     room.update(0); room.capture(renderer); await crowd.open(); if (this.disposed) return;

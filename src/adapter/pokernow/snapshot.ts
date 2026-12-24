@@ -16,6 +16,8 @@ export interface TableSnapshot extends TablePresentationSnapshot {
   seats: Rect[];
   /** Where a dealt card should appear to come from, when the site shows a dealer button. */
   dealer?: Rect;
+  /** Hands of four cards or more (Omaha): the board plays its effects, the deal is left to the site. */
+  omaha?: boolean;
 }
 
 export type IdentityCache = WeakMap<HTMLElement, { identity: CardIdentity | undefined }>;
@@ -274,17 +276,18 @@ export function takeSnapshot(document: Document, cache: IdentityCache = new Weak
     const seatElements = visibleSeats(table, profile);
     if (seatElements.length < 2 || seatElements.length > 10) continue;
     const holes: VisualCard[] = [];
-    let supported = true;
+    let supported = true, omaha = false;
     seatElements.forEach((seat, seatIndex) => {
       const elements = visibleCards(seat, profile, cache).filter((card) => !boardElement.contains(card));
-      // Omaha / partially observed seats are unsupported rather than coerced into two-card dealing.
-      if (elements.length !== 0 && elements.length !== 2) supported = false;
+      // A partly observed hand is unsupported rather than coerced into two-card dealing.
+      if (profile.id === 'pokernow' && elements.length >= 4 && elements.length <= 7) omaha = true;
+      else if (elements.length !== 0 && elements.length !== 2) supported = false;
       elements.forEach((element, cardIndex) => holes.push(describe(element, `seat-${seatIndex}-card-${cardIndex}`, profile, cache, false, `seat-${seatIndex}`, cardIndex)));
     });
     if (!supported) continue;
     const button = profile.id === 'pokernow' ? table.querySelector<HTMLElement>('.dealer-button-ctn:not(.live-straddle) .button') : null;
     const dealer = button && isPainted(button) ? rectangle(button) : undefined;
-    return { table, boardElement, profile: profile.id, bounds: rectangle(table), board, holes, seats: seatElements.map(rectangle), ...(dealer ? { dealer } : {}) };
+    return { table, boardElement, profile: profile.id, bounds: rectangle(table), board, holes, seats: seatElements.map(rectangle), ...(dealer ? { dealer } : {}), ...(omaha ? { omaha } : {}) };
   }
   return undefined;
 }

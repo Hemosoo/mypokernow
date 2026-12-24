@@ -165,7 +165,7 @@ function seat(player: ReplicaSeat): VNode {
     ]));
   }
   children.push(h('div', 'infos', 'table-player-infos-ctn', [h('div', 'c', 'infos-ctn-container', info)]));
-  const className = `table-player table-player-${player.position} ${player.deciding ? 'decision-current' : ''} ${player.winner ? 'winner' : ''} ${player.folded ? 'fold' : ''} ${player.you ? 'you-player' : ''} ${player.offline ? 'offline' : ''}`;
+  const className = `table-player table-player-${player.position} ${player.deciding ? 'decision-current' : ''} ${player.winner ? 'winner' : ''} ${player.folded ? 'fold' : ''} ${player.you ? 'you-player' : ''} ${player.offline ? 'offline' : ''} ${cards.length === 4 ? 'four-cards' : cards.length === 5 ? 'five-cards' : ''}`;
   return h('div', `seat-${player.id}`, className, children);
 }
 

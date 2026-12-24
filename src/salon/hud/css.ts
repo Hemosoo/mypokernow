@@ -35,21 +35,25 @@ ${ROOT} .table .table-player.decision-current .table-player-infos-ctn{background
 ${ROOT} .table .table-player.winner .table-player-infos-ctn{box-shadow:inset 0 0 0 .055rem rgba(255,224,150,1),0 0 1.5rem rgba(255,206,110,.6) !important}
 ${ROOT} .table .table-player.fold:not(.winner) .table-player-infos-ctn{opacity:.55}
 /* Shown cards also appear on their owner's plate, in case you are looking the other way. */
-${ROOT} .table .table-player:not(.you-player):has(.table-player-cards:not(.hide-cards) .card-container.flipped) .table-player-cards{clip-path:none !important;display:flex !important;gap:.12rem;position:absolute !important;left:4px !important;right:auto !important;top:auto !important;bottom:1.62rem !important;translate:-50% 0;width:max-content !important;height:auto !important;padding-bottom:.14rem;opacity:1;filter:none}
+${ROOT} .table .table-player:not(.you-player):has(.table-player-cards:not(.hide-cards) .card-container.flipped) .table-player-cards{clip-path:none !important;display:flex !important;gap:.12rem;position:absolute !important;left:4px !important;right:auto !important;top:auto !important;bottom:1.62rem !important;translate:-50% 0;width:max-content !important;height:auto !important;padding-bottom:.14rem;transform:none !important;opacity:1;filter:none}
 ${ROOT} .table .table-player:not(.you-player):has(.table-player-cards:not(.hide-cards) .card-container.flipped) .table-player-cards .card-container{position:relative !important;left:0 !important;top:0 !important;margin:0 !important;transform:none !important;rotate:0deg;width:1.34rem !important;height:1.86rem !important}
 ${ROOT} .table .table-player:not(.you-player):has(.table-player-cards:not(.hide-cards) .card-container.flipped) .player-hand-message-ctn{bottom:3.75rem !important}
 ${ROOT} .table .player-hand-message-ctn{left:4px !important;top:auto !important;bottom:1.72rem !important;translate:-50% 0;width:max-content;min-width:0;max-width:none;pointer-events:none}
 ${ROOT} .table .table-player-chat-message{left:4px !important;right:auto !important;top:auto !important;bottom:1.95rem !important;translate:-50% 0;width:max-content;max-width:12rem}
 
+/* PokerNow gives the two sides of a card a size of their own; here they fill the small frame. */
+${ROOT} .table .table-player-cards .card-container .card-flipper{width:100% !important;height:100% !important}
+${ROOT} .table .table-player-cards .card-container .card,${ROOT} .table .table-player-cards .card-container .front{width:100% !important;height:100% !important}
+
 /* Once you fold, your cards have left the table; the page still shows you what they were, so your plate does too. */
-${ROOT} .table .table-player.you-player.fold .table-player-cards:not(.hide-cards){clip-path:none !important;display:flex !important;gap:.12rem;position:absolute !important;left:4px !important;right:auto !important;top:auto !important;bottom:2.6rem !important;translate:-50% 0;width:max-content !important;height:auto !important;opacity:.72;filter:none}
+${ROOT} .table .table-player.you-player.fold .table-player-cards:not(.hide-cards){clip-path:none !important;display:flex !important;gap:.12rem;position:absolute !important;left:4px !important;right:auto !important;top:auto !important;bottom:2.6rem !important;translate:-50% 0;width:max-content !important;height:auto !important;transform:none !important;opacity:.72;filter:none}
 ${ROOT} .table .table-player.you-player.fold .table-player-cards .card-container{position:relative !important;left:0 !important;top:0 !important;margin:0 !important;transform:none !important;rotate:0deg;width:1.34rem !important;height:1.86rem !important}
 
 /* What PokerNow says about a player (Fold, Away, Waiting) sits over their name, and its small signals beside it. */
 ${ROOT} .table .table-player .table-player-status-icon{position:absolute !important;left:4px !important;right:auto !important;top:auto !important;bottom:1.6rem !important;translate:-50% 0;width:max-content !important;height:auto !important;margin:0 !important;padding:.06rem .34rem !important;border:0;border-radius:1rem;transform:none !important;font-size:.36rem !important;line-height:1.35 !important;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:rgba(255,232,192,.86) !important;background:rgba(12,8,6,.62) !important;pointer-events:none;animation:none !important}
 ${ROOT} .table .table-player .table-player-status-icon::before,${ROOT} .table .table-player .table-player-status-icon::after{display:none !important}
 ${ROOT} .table .table-player.you-player .table-player-status-icon{bottom:1.95rem !important}
-${ROOT} .table .table-player .player-table-signals-container{position:absolute !important;left:4px !important;right:auto !important;top:auto !important;bottom:0 !important;translate:2.2rem 0;width:max-content !important;height:auto !important;margin:0 !important;transform:none !important}
+${ROOT} .table .table-player .player-table-signals-container{position:absolute !important;left:4px !important;right:auto !important;top:auto !important;bottom:0 !important;translate:calc(var(--pnc-half,1.9rem) + .3rem) 0;width:max-content !important;height:auto !important;margin:0 !important;transform:none !important}
 
 /* Your own plate stays put at the foot of the view; you do not need to look at yourself. */
 ${ROOT} .table .table-player.you-player .table-player-infos-ctn{min-width:4.4rem;padding:.28rem .7rem .34rem}
@@ -67,6 +71,9 @@ ${ROOT} .table .table-pot-size .main-value{height:auto !important;line-height:1.
 ${ROOT} .table .table-pot-size .bomb-pot-signal{position:static !important;width:max-content !important;height:auto !important;margin:0 auto .08rem !important;padding:.02rem .3rem !important;border-radius:1rem;background:linear-gradient(180deg,#ffe07a,#e9a92c) !important;color:#2a1604 !important;font-size:.36rem !important;line-height:1.4 !important;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
 ${ROOT} .table .table-pot-size .add-on-container{position:static !important;width:auto;height:auto;justify-content:center;font-size:.42rem}
 ${ROOT} .table .table-pot-size .add-on-container.hidden{display:none !important}
+
+/* An upright window has the game's name across the middle of the flat table, which is where the board lies here. */
+${ROOT}.portrait .game-infos{top:46px !important;left:50% !important;right:auto !important;translate:-50% 0;width:max-content !important;max-width:52%;align-items:center !important}
 
 /* An empty chair offers itself. */
 ${ROOT} .table .table-player-seat .table-player-seat-button{position:absolute;left:4px;top:auto;bottom:0;translate:-50% 0;width:max-content !important;height:auto !important;padding:.24rem .7rem;border-radius:1rem;font-size:.46rem;font-weight:600;letter-spacing:.08em;color:#ffe9c2;background:rgba(16,11,8,.6);box-shadow:inset 0 0 0 .035rem rgba(226,184,110,.5);pointer-events:auto;cursor:pointer;transition:background .2s ease,box-shadow .2s ease}
