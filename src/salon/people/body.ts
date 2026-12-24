@@ -4,14 +4,14 @@ import { Performer } from './motion';
 
 const clamp = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value));
 const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), v4 = new Vector3(), v5 = new Vector3(), q1 = new Quaternion(), q2 = new Quaternion(), q3 = new Quaternion(), m1 = new Matrix4();
-const Z = new Vector3(0, 0, 1);
+const Z = new Vector3(0, 0, 1), UP = new Vector3(0, 1, 0), DOWN = new Vector3(0, -1, 0);
 
 /** Where a hand should be. Fingers point along `along`, the palm faces `palm`; both are world directions. */
-export interface Grip { at: Vector3; along: Vector3; palm: Vector3; /** 0 open … 1 fist, per finger from thumb to little. */ curl: readonly number[]; weight: number; /** Which way the elbow leans. */ elbow?: Vector3; /** Something the thumb closes on. */ thumb?: Vector3 | undefined; /** How firmly it does, 0–1. */ press?: number }
-export const grip = (): Grip => ({ at: new Vector3(), along: new Vector3(0, 0, 1), palm: new Vector3(0, -1, 0), curl: HANDS.rest, weight: 0 });
+export interface Grip { at: Vector3; along: Vector3; palm: Vector3; /** 0 open … 1 fist, per finger from thumb to little. */ curl: readonly number[]; weight: number; /** Which way the elbow leans. */ elbow?: Vector3; /** Something the thumb closes on. */ thumb?: Vector3 | undefined; /** How firmly it does, 0–1. */ press?: number; /** The fingers as they are now, on their way to `curl`. */ fingers: number[] }
+export const grip = (): Grip => ({ at: new Vector3(), along: new Vector3(0, 0, 1), palm: new Vector3(0, -1, 0), curl: HANDS.rest, weight: 0, fingers: [...HANDS.rest] });
 /** Finger shapes, thumb first. */
 export const HANDS = {
-  rest: [0.25, 0.22, 0.28, 0.34, 0.4], flat: [0.05, 0.02, 0.02, 0.03, 0.06], pinch: [0.62, 0.62, 0.66, 0.7, 0.78], push: [0.2, 0.16, 0.14, 0.18, 0.26], cup: [0.36, 0.4, 0.42, 0.44, 0.48], hold: [0.7, 0.46, 0.5, 0.55, 0.62], tap: [0.4, 0.12, 0.2, 0.62, 0.72], cards: [0.12, 0.08, 0.1, 0.14, 0.2], fist: [0.8, 0.95, 0.98, 0.98, 0.95], deck: [0.5, 0.52, 0.55, 0.58, 0.6],
+  rest: [0.25, 0.22, 0.28, 0.34, 0.4], flat: [0.05, 0.02, 0.02, 0.03, 0.06], pinch: [0.62, 0.62, 0.66, 0.7, 0.78], push: [0.2, 0.16, 0.14, 0.18, 0.26], cup: [0.36, 0.4, 0.42, 0.44, 0.48], hold: [0.7, 0.46, 0.5, 0.55, 0.62], tap: [0.4, 0.12, 0.2, 0.62, 0.72], cards: [0.12, 0.08, 0.1, 0.14, 0.2], fist: [0.8, 0.95, 0.98, 0.98, 0.95], deck: [0.5, 0.52, 0.55, 0.58, 0.6], flick: [0.35, 0.12, 0.16, 0.3, 0.42],
 } as const satisfies Record<string, readonly number[]>;
 
 /**
@@ -43,6 +43,10 @@ export class Body {
   /** Extra seat height, and how standing poses scale to this person's legs. */
   lift = 0;
   legs = 1;
+  /** Height of whatever solid thing is under a point. Hands and forearms are kept above it, whatever moves them. */
+  floor: ((x: number, z: number) => number) | undefined;
+  /** Eased in as somebody sits down; 1 at once for people who were already here. */
+  care = 0;
   private readonly driven: (Bone | undefined)[];
   private readonly lids: { bone: Bone; rest: Quaternion; sign: number }[] = [];
   private readonly eyes: { bone: Bone; rest: Quaternion }[] = [];
@@ -73,11 +77,15 @@ export class Body {
     const pelvis = this.driven[0]; if (pelvis) pelvis.position.set(this.inPlace ? 0 : hips.x, (hips.y > 0.75 ? hips.y * this.legs : hips.y) + (hips.y > 0.75 ? 0 : this.lift), this.inPlace ? 0 : hips.z);
     this.root.updateWorldMatrix(true, true);
     let far = 0; for (const [side, hold] of [['L', this.left], ['R', this.right]] as const) if (hold.weight > 0.05) { const shoulder = this.bones.get(`${side}_UpperArm`)?.getWorldPosition(v1); if (shoulder) far = Math.max(far, (shoulder.distanceTo(hold.at) - 0.5) * hold.weight); }
-    this.bow += (this.lean + clamp(far * 1.9, 0, this.stoop) - this.bow) * (1 - Math.exp(-9 * dt));
+    this.bow += (this.lean + clamp(far * 1.9, 0, this.stoop) - this.bow) * (1 - Math.exp(-6 * dt));
     if (Math.abs(this.bow) > 0.002) for (const name of ['Spine', 'Spine1', 'Spine2']) { const bone = this.bones.get(name); if (bone) this.turn(bone, 0, -this.bow / 3); }
     this.look(dt); this.blinking(dt);
-    if (this.left.weight > 0.001) this.place('L', this.left);
-    if (this.right.weight > 0.001) this.place('R', this.right);
+    this.care = clamp(this.care + (this.floor ? dt : -dt) * 2.5, 0, 1);
+    for (const [side, hold] of [['L', this.left], ['R', this.right]] as const) {
+      const k = 1 - Math.exp(-15 * dt); hold.fingers.forEach((now, finger) => { hold.fingers[finger] = now + (hold.curl[finger]! - now) * k; });
+      if (hold.weight > 0.001) this.place(side, hold); else for (let finger = 0; finger < 5; finger++) hold.fingers[finger] = hold.curl[finger]!;
+      if (this.floor && this.care > 0) this.keepAbove(side);
+    }
   }
 
   /** Turn neck and head towards the gaze, with the eyes arriving first. */
@@ -121,16 +129,12 @@ export class Body {
   private place(side: 'L' | 'R', hold: Grip): void {
     const upper = this.bones.get(`${side}_UpperArm`), fore = this.bones.get(`${side}_Forearm`), hand = this.bones.get(`${side}_Hand`); if (!upper || !fore || !hand) return;
     if (this.elastic > 0) this.stretch(side, upper, fore, hand, hold);
-    const w = hold.weight, from = hand.getWorldQuaternion(new Quaternion()), wrist = hand.getWorldPosition(new Vector3()), shoulder = upper.getWorldPosition(v1.clone()), elbow = fore.getWorldPosition(v2.clone()), a = shoulder.distanceTo(elbow), b = elbow.distanceTo(wrist);
-    const goal = wrist.clone().lerp(hold.at, w), line = goal.clone().sub(shoulder), reach = clamp(line.length(), Math.abs(a - b) + 0.01, (a + b) * 0.995); line.normalize();
-    // Keep the elbow on the side the performance has it, nudged down and out.
-    const bend = elbow.clone().sub(shoulder); bend.addScaledVector(line, -bend.dot(line)); bend.normalize().lerp(hold.elbow ?? v3.set(0, -1, 0), 0.35 * w); bend.addScaledVector(line, -bend.dot(line)).normalize();
-    const along = (a * a + reach * reach - b * b) / (2 * reach), out = Math.sqrt(Math.max(0, a * a - along * along)), newElbow = shoulder.clone().addScaledVector(line, along).addScaledVector(bend, out);
-    this.aim(upper, shoulder, elbow, newElbow); fore.getWorldPosition(v1); hand.getWorldPosition(v2); this.aim(fore, v1, v2, shoulder.clone().addScaledVector(line, reach));
+    const w = hold.weight, from = hand.getWorldQuaternion(new Quaternion()), goal = hand.getWorldPosition(new Vector3()).lerp(hold.at, w);
+    this.arm(upper, fore, hand, goal, hold.elbow, 0.35 * w, 0);
     const x = v3.copy(hold.along).normalize(), y = v4.copy(hold.palm).addScaledVector(x, -hold.palm.dot(x)).normalize(), z = v5.crossVectors(x, y); q2.setFromRotationMatrix(m1.makeBasis(x, y, z));
     this.setWorld(hand, from.slerp(q2, w));
     for (let finger = 0; finger < 5; finger++) {
-      const curl = hold.curl[finger]!;
+      const curl = hold.fingers[finger]!;
       ['', '1', '2'].forEach((joint, index) => {
         const bone = this.bones.get(`${side}_Finger${finger}${joint}`); if (!bone) return;
         if (index === 0) { if (finger > 0) { q1.setFromAxisAngle(v1.set(0, 1, 0), (side === 'L' ? 1 : -1) * (finger - 2.4) * 0.07 * (1 - curl)).multiply(q2.setFromAxisAngle(Z, curl * 1.35)); bone.quaternion.slerp(q1, w); } else { q1.copy(bone.quaternion).multiply(q2.setFromAxisAngle(Z, (curl - 0.25) * 0.5)); bone.quaternion.slerp(q1, w); } }
@@ -140,6 +144,47 @@ export class Body {
     hand.updateWorldMatrix(false, true);
     const thumb = hold.thumb && this.bones.get(`${side}_Finger0`), firm = (hold.press ?? 0) * w, tip = thumb && this.bones.get(`${side}_Finger02`);
     if (thumb && tip && firm > 0.01) { const root = thumb.getWorldPosition(v1.clone()), end = tip.getWorldPosition(v2.clone()); this.aim(thumb, root, end, end.clone().lerp(hold.thumb!, firm)); }
+  }
+  /** Bend an arm so the wrist arrives at `goal`, the elbow staying on the side it already has, turned by `pull` towards `elbow` and then at least `raise` higher if it can be. */
+  private arm(upper: Bone, fore: Bone, hand: Bone, goal: Vector3, towards: Vector3 | undefined, pull: number, raise: number): void {
+    const shoulder = upper.getWorldPosition(new Vector3()), elbow = fore.getWorldPosition(new Vector3()), wrist = hand.getWorldPosition(new Vector3()), a = shoulder.distanceTo(elbow), b = elbow.distanceTo(wrist);
+    const line = goal.clone().sub(shoulder), reach = clamp(line.length(), Math.abs(a - b) + 0.01, (a + b) * 0.995); line.normalize();
+    // Keep the elbow on the side the performance has it, nudged down and out.
+    const bend = elbow.clone().sub(shoulder); bend.addScaledVector(line, -bend.dot(line)); bend.normalize(); if (pull > 0) bend.lerp(towards ?? DOWN, pull); bend.addScaledVector(line, -bend.dot(line)).normalize();
+    const along = (a * a + reach * reach - b * b) / (2 * reach), out = Math.sqrt(Math.max(0, a * a - along * along));
+    if (raise > 0 && out > 1e-3) {
+      // The elbow can only go round the line from shoulder to wrist: turn it no further than it takes.
+      const side = new Vector3().crossVectors(line, bend), high = Math.hypot(bend.y, side.y), top = Math.atan2(side.y, bend.y), want = clamp((bend.y * out + raise) / Math.max(1e-6, out * high), -1, 1), swing = top - Math.sign(top) * Math.acos(want);
+      if (Math.sign(swing) === Math.sign(top)) bend.multiplyScalar(Math.cos(swing)).addScaledVector(side, Math.sin(swing));
+    }
+    const at = shoulder.clone().addScaledVector(line, along).addScaledVector(bend, out);
+    this.aim(upper, shoulder, elbow, at); fore.getWorldPosition(v1); hand.getWorldPosition(v2); this.aim(fore, v1, v2, shoulder.clone().addScaledVector(line, reach));
+  }
+
+  /**
+   * Nothing a hand does may take it through the table, neither a captured performance made at
+   * somebody else's desk nor a gesture on its way somewhere. The palm is lifted onto the
+   * surface, fingers that would still go in are tipped up along it, and the elbow rises if
+   * the sleeve would cut through the rail.
+   */
+  private keepAbove(side: 'L' | 'R'): void {
+    const { floor, care } = this, upper = this.bones.get(`${side}_UpperArm`), fore = this.bones.get(`${side}_Forearm`), hand = this.bones.get(`${side}_Hand`); if (!floor || !upper || !fore || !hand) return;
+    const wrist = hand.getWorldPosition(new Vector3()), deep = (at: Vector3, thick: number): number => floor(at.x, at.z) + thick - at.y;
+    let lift = Math.max(0, deep(wrist, 0.027)); for (const name of ['Finger1', 'Finger4']) { const knuckle = this.bones.get(`${side}_${name}`); if (knuckle) lift = Math.max(lift, deep(knuckle.getWorldPosition(v1), 0.013)); }
+    // Fingertips: the last bone starts at the last joint, so look a little further on.
+    let tip = 0; const tips: { deep: number; far: number }[] = [];
+    for (let finger = 0; finger < 5; finger++) {
+      const end = this.bones.get(`${side}_Finger${finger}2`), before = this.bones.get(`${side}_Finger${finger}1`); if (!end || !before) continue;
+      before.getWorldPosition(v1); end.getWorldPosition(v2); v3.copy(v2).addScaledVector(v4.copy(v2).sub(v1), 0.85); for (const at of [v2, v3]) tips.push({ deep: deep(at, 0.0085), far: Math.hypot(at.x - wrist.x, at.z - wrist.z) });
+    }
+    for (const { deep: more, far } of tips) if (more > lift) tip = Math.max(tip, Math.atan2(more - lift, Math.max(0.05, far)));
+    if (tip > 0.5) { tip = 0.5; for (const { deep: more, far } of tips) lift = Math.max(lift, more - Math.tan(tip) * far); }
+    lift *= care; tip *= care;
+    // Along the sleeve, nearer the elbow a rise at the elbow helps more.
+    const elbow = fore.getWorldPosition(v1); let raise = 0; for (const s of [0.3, 0.5, 0.7, 0.86]) { v2.lerpVectors(elbow, wrist, s); raise = Math.max(raise, (deep(v2, 0.044 - s * 0.012) - lift * s) / (1 - s)); } raise = Math.min(0.3, raise * care);
+    if (lift < 1e-4 && tip < 1e-4 && raise < 1e-3) return;
+    const turned = hand.getWorldQuaternion(new Quaternion()); if (lift > 1e-4 || raise > 1e-3) { wrist.y += lift; this.arm(upper, fore, hand, wrist, undefined, 0, Math.max(0, raise)); }
+    if (tip > 1e-4) { v1.set(1, 0, 0).applyQuaternion(turned); v2.crossVectors(v1, UP).normalize(); turned.premultiply(q2.setFromAxisAngle(v2, tip)); } this.setWorld(hand, turned);
   }
   /** Swing a bone at `pivot` so that what was at `was` ends up in the direction of `now`. */
   private aim(bone: Bone, pivot: Vector3, was: Vector3, now: Vector3): void {

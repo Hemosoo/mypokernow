@@ -11,6 +11,9 @@ const PUT_AWAY = 'clip-path:inset(50%) !important;pointer-events:none !important
 export const hudCss = (): string => `
 ${ROOT},${ROOT} body,${ROOT} body *:has(.table){background:transparent !important;box-shadow:none !important}
 ${ROOT} #canvas,${ROOT} .game-main-container{overflow:visible !important}
+/* Labels may stand partly past the edge of the window; that must not make the page scroll sideways. */
+${ROOT}{overflow-x:clip !important}
+${ROOT} body{overflow-x:clip !important}
 ${ROOT} .table{background-image:none !important;pointer-events:none}
 ${ROOT} .table::before,${ROOT} .table::after,${ROOT} .seats::before,${ROOT} .seats::after{display:none !important}
 ${ROOT} .table .table-cards,${ROOT} .table .table-player-cards,${ROOT} .table .dealer-button-ctn{${PUT_AWAY}}
@@ -25,7 +28,7 @@ background:linear-gradient(180deg,rgba(20,13,10,.62),rgba(10,7,6,.74)) !importan
 ${ROOT} .table .table-player .table-player-infos-ctn::before,${ROOT} .table .table-player .table-player-infos-ctn::after{display:none !important}
 ${ROOT} .table .infos-ctn-container{position:static !important;display:flex !important;flex-direction:column;align-items:center;gap:.04rem;width:auto !important;height:auto !important;padding:0 !important;margin:0 !important;background:none !important}
 ${ROOT} .table .table-player-name,${ROOT} .table .table-player-stack{position:static !important;width:auto !important;height:auto !important;max-width:8rem;margin:0 !important;padding:0 !important;line-height:1.2 !important;text-align:center !important;justify-content:center;background:none !important;transform:none !important}
-${ROOT} .table .table-player-name,${ROOT} .table .table-player-name a{font-size:.46rem !important;font-weight:600;letter-spacing:.02em;color:rgba(244,230,208,.82) !important;text-decoration:none;border:0}
+${ROOT} .table .table-player-name,${ROOT} .table .table-player-name a,${ROOT} .table .table-player-name .table-player-name-text{font-size:.46rem !important;font-weight:600;letter-spacing:.02em;color:rgba(244,230,208,.82) !important;text-decoration:none;border:0}
 ${ROOT} .table .table-player-stack{font-size:.56rem !important;font-weight:700;color:#ffe6b4 !important;font-variant-numeric:tabular-nums;display:flex;gap:.3rem}
 ${ROOT} .table .time-to-talk{position:absolute !important;left:.35rem !important;right:.35rem !important;bottom:-.02rem !important;width:auto !important;height:.11rem !important;border-radius:1rem;overflow:hidden;background:rgba(255,255,255,.14) !important}
 ${ROOT} .table .table-player.decision-current .table-player-infos-ctn{background:linear-gradient(180deg,rgba(74,45,18,.82),rgba(38,22,10,.86)) !important;box-shadow:inset 0 0 0 .055rem rgba(255,206,126,.9),0 0 1.1rem rgba(255,178,84,.42) !important}
@@ -38,6 +41,10 @@ ${ROOT} .table .table-player:not(.you-player):has(.table-player-cards:not(.hide-
 ${ROOT} .table .player-hand-message-ctn{left:4px !important;top:auto !important;bottom:1.72rem !important;translate:-50% 0;width:max-content;min-width:0;max-width:none;pointer-events:none}
 ${ROOT} .table .table-player-chat-message{left:4px !important;right:auto !important;top:auto !important;bottom:1.95rem !important;translate:-50% 0;width:max-content;max-width:12rem}
 
+/* Once you fold, your cards have left the table; the page still shows you what they were, so your plate does too. */
+${ROOT} .table .table-player.you-player.fold .table-player-cards:not(.hide-cards){clip-path:none !important;display:flex !important;gap:.12rem;position:absolute !important;left:4px !important;right:auto !important;top:auto !important;bottom:2.6rem !important;translate:-50% 0;width:max-content !important;height:auto !important;opacity:.72;filter:none}
+${ROOT} .table .table-player.you-player.fold .table-player-cards .card-container{position:relative !important;left:0 !important;top:0 !important;margin:0 !important;transform:none !important;rotate:0deg;width:1.34rem !important;height:1.86rem !important}
+
 /* What PokerNow says about a player (Fold, Away, Waiting) sits over their name, and its small signals beside it. */
 ${ROOT} .table .table-player .table-player-status-icon{position:absolute !important;left:4px !important;right:auto !important;top:auto !important;bottom:1.6rem !important;translate:-50% 0;width:max-content !important;height:auto !important;margin:0 !important;padding:.06rem .34rem !important;border:0;border-radius:1rem;transform:none !important;font-size:.36rem !important;line-height:1.35 !important;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:rgba(255,232,192,.86) !important;background:rgba(12,8,6,.62) !important;pointer-events:none;animation:none !important}
 ${ROOT} .table .table-player .table-player-status-icon::before,${ROOT} .table .table-player .table-player-status-icon::after{display:none !important}
@@ -46,7 +53,7 @@ ${ROOT} .table .table-player .player-table-signals-container{position:absolute !
 
 /* Your own plate stays put at the foot of the view; you do not need to look at yourself. */
 ${ROOT} .table .table-player.you-player .table-player-infos-ctn{min-width:4.4rem;padding:.28rem .7rem .34rem}
-${ROOT} .table .table-player.you-player .table-player-name a{font-size:.5rem !important}
+${ROOT} .table .table-player.you-player .table-player-name a,${ROOT} .table .table-player.you-player .table-player-name .table-player-name-text{font-size:.5rem !important}
 ${ROOT} .table .table-player.you-player .table-player-stack{font-size:.68rem !important}
 
 /* Bets and the pot: a figure over the chips it counts. */
@@ -56,6 +63,8 @@ ${ROOT} .table .table-player-bet-value.check{color:rgba(244,230,208,.8) !importa
 ${ROOT} .table .table-pot-size{left:0 !important;top:0 !important;right:auto !important;bottom:auto !important;width:max-content !important;height:auto !important;margin:0 !important;padding:.14rem .55rem .16rem !important;border-radius:1rem;background:rgba(12,8,6,.66) !important;box-shadow:0 0 0 .03rem rgba(226,184,110,.34),0 .2rem .8rem rgba(0,0,0,.4) !important;pointer-events:none;transition:none !important;will-change:transform}
 ${ROOT} .table .table-pot-size::before,${ROOT} .table .table-pot-size::after{display:none !important}
 ${ROOT} .table .table-pot-size .main-value{height:auto !important;line-height:1.15 !important;padding:0 !important;font-size:.74rem !important;background:none !important;-webkit-text-fill-color:#ffedc8;color:#ffedc8 !important;filter:none !important}
+/* PokerNow's bomb pot flag stands over the pot figure on its flat table; here the figure is smaller, so the flag goes above it. */
+${ROOT} .table .table-pot-size .bomb-pot-signal{position:static !important;width:max-content !important;height:auto !important;margin:0 auto .08rem !important;padding:.02rem .3rem !important;border-radius:1rem;background:linear-gradient(180deg,#ffe07a,#e9a92c) !important;color:#2a1604 !important;font-size:.36rem !important;line-height:1.4 !important;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
 ${ROOT} .table .table-pot-size .add-on-container{position:static !important;width:auto;height:auto;justify-content:center;font-size:.42rem}
 ${ROOT} .table .table-pot-size .add-on-container.hidden{display:none !important}
 

@@ -148,10 +148,10 @@ builtInThemes.push(chromeTheme);
  * high-roller room, in first person and in 3D, while PokerNow runs the game underneath.
  * The flat look below is what shows while the room loads, or where it cannot be drawn.
  */
-export const salonTheme: Theme = { ...room({ id: 'room-salon', name: 'The Salon', description: 'Sit down at the table: a first-person 3D card room, with a fire going and rain on the windows. In preview.',
+export const salonTheme: Theme = { ...room({ id: 'room-salon', name: 'The Salon', description: 'Sit down at the table: a first-person 3D card room, with a fire going and rain on the windows.',
   felt: '#0f4a33', rail: '#1d120e', trim: '#c79a52', room: '#0c0706', back: '#4a0f18', backStyle: 'crosshatch', face: 'classic', paper: '#f7f1e3', red: '#b1111c', black: '#131316',
   edge: '#d9ccb0', emblem: 'spade', glow: '#ffce86', motif: 'classic', animations: ['deal.pitch', 'flop.grand', 'reveal.spotlight', 'reveal.showdown'], radius: 6 }), scene: 'salon' };
-builtInThemes.push(salonTheme);
+builtInThemes.unshift(salonTheme); // First on every list.
 /** Rooms added with library version 11. */
 export const ROOMS_SINCE_V11: string[] = ['room-salon'];
 /** Rooms added with library version 10. */
@@ -182,10 +182,13 @@ export const isOriginal = (theme: Theme): boolean => {
 };
 export const builtInTheme = (id: string): Theme | undefined => builtInThemes.find((theme) => theme.id === id);
 
-export const DEFAULT_THEME_ID = builtInThemes[0]!.id;
-export function createDefaultTheme(): Theme { return structuredClone(builtInThemes[0]!); }
+/** What a new library starts on. The Salon leads the list, but Classic runs on any computer, so 3D is something its owner chooses. */
+export const DEFAULT_THEME_ID = 'room-monte-carlo';
+export function createDefaultTheme(): Theme { return structuredClone(builtInTheme(DEFAULT_THEME_ID)!); }
+/** The theme that takes over when the one in use has gone: Classic, else any flat theme, else whatever is left. */
+export const fallbackTheme = (themes: readonly Theme[]): Theme | undefined => themes.find((theme) => theme.id === DEFAULT_THEME_ID) ?? themes.find((theme) => !theme.scene) ?? themes[0];
 export function createDefaultLibrary(): Library {
-  return { version: 11, settings: { enabled: true, reducedMotion: false, speed: 1, activeThemeId: DEFAULT_THEME_ID, effects: defaultEffects(), favorites: [], recent: [] }, themes: structuredClone(builtInThemes) };
+  return { version: 12, settings: { enabled: true, reducedMotion: false, speed: 1, activeThemeId: DEFAULT_THEME_ID, effects: defaultEffects(), favorites: [], recent: [] }, themes: structuredClone(builtInThemes) };
 }
 
 /** Identifiers and timestamp of the three themes shipped before the rooms existed. */

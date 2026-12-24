@@ -3,6 +3,7 @@ import { Runtime, type RuntimeState } from '../runtime';
 import { loadLibrary, subscribeLibrary } from '../storage/library';
 import { resolveThemeAssets } from '../storage/assets';
 import type { RuntimeStatus } from '../storage/diagnostics';
+import { fallbackTheme } from '../themes/defaults';
 import type { Library, Theme } from '../types';
 import type { CompanionModule } from '../puppy/types';
 import type { PreferenceStore } from '../salon/preferences';
@@ -49,7 +50,7 @@ async function applyLibrary(next: Library): Promise<void> {
     publish('disabled', 'Customization is switched off in the extension studio.');
     return;
   }
-  const selected = next.themes.find((candidate) => candidate.id === next.settings.activeThemeId) ?? next.themes[0];
+  const selected = next.themes.find((candidate) => candidate.id === next.settings.activeThemeId) ?? fallbackTheme(next.themes);
   if (!selected) {
     runtime.configure(undefined, next.settings);
     publish('error', 'No usable theme is selected. Restore defaults in the extension studio.');

@@ -4,6 +4,7 @@ import type { View } from '../game/view';
 import { dodge, spread, type Box, type Tag } from './spread';
 import { hudCss, ROOT, SCENE_ATTRIBUTE } from './css';
 
+const BLANK = { w: 80, h: 40, tall: 40, beside: 0 };
 interface Pin { rule: CSSStyleRule; x: number; y: number; scale: number; hidden: boolean }
 export interface Anchors { head(chair: number): Vector3; bet(chair: number): Vector3; pot(): Vector3 }
 
@@ -19,7 +20,8 @@ export class Plates {
   private pot: Pin;
   private origin = { x: 0, y: 0 };
   private measured = 0;
-  private readonly sizes = new Map<number, { w: number; h: number; tall: number }>();
+  /** `beside`: how far the badges reach past the middle of the plate, to its right. */
+  private readonly sizes = new Map<number, { w: number; h: number; tall: number; beside: number }>();
   /** How far each plate currently stands from where it would like to be; eased, so making room never jumps. */
   private readonly nudges = new Map<number, number>();
   /** PokerNow's own controls around the table; plates keep clear of them. */
@@ -81,7 +83,8 @@ export class Plates {
       const seats = this.document.querySelector('.table .seats') ?? this.document.querySelector('.table'), rect = seats?.getBoundingClientRect(); if (rect) this.origin = { x: rect.left, y: rect.top };
       for (const player of this.document.querySelectorAll<HTMLElement>('.table .table-player')) {
         const position = Number(/table-player-(\d+)/.exec(player.className)?.[1]), plate = player.querySelector<HTMLElement>('.table-player-infos-ctn, .table-player-seat-button'); if (!position || !plate) continue;
-        const base = plate.offsetHeight, extra = player.querySelector<HTMLElement>('.table-player-cards .card-container.flipped') && !player.classList.contains('you-player') ? player.querySelector<HTMLElement>('.table-player-cards')?.offsetHeight ?? 0 : player.querySelector<HTMLElement>('.table-player-status-icon')?.offsetHeight ?? 0; if (player.classList.contains('you-player')) this.own = { w: plate.offsetWidth, h: base }; this.sizes.set(position, { w: plate.offsetWidth, h: base, tall: base + extra });
+        const base = plate.offsetHeight, extra = player.querySelector<HTMLElement>('.table-player-cards .card-container.flipped') && !player.classList.contains('you-player') ? player.querySelector<HTMLElement>('.table-player-cards')?.offsetHeight ?? 0 : player.querySelector<HTMLElement>('.table-player-status-icon')?.offsetHeight ?? 0; if (player.classList.contains('you-player')) this.own = { w: plate.offsetWidth, h: base }; const badges = player.querySelector<HTMLElement>('.player-table-signals-container'), rem = badges?.offsetWidth ? parseFloat(this.document.defaultView!.getComputedStyle(this.document.documentElement).fontSize) || 16 : 0;
+        this.sizes.set(position, { w: plate.offsetWidth, h: base, tall: base + extra, beside: badges?.offsetWidth ? rem * 2.2 + badges.offsetWidth : 0 });
       }
       this.controls = this.around(width, height);
     }
@@ -96,17 +99,17 @@ export class Plates {
         // Someone out of view keeps a plate at the edge you would turn towards to see them, lower the further round they are.
         camera.getWorldDirection(this.ahead); const dx = world.x - camera.position.x, dz = world.z - camera.position.z;
         const aside = Math.atan2(this.ahead.x * dz - this.ahead.z * dx, this.ahead.x * dx + this.ahead.z * dz), half = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect), beyond = (Math.abs(aside) - half * 1.06) / 1.5;
-        const dock = Math.min(1, Math.max(0, beyond * 7)), edge = 58 * scale, low = height * (0.2 + 0.52 * Math.min(1, Math.max(0, beyond)));
-        const free = { x: Math.min(width - edge, Math.max(edge, at.x)), y: Math.min(height - 30, Math.max(46, at.y)) }, side = aside > 0 ? width - edge : edge;
+        const dock = Math.min(1, Math.max(0, beyond * 7)), edge = 58 * scale, right = Math.max(edge, (this.sizes.get(positionOf(chair, view.viewpoint))?.beside ?? 0) * scale + 6), low = height * (0.2 + 0.52 * Math.min(1, Math.max(0, beyond)));
+        const free = { x: Math.min(width - right, Math.max(edge, at.x)), y: Math.min(height - 30, Math.max(46, at.y)) }, side = aside > 0 ? width - right : edge;
         sx = at.behind ? side : free.x + (side - free.x) * dock; sy = at.behind ? low : free.y + (low - free.y) * dock; order = 30 - Math.round(Math.min(9, at.depth) * 3);
       }
       wanted.push({ chair, sx, sy, scale, order });
     }
     for (const plate of wanted) {
-      if (plate.chair === 0 && !view.spectator) continue; const size = this.sizes.get(positionOf(plate.chair, view.viewpoint)) ?? { w: 80, h: 40, tall: 40 }, aside = this.clear(plate.sx, plate.sy, size.w * plate.scale, size.tall * plate.scale, width, height), now = this.shifts.get(plate.chair) ?? aside, next = { x: now.x + (aside.x - now.x) * ease, y: now.y + (aside.y - now.y) * ease }; this.shifts.set(plate.chair, next); plate.sx += next.x; plate.sy += next.y;
+      if (plate.chair === 0 && !view.spectator) continue; const size = this.sizes.get(positionOf(plate.chair, view.viewpoint)) ?? BLANK, aside = this.clear(plate.sx, plate.sy, size.w * plate.scale, size.tall * plate.scale, width, height), now = this.shifts.get(plate.chair) ?? aside, next = { x: now.x + (aside.x - now.x) * ease, y: now.y + (aside.y - now.y) * ease }; this.shifts.set(plate.chair, next); plate.sx += next.x; plate.sy += next.y;
     }
     // Bets and the pot stay on their chips; plates and Sit buttons make room for them.
-    const here = wanted.filter(({ chair }) => view.sitters.has(chair) || view.open.includes(chair)), tags: Tag[] = here.map(({ chair, sx, sy, scale }) => { const size = this.sizes.get(positionOf(chair, view.viewpoint)) ?? { w: 80, h: 40, tall: 40 }; return { x: sx, y: sy, w: size.w * scale, h: size.tall * scale, now: sy + (this.nudges.get(chair) ?? 0), fixed: chair === 0 && !view.spectator }; });
+    const here = wanted.filter(({ chair }) => view.sitters.has(chair) || view.open.includes(chair)), tags: Tag[] = here.map(({ chair, sx, sy, scale }) => { const size = this.sizes.get(positionOf(chair, view.viewpoint)) ?? BLANK; return { x: sx, y: sy, w: size.w * scale, h: size.tall * scale, now: sy + (this.nudges.get(chair) ?? 0), fixed: chair === 0 && !view.spectator }; });
     for (const sitter of view.sitters.values()) if (sitter.bet > 0 || sitter.checked) { const at = this.project(this.anchors.bet(sitter.chair), camera, width, height); if (!at.behind) tags.push({ x: at.x, y: at.y + 12, w: 50, h: 24, fixed: true }); }
     const middle = this.project(this.anchors.pot(), camera, width, height); if (!middle.behind && view.pot > 0) tags.push({ x: middle.x, y: middle.y + 15, w: 70, h: 30, fixed: true });
     const places = spread(tags, height);

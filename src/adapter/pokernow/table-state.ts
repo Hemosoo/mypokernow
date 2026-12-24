@@ -41,12 +41,16 @@ export interface TableState {
   potRect?: Rect;
   bigBlind?: number;
   heroHand?: { position: number; hole: CardIdentity[]; board: CardIdentity[] };
+  /** Cards on the first board. */
   boardCount: number;
+  /** The board, or both of them together. */
   board?: Rect;
   /** Cards the site marks as part of the winning hand at showdown (board and hole cards). */
   winning?: Rect[];
   /** Community cards in order, public from the moment the site places them; undefined when one cannot be read. */
   community?: (CardIdentity | undefined)[];
+  /** The second board of a Double Board hand, or of one run twice, each card with the column (0–4) it stands in. */
+  second?: { at: number; card: CardIdentity | undefined }[];
   /** Seat position holding the dealer button. */
   button?: number;
   /** Empty chairs the page offers. */
@@ -110,6 +114,25 @@ function readSeat(element: HTMLElement): SeatState | undefined {
   };
 }
 
+/**
+ * The community boards, first to last. A hand has one, or two when it is played on a Double
+ * Board or run twice: PokerNow then adds a second row of its own, `.table-cards.run-2`.
+ */
+function findBoards(table: HTMLElement): HTMLElement[] {
+  const found = Array.from(table.querySelectorAll<HTMLElement>('.table-cards')).filter((element) => !element.closest(OWNED_SELECTOR)), run = (element: HTMLElement): number => Number(/(?:^|\s)run-(\d+)(?:\s|$)/.exec(element.className)?.[1] ?? 1);
+  return found.filter((element) => !found.some((other) => other !== element && element.contains(other))).sort((a, b) => run(a) - run(b));
+}
+/** Which of the five columns each card of a board stands in. Run twice, the second board has only the cards that differ, and they belong under the ones they replace. */
+function columnsOf(board: HTMLElement): { at: number; element: HTMLElement }[] {
+  const shown = Array.from(board.querySelectorAll<HTMLElement>('.card-container')).map((element, at) => ({ at, element })).filter(({ element }) => !element.classList.contains('not-visible')).slice(0, 5), frame = rectangle(board);
+  const stood = shown.map(({ element }) => { const rect = rectangle(element); return frame.width > 40 && rect.width > 4 ? Math.round((rect.x + rect.width / 2 - frame.x) / (frame.width / 5) - 0.5) : -1; });
+  return stood.every((at, index) => at >= 0 && at < 5 && (index === 0 || at > stood[index - 1]!)) ? shown.map(({ element }, index) => ({ at: stood[index]!, element })) : shown;
+}
+function around(rects: Rect[]): Rect {
+  const x = Math.min(...rects.map((rect) => rect.x)), y = Math.min(...rects.map((rect) => rect.y));
+  return { x, y, width: Math.max(...rects.map((rect) => rect.x + rect.width)) - x, height: Math.max(...rects.map((rect) => rect.y + rect.height)) - y };
+}
+
 export function readTableState(table: HTMLElement): TableState | undefined {
   const document = table.ownerDocument;
   const seats = Array.from(table.querySelectorAll<HTMLElement>('.table-player:not(.table-player-seat)'))
@@ -119,8 +142,7 @@ export function readTableState(table: HTMLElement): TableState | undefined {
   const main = potElement?.querySelector<HTMLElement>('.main-value') ?? null;
   const blinds = Array.from(document.querySelectorAll('.blind-value:not(.ante) .chips-value'));
   const bigBlind = chipValue(blinds[blinds.length - 1] ?? null);
-  const boards = Array.from(table.querySelectorAll<HTMLElement>('.table-cards'));
-  const boardCards = boards.length === 1 ? Array.from(boards[0]!.querySelectorAll('.card-container:not(.not-visible)')) : [];
+  const boards = findBoards(table), boardCards = boards[0] ? Array.from(boards[0].querySelectorAll<HTMLElement>('.card-container:not(.not-visible)')) : [];
   const hero = table.querySelector<HTMLElement>('.table-player.you-player:not(.fold)');
   const profile = selectorProfiles.find(profile=>profile.id==='pokernow')!;
   const visible = (elements: Element[]): CardIdentity[] => elements.filter((element): element is HTMLElement=>element instanceof HTMLElement&&isPainted(element)).map(element=>readVisibleIdentity(element,profile)).filter((identity): identity is CardIdentity=>Boolean(identity));
@@ -137,9 +159,10 @@ export function readTableState(table: HTMLElement): TableState | undefined {
     ...(main ? { pot: chipValue(main), potRect: rectangle(potElement!) } : {}),
     ...(bigBlind && bigBlind > 0 ? { bigBlind } : {}),
     boardCount: boardCards.length,
-    ...(boards.length === 1 ? { board: rectangle(boards[0]!) } : {}),
+    ...(boards.length ? { board: around(boards.map(rectangle)) } : {}),
     ...(winning.length ? { winning } : {}),
-    community: boardCards.map((card) => readVisibleIdentity(card as HTMLElement, profile, true)),
+    community: boardCards.map((card) => readVisibleIdentity(card, profile, true)),
+    ...(boards[1] ? { second: columnsOf(boards[1]).map(({ at, element }) => ({ at, card: readVisibleIdentity(element, profile, true) })) } : {}),
     ...(button >= 1 && button <= 10 ? { button } : {}), ...(open.length ? { open } : {}), fourColor: Boolean(table.closest('.four-color')),
   };
 }

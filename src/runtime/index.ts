@@ -158,7 +158,8 @@ export class Runtime {
   private salonBlocked = false;
   private tableState: TableState | undefined;
   salonDebug(): SalonDebug | undefined { return this.salon?.debug(); }
-  salonStep(dt: number, count?: number): void { this.salon?.step(dt, count); }
+  salonStep(dt: number, count?: number, show?: boolean): void { this.salon?.step(dt, count, show); }
+  salonHands(): unknown { return this.salon?.hands() ?? []; }
   salonAim(yaw: number, pitch: number, lean?: number): void { this.salon?.aim(yaw, pitch, lean); }
 
   /**

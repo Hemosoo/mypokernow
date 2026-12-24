@@ -34,6 +34,8 @@ def surface(path, name, size, part):
     s = np.asarray(Image.open(path).convert('L').resize((size, size), Image.LANCZOS)).astype('f4') / 255; rough = np.clip((.70 if part == 'head' else .92) - s * (.62 if part == 'head' else .7), .26, 1)
     a = np.dstack([np.full_like(rough, 255), rough * 255, np.zeros_like(rough)]); Image.fromarray(a.astype('uint8')).save(f'{OUT}/people/{name}.webp', quality=82, method=6); return name
 
+# His loose strands are so thin that only their ragged edges survive the alpha test; the hair painted on his head is enough.
+BARE = {'p3'}
 people = {}
 for short, who in CAST.items():
     parts = {}; near = 2048 if short == 'arms' else 1024
@@ -41,6 +43,7 @@ for short, who in CAST.items():
         part = re.search(r'_(\w+)_color', os.path.basename(path)).group(1)
         if short == 'arms' and part != 'body': continue
         base = path[:-len('color.tga')]
+        if part == 'opacity' and short in BARE: continue
         if part == 'opacity': parts[part] = {'map': hair(path, f'{short}_opacity', 512), 'alpha': True}; continue
         entry = {'map': tex(path, f'{short}_{part}', near if part == 'body' or short != 'arms' else near, livery if short == 'dealer' and part == 'body' else None, 88 if part == 'head' or short == 'arms' else 82)}
         if os.path.exists(base + 'normal.tga'): entry['nor'] = tex(base + 'normal.tga', f'{short}_{part}_n', near, None, 90)

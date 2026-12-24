@@ -137,14 +137,14 @@ ${ROOT} .table-pot-size .bomb-pot-signal{font-family:var(--pnc-sans);letter-spac
 /* Seats */
 ${ROOT} .table-player-infos-ctn{background:${plate};border-radius:.52rem;font-family:var(--pnc-sans);box-shadow:inset 0 .05rem 0 rgba(255,255,255,.1),inset 0 0 0 .04rem ${rgba(trim.mid, 0.2)},0 .1rem .18rem rgba(0,0,0,.55),0 .5rem 1.1rem rgba(0,0,0,.5);transition:background .45s var(--pnc-ease),box-shadow .45s var(--pnc-ease),opacity .45s ease,filter .45s ease}
 ${ROOT} .table-player-name{color:${rgba(ink, 0.64)};font-weight:600;letter-spacing:.015em}
-${ROOT} .table-player-name a{color:inherit;text-decoration-line:underline;text-decoration-style:dotted;text-decoration-thickness:.05rem;text-underline-offset:.12rem;text-decoration-color:${rgba(ink, 0.18)}}
+${ROOT} .table-player-name a,${ROOT} .table-player-name .table-player-name-text{color:inherit;text-decoration-line:underline;text-decoration-style:dotted;text-decoration-thickness:.05rem;text-underline-offset:.12rem;text-decoration-color:${rgba(ink, 0.18)}}
 ${ROOT} .table-player-infos-ctn .table-player-stack{color:${ink};font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:.01em;transition:color .4s ease}
 ${ROOT} .you-player .table-player-infos-ctn{box-shadow:inset 0 .05rem 0 rgba(255,255,255,.12),inset 0 0 0 .05rem ${rgba(trim.mid, 0.46)},0 .1rem .18rem rgba(0,0,0,.55),0 .5rem 1.1rem rgba(0,0,0,.5)}
 ${ROOT} .you-player .table-player-infos-ctn .table-player-stack{color:var(--pnc-trim-hi)}
 
 /* The player to act: the plate lifts into the light and holds a slow, calm pulse. */
 ${ROOT} .table-player.decision-current .table-player-infos-ctn{background:linear-gradient(180deg,${mix('#2a2a2e', trim.mid, 0.2)} 0%,${mix('#131316', trim.mid, 0.08)} 100%);animation:pnc-ring 2.4s ease-in-out infinite}
-${ROOT} .table-player.decision-current .table-player-name,${ROOT} .table-player.decision-current .table-player-name a{color:${ink};text-decoration-color:${rgba(ink, 0.3)}}
+${ROOT} .table-player.decision-current .table-player-name,${ROOT} .table-player.decision-current .table-player-name a,${ROOT} .table-player.decision-current .table-player-name .table-player-name-text{color:${ink};text-decoration-color:${rgba(ink, 0.3)}}
 ${ROOT} .table-player.decision-current .table-player-stack{color:#fff}
 ${ROOT} .table-player.decision-current::before,${ROOT} .table-player.winner::before{left:-24%;right:-24%;top:-70%;width:auto;height:240%;border-radius:50%;box-shadow:none;background:radial-gradient(ellipse at center,${rgba(glow, 0.3)} 0%,${rgba(glow, 0.1)} 38%,transparent 68%);pointer-events:none}
 ${ROOT} .table-player.decision-current::before{animation:pnc-breathe 2.4s ease-in-out infinite}
@@ -152,7 +152,7 @@ ${ROOT} .table-player.decision-current::before{animation:pnc-breathe 2.4s ease-i
 /* The winner: gold plate, one pass of light, and the prize set in metal. */
 ${ROOT} .table-player.winner .table-player-infos-ctn{background:linear-gradient(180deg,${mix('#2d2a22', trim.mid, 0.3)} 0%,${mix('#15130f', trim.mid, 0.12)} 100%);box-shadow:inset 0 0 0 .08rem var(--pnc-trim-hi),inset 0 .05rem 0 rgba(255,255,255,.3),0 0 1.8rem ${rgba(glow, 0.5)},0 .5rem 1.1rem rgba(0,0,0,.55)}
 ${ROOT} .table-player.winner .table-player-infos-ctn::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent 20%,rgba(255,255,255,.34) 50%,transparent 80%);animation:pnc-sheen 1.15s var(--pnc-ease) .1s 1 both;pointer-events:none}
-${ROOT} .table-player.winner .table-player-name,${ROOT} .table-player.winner .table-player-name a{color:${ink};text-decoration-color:${rgba(ink, 0.3)}}
+${ROOT} .table-player.winner .table-player-name,${ROOT} .table-player.winner .table-player-name a,${ROOT} .table-player.winner .table-player-name .table-player-name-text{color:${ink};text-decoration-color:${rgba(ink, 0.3)}}
 ${ROOT} .table-player.winner .table-player-stack{color:#fff}
 ${ROOT} .table-player.winner::before{animation:pnc-win .9s var(--pnc-ease) both;background:radial-gradient(ellipse at center,${rgba(glow, 0.42)} 0%,${rgba(glow, 0.14)} 40%,transparent 70%)}
 ${ROOT} .table-player-infos-ctn .table-player-stack{white-space:nowrap}

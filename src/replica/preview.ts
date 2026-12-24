@@ -4,7 +4,7 @@ import { fitReplica } from './markup';
 import { addChrome } from './chrome';
 import { getCinema } from '../animation/cinema';
 import { Runtime } from '../runtime';
-import { builtInThemes, createDefaultLibrary } from '../themes/defaults';
+import { builtInThemes, createDefaultLibrary, createDefaultTheme } from '../themes/defaults';
 import { validateTheme } from '../themes/schema';
 import type { CompanionAction, Settings, Theme } from '../types';
 import type { AnimationHandle } from '../animation/core/coordinator';
@@ -28,6 +28,7 @@ document.head.append(fonts);
 
 const root = document.getElementById('main-container')!;
 const scenario = new Scenario(root, Number(params.get('players')) || 6);
+scenario.omaha = params.get('omaha') === '1'; scenario.double = params.get('double') === '1';
 scenario.prepare(embedded ? 'turn' : 'river');
 if (params.get('chrome') === '1') addChrome(root);
 let settings: Settings = createDefaultLibrary().settings;
@@ -37,7 +38,7 @@ let animationListener: AnimationListener | undefined;
 const runtime = new Runtime({ document, fontBase: './fonts', allowAnyLocation: true, preloadCinema: true, onAnimation: (handle, event) => animationListener?.(handle, event), loadCompanion: () => import('../puppy'), loadSalon: () => import('../salon'), salonAssets: './salon',
   // Recordings and tests choose the room's quality in the address; nothing is remembered here.
   salonPreferences: { read: async () => ({ quality: params.get('quality') ?? 'auto', show: params.get('show') === '1' }), write: () => {} }, onSalon: (state, detail) => { salonState = detail ? `${state}: ${detail}` : state; } });
-let theme = builtInThemes[0]!;
+let theme = createDefaultTheme();
 runtime.configure(theme, settings);
 
 let looping = false;
@@ -148,7 +149,7 @@ function companionAt(): { x: number; y: number } | undefined { const debug = run
 /** The studio's close-up zoom, so the companion renders sharply while enlarged. */
 function companionZoom(factor: number): void { runtime.companionZoom(factor); }
 Object.assign(globalThis, { __pncReplica: {
-  scenario, runtime, cinemaReady: () => Boolean(getCinema()), salon: () => runtime.salonDebug(), salonState: () => salonState, aim: (yaw: number, pitch: number, lean?: number) => runtime.salonAim(yaw, pitch, lean), step: (dt: number, count?: number) => runtime.salonStep(dt, count), get settings() { return settings; }, get theme() { return theme; }, play, hand, loop, stop, rest, configure, setPlayers, companion, companionAt, companionZoom, win,
+  scenario, runtime, cinemaReady: () => Boolean(getCinema()), salon: () => runtime.salonDebug(), salonState: () => salonState, aim: (yaw: number, pitch: number, lean?: number) => runtime.salonAim(yaw, pitch, lean), step: (dt: number, count?: number, show?: boolean) => runtime.salonStep(dt, count, show), hands: () => runtime.salonHands(), get settings() { return settings; }, get theme() { return theme; }, play, hand, loop, stop, rest, configure, setPlayers, companion, companionAt, companionZoom, win,
   onAnimation(listener: AnimationListener | undefined) { animationListener = listener; },
 } });
 window.addEventListener('pagehide', () => { stop(); runtime.dispose(); }, { once: true });

@@ -75,14 +75,14 @@ test('Studio plays every effect through the engine, saves choices, and manages t
   }
   // Trying never changes what is equipped; equipping does.
   await save();
-  assert.equal(stored().themes[0].animations.flop.preset,'flop.grand');
+  assert.equal(stored().themes.find((theme:any)=>theme.id==='room-monte-carlo')!.animations.flop.preset,'flop.grand');
   await clickText('.event-tab .event-name','Deal');
   await click(tryLabel('deal.puppy'));
   assert.equal(runs.at(-1),'deal.puppy');
   assert.match(document.querySelector('.stage-banner.trial')!.textContent!,/Not equipped/,'The table says a tried effect is not equipped');
-  await save();assert.equal(stored().themes[0].animations.deal.preset,'deal.storm');
+  await save();assert.equal(stored().themes.find((theme:any)=>theme.id==='room-monte-carlo')!.animations.deal.preset,'deal.storm');
   await clickText('.fx-detail .primary-button','Equip for the deal');
-  await save();assert.equal(stored().themes[0].animations.deal.preset,'deal.puppy');
+  await save();assert.equal(stored().themes.find((theme:any)=>theme.id==='room-monte-carlo')!.animations.deal.preset,'deal.puppy');
   assert.ok(!document.querySelector('.stage-banner.trial'),'Equipping clears the try-on banner');
 
   // Shuffle on the turn, replayed, and saved.
@@ -91,7 +91,7 @@ test('Studio plays every effect through the engine, saves choices, and manages t
   assert.equal(document.querySelector('[aria-label="Shuffle the turn"]')?.getAttribute('aria-checked'),'true');
   await click('[aria-label="Replay animation"]');
   assert.equal(runs.at(-1),'random','Replay must use the current shuffle assignment');
-  await save();assert.equal(stored().themes[0].animations.turn.preset,'random');
+  await save();assert.equal(stored().themes.find((theme:any)=>theme.id==='room-monte-carlo')!.animations.turn.preset,'random');
 
   // Hearts are saved, change what Shuffle describes, and feed the Favorites filter.
   await click('[aria-label="Add Slam to favorites"]');
@@ -256,11 +256,11 @@ test('Studio plays every effect through the engine, saves choices, and manages t
   root=createRoot(document.getElementById('root')!);await act(async()=>{root.render(createElement(App));});await save();
   assert.ok(document.querySelector('.recovery-banner'));assert.equal(localStorage.getItem(KEY),broken,'Invalid data was overwritten without recovery');
   await click('.recovery-banner .primary-button');await save();
-  assert.ok(!document.querySelector('.recovery-banner'));assert.equal(stored().version,11);
+  assert.ok(!document.querySelector('.recovery-banner'));assert.equal(stored().version,12);
 
   // Uploaded assets can take longer than a frame. A preview waits for the exact resolved theme, then plays.
   await act(async()=>root.unmount());
-  const assetLibrary=createDefaultLibrary();assetLibrary.themes[0].card.back='image';assetLibrary.themes[0].card.backImage='asset:slow-image';
+  const assetLibrary=createDefaultLibrary();assetLibrary.themes.find((theme:any)=>theme.id==='room-monte-carlo')!.card.back='image';assetLibrary.themes.find((theme:any)=>theme.id==='room-monte-carlo')!.card.backImage='asset:slow-image';
   localStorage.setItem(KEY,JSON.stringify(assetLibrary));
   descriptors.set('indexedDB',Object.getOwnPropertyDescriptor(globalThis,'indexedDB'));
   Object.defineProperty(globalThis,'indexedDB',{configurable:true,value:{open(){

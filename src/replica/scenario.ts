@@ -12,13 +12,18 @@ const LAYOUTS: Record<number, number[]> = {
   7: [1, 2, 3, 5, 6, 8, 9], 8: [1, 2, 3, 4, 6, 7, 8, 9], 9: [1, 2, 3, 4, 5, 6, 7, 8, 9], 10: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
 };
 const BOARD = ['As', 'Kh', '7c', 'Qd', '8h'];
+const SECOND = ['2h', 'Td', '9s', '4c', 'Js'];
 const HERO = ['Ah', 'Jh'];
+const OMAHA = ['9c', '4d'];
 const VILLAIN = ['Kd', 'Qs'];
 
 export type Street = 'deal' | 'flop' | 'turn' | 'river';
 
 export class Scenario {
   state: ReplicaState;
+  /** Deal four cards each, and two boards: the way a PLO bomb pot is played. */
+  omaha = false;
+  double = false;
   private token = 0;
   private hand = 0;
 
@@ -64,6 +69,7 @@ export class Scenario {
       Object.assign(seat, { bet: undefined, cards: undefined, deciding: false, winner: false, folded: false, gained: undefined, handMessage: undefined, timer: undefined });
     }
     this.state.board = [];
+    this.state.second = undefined;
     this.state.pot = 0;
     this.state.fullPot = undefined;
     this.state.decisions = undefined;
@@ -77,14 +83,14 @@ export class Scenario {
     if (dealt) this.giveCards();
     const count = street === 'turn' ? 3 : street === 'river' ? 4 : 0;
     this.state.board = BOARD.slice(0, count).map((value) => ({ value, flipped: true }));
+    if (this.double && dealt) this.state.second = SECOND.slice(0, count).map((value) => ({ value, flipped: true }));
     this.state.pot = street === 'deal' ? 0 : street === 'flop' ? 180 : street === 'turn' ? 460 : 900;
     this.render();
   }
 
   private giveCards(): void {
-    this.state.seats.forEach((seat, index) => {
-      seat.cards = index === 0 ? HERO.map((value) => ({ value, flipped: true })) : [{}, {}];
-    });
+    const own = this.omaha ? [...HERO, ...OMAHA] : HERO;
+    this.state.seats.forEach((seat) => { seat.cards = seat.you ? own.map((value) => ({ value, flipped: true })) : own.map(() => ({})); });
   }
 
   /** Reveal one street exactly as the site does: cards arrive face down, then turn 150 ms apart. */
@@ -94,6 +100,7 @@ export class Scenario {
     const range = street === 'flop' ? [0, 3] : street === 'turn' ? [3, 4] : [4, 5];
     const added: ReplicaCard[] = BOARD.slice(range[0], range[1]).map((value) => ({ value, flipped: false }));
     this.state.board = [...this.state.board.slice(0, range[0]), ...added];
+    if (this.double) { const under = SECOND.slice(range[0], range[1]).map((value): ReplicaCard => ({ value, flipped: false })); this.state.second = [...(this.state.second ?? []).slice(0, range[0]), ...under]; added.push(...under); }
     this.render();
     for (const card of added) {
       if (!await this.sleep(150, token)) return;

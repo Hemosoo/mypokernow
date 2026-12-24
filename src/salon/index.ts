@@ -27,8 +27,8 @@ export function createSalon(options: SalonOptions): Salon { return new SalonScen
 /** The director is built before anyone has arrived, so its cues are passed on to whoever is there by then. */
 const castHooks = (crowd: () => Crowd | undefined, regard: Cast['regard']): Cast => ({
   regard,
-  pitch: (chair, delay) => crowd()?.pitch(chair, delay), street: (cards, delay, from) => crowd()?.street(cards, delay, from), gather: (delay) => crowd()?.gather(delay), cut: (spots, delay, begin, beat) => crowd()?.cut(spots, delay, begin, beat), push: (chair, delay, from) => crowd()?.push(chair, delay, from),
-  bet: (chair, delay, big) => crowd()?.bet(chair, delay, big), fold: (chair, delay) => crowd()?.fold(chair, delay), check: (chair, delay) => crowd()?.check(chair, delay), win: (chair, delay) => crowd()?.win(chair, delay), allIn: (chair, delay) => crowd()?.allIn(chair, delay), shuffle: (delay, length) => crowd()?.shuffle(delay, length), join: (chair) => crowd()?.join(chair), leave: (chair) => crowd()?.leave(chair),
+  deal: (chairs, begin, gap) => crowd()?.deal(chairs, begin, gap), street: (spots, delay) => crowd()?.street(spots, delay), gather: (delay) => crowd()?.gather(delay), cut: (spots, delay, begin, beat) => crowd()?.cut(spots, delay, begin, beat), push: (chair, delay, from) => crowd()?.push(chair, delay, from),
+  bet: (chair, delay, big) => crowd()?.bet(chair, delay, big), fold: (chair, delay, style, from, to) => crowd()?.fold(chair, delay, style, from, to), check: (chair, delay) => crowd()?.check(chair, delay), win: (chair, delay) => crowd()?.win(chair, delay), allIn: (chair, delay) => crowd()?.allIn(chair, delay), shuffle: (delay, length) => crowd()?.shuffle(delay, length), join: (chair) => crowd()?.join(chair), leave: (chair) => crowd()?.leave(chair),
 });
 
 const X = new Vector3(1, 0, 0), Z = new Vector3(0, 0, 1);
@@ -204,7 +204,7 @@ class SalonScene implements Salon {
     try { this.draw(Math.min(ms, 100) / 1000); } catch (error) { this.fail(error instanceof Error ? error.message : 'Drawing stopped.'); }
   };
 
-  step(dt: number, count = 1): void { this.halt(); this.stepping = true; for (let i = 0; i < count; i++) this.draw(dt, i === count - 1); }
+  step(dt: number, count = 1, show = true): void { this.halt(); this.stepping = true; for (let i = 0; i < count; i++) this.draw(dt, show && i === count - 1); }
   private stepping = false;
 
   private draw(dt: number, visible = true): void {
@@ -240,6 +240,7 @@ class SalonScene implements Salon {
     this.options.onFail(reason);
   }
 
+  hands(): unknown { return this.crowd?.hands() ?? []; }
   aim(yaw: number, pitch: number, lean = 0): void { this.head?.reset(); this.head?.turn(yaw, pitch); this.head?.leanBy(lean); }
 
   debug(): SalonDebug {
