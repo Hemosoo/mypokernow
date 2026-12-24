@@ -15,11 +15,16 @@ export const FOLD: Record<FoldStyle, { stroke: number; glide: number; turns: num
 /** Seconds for the hand to come down on the cards and draw them together. */
 export const GRAB = 0.4;
 
+/** Nobody throws harder than this, in metres a second: from the far end of the table the cards slide for longer instead. */
+const HARDEST = 2.5;
+/** Seconds the cards slide on alone when they have `distance` metres to go in all. */
+export function glideTime(style: FoldStyle, distance: number): number { const { stroke, glide } = FOLD[style]; return Math.max(glide, (2 * Math.max(0.05, distance - stroke)) / HARDEST); }
+
 /** How long the stroke lasts for cards that have `distance` metres to go in all: from rest to just the speed that carries them there. */
-export function strokeTime(style: FoldStyle, distance: number): number { const { stroke, glide } = FOLD[style], speed = (2 * Math.max(0.05, distance - stroke)) / glide; return (2 * stroke) / speed; }
+export function strokeTime(style: FoldStyle, distance: number): number { const { stroke } = FOLD[style], speed = (2 * Math.max(0.05, distance - stroke)) / glideTime(style, distance); return (2 * stroke) / speed; }
 /** Metres covered `t` seconds after the stroke began. */
 export function slid(style: FoldStyle, distance: number, t: number): number {
-  const { stroke, glide } = FOLD[style], push = strokeTime(style, distance); if (t <= 0) return 0; if (t < push) return stroke * (t / push) ** 2;
+  const { stroke } = FOLD[style], glide = glideTime(style, distance), push = strokeTime(style, distance); if (t <= 0) return 0; if (t < push) return stroke * (t / push) ** 2;
   const left = Math.min(1, (t - push) / glide); return stroke + Math.max(0.05, distance - stroke) * (1 - (1 - left) ** 2);
 }
 /** Where the hand is by then: with the cards, then coming to a stop a little further on. */

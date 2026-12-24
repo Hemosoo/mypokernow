@@ -1,3 +1,4 @@
+import { riffle } from '../src/salon/game/riffle';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { SceneNote } from '../src/studio/ui';
@@ -299,7 +300,7 @@ test('two rows of cards lie clear of each other, of the pot and of the bets', ()
 });
 
 /* ---------- hands and folds ---------- */
-import { FOLD, FOLDS, followed, nextFold, slid, strokeTime } from '../src/salon/game/folds';
+import { FOLD, FOLDS, followed, glideTime, nextFold, slid, strokeTime } from '../src/salon/game/folds';
 import { inwardOf, surfaceAt } from '../src/salon/world/table';
 
 test('three folds, never the same one twice running, and every one of them comes up', () => {
@@ -311,10 +312,11 @@ test('three folds, never the same one twice running, and every one of them comes
 });
 
 test('thrown cards leave with the hand, slow down smoothly and stop where the discards lie', () => {
-  for (const style of FOLDS) for (const distance of [0.35, 0.7, 1.4]) {
-    const push = strokeTime(style, distance), end = push + FOLD[style].glide, dt = 1 / 240; let before = 0, fastest = 0, speed = 0;
+  for (const style of FOLDS) for (const distance of [0.35, 0.7, 1.4, 1.8]) {
+    const push = strokeTime(style, distance), end = push + glideTime(style, distance), dt = 1 / 240; let before = 0, fastest = 0, speed = 0;
     assert.equal(slid(style, distance, -1), 0); assert.ok(Math.abs(slid(style, distance, end) - distance) < 1e-9, `${style} arrives`); assert.equal(slid(style, distance, end + 1), slid(style, distance, end));
     for (let t = 0; t <= end; t += dt) { const at = slid(style, distance, t); assert.ok(at >= before - 1e-12, 'never backwards'); const next = (at - before) / dt; if (t > dt) assert.ok(Math.abs(next - speed) < Math.max(0.25, fastest * 0.12), `${style} has no jolt at ${t.toFixed(3)}`); speed = next; fastest = Math.max(fastest, next); before = at; if (t < push) assert.equal(followed(style, distance, t), at, 'the hand has hold of them until they go'); }
+    assert.ok(fastest < 2.55, `${style} is thrown, not shot, over ${distance} m: ${fastest.toFixed(2)} m/s`);
     assert.ok(Math.abs(followed(style, distance, end + 2) - FOLD[style].stroke - FOLD[style].follow) < 1e-9, 'and the hand follows through only a little');
   }
 });
@@ -328,4 +330,13 @@ test('the table is solid: cloth inside, a padded rail round it, nothing beyond',
     assert.ok(high > shape.top + 0.045 && high < shape.top + 0.06, `the rail stands ${((high - shape.top) * 100).toFixed(1)} cm up`);
   }
   assert.ok(Math.abs(inwardOf(shape, 1.5, 0)) < 1e-9 && Math.abs(inwardOf(shape, 0, -0.9)) < 1e-9, 'the edge is the edge'); assert.ok(Math.abs(inwardOf(shape, 1.4, 0) - 0.1) < 0.01);
+});
+
+test('the dealer riffles twice without a jump between the rounds', () => {
+  let before = riffle(0);
+  for (let run = 0.005; run < 2; run += 0.005) {
+    const now = riffle(run); for (const key of ['apart', 'tilt', 'fall', 'home'] as const) assert.ok(Math.abs(now[key] - before[key]) < 0.05, `${key} jumps from ${before[key]} to ${now[key]} at ${run.toFixed(3)}`);
+    assert.ok(now.apart > -0.001 && now.tilt >= 0); before = now;
+  }
+  assert.ok(Math.abs(before.apart) < 0.001 && before.home > 0.999, 'and ends square');
 });

@@ -6,7 +6,7 @@ import { Card, CARD, CardStock, lying } from '../props/cards';
 import { ChipField, piles, type ChipPose } from '../props/chips';
 import type { Sound } from '../audio/foley';
 import { VALUES } from './chips';
-import { FOLD, GRAB, nextFold, slid, strokeTime, type FoldStyle } from './folds';
+import { FOLD, GRAB, nextFold, slid, strokeTime, type FoldStyle, glideTime } from './folds';
 import { betAside, betOf, boardScale, boardSpot, cardsOf, LAYOUT, reach, stackOf } from './seating';
 import { out, Show, smooth } from './show';
 import { divide, shares, stated, type Claim } from './split';
@@ -384,7 +384,7 @@ export class Director {
   /** Somebody throws their cards in: spun, pushed or spun the other way, whichever it is not twice running. */
   private fold(chair: number): void {
     const cards = this.holes.get(chair), sitter = this.last?.view.sitters.get(chair); if (sitter?.you && sitter.folded) this.threw = true; if (!cards?.length) return;
-    const { show } = this, style = this.lastFold = nextFold(this.lastFold, Math.random()), { turns, bow, glide } = FOLD[style], seat = this.seat(chair), from = reach(seat, cardsOf(chair), -0.035), facing = from.turn + (chair === 0 ? Math.PI : 0), path = { x: LAYOUT.muck.x - from.x, z: LAYOUT.muck.z - from.z }, distance = Math.hypot(path.x, path.z), push = strokeTime(style, distance);
+    const { show } = this, style = this.lastFold = nextFold(this.lastFold, Math.random()), { turns, bow } = FOLD[style], seat = this.seat(chair), from = reach(seat, cardsOf(chair), -0.035), facing = from.turn + (chair === 0 ? Math.PI : 0), path = { x: LAYOUT.muck.x - from.x, z: LAYOUT.muck.z - from.z }, distance = Math.hypot(path.x, path.z), push = strokeTime(style, distance), glide = glideTime(style, distance);
     this.holes.delete(chair); this.hooks.cast?.fold?.(chair, 0, style, from, LAYOUT.muck); show.at(GRAB, () => this.hooks.cue?.('slide', seat.x * 0.7, seat.z * 0.7, style === 'push' ? 0.6 : 1));
     cards.forEach((card, index) => {
       this.loose.add(card); const n = this.seed++, spread = index - (cards.length - 1) / 2, high = this.top + 0.001 + (n % 9) * 0.0006, off = { x: wander(n, 0.024), z: wander(n + 9, 0.018), turn: wander(n + 3, style === 'push' ? 0.35 : 1.1) + (style === 'push' ? 0 : spread * 0.35) }, pose = { position: new Vector3(), rotation: card.mesh.quaternion.clone() }, late = style === 'push' ? 0 : index * 0.022;

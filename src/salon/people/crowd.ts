@@ -1,3 +1,4 @@
+import { riffle } from '../game/riffle';
 import { BoxGeometry, ConeGeometry, Group, Mesh, MeshStandardMaterial, Quaternion, Vector3, type Scene } from 'three';
 import type { Assets, SalonManifest } from '../engine/assets';
 import { castFor } from '../game/casting';
@@ -299,7 +300,7 @@ export class Crowd implements Omit<Cast, 'regard'> {
     show.add(delay, length, (t) => {
       const from = start ??= [this.take(left), this.take(right)]; const down = smooth(t / 0.18), away = smooth((t - 0.86) / 0.14), on = t > 0.13 && t < 0.9; pack.visible = !on;
       // Within the middle stretch: ends lifted, let fall into each other, pushed home.
-      const run = Math.min(0.9999, Math.max(0, (t - 0.18) / 0.66)) * rounds, r = run % 1, fall = smooth(r / 0.62), home = smooth((r - 0.62) / 0.3), apart = CARD.height * (0.53 - 0.2 * fall - 0.33 * home), tilt = 0.3 * (1 - fall) * smooth(r / 0.08 + 0.4);
+      const run = Math.min(0.9999, Math.max(0, (t - 0.18) / 0.66)) * rounds, { tilt, fall, home, ...pair } = riffle(run), apart = CARD.height * pair.apart;
       for (const half of this.halves) { const side = half.userData.side as number; half.visible = on; half.position.set(LAYOUT.deck.x * 0.3 + side * apart, top + 0.0085 + 0.012 * home * (side > 0 ? 1 : 0) + Math.sin(tilt) * CARD.height * 0.42, z); half.rotation.set(0, 0, -side * tilt); }
       ([[left, 1, 0], [right, -1, 1]] as const).forEach(([hold, side, index]) => {
         const base = index === 0 ? this.held : this.rest, at = new Vector3(LAYOUT.deck.x * 0.3 + side * (apart + 0.055), top + 0.062 + 0.012 * (1 - fall), z - 0.105), dir = new Vector3(-side * 0.42, -0.24, 0.88);
