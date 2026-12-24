@@ -25,12 +25,12 @@ export interface Box { left: number; right: number; top: number; bottom: number 
 
 /**
  * The shortest way for a label to stop covering the page's own controls: towards the middle
- * of the window, or straight down or up. A label that wanders far from its owner is read as someone else's. Pure.
+ * of the table's part of the window (`from` to `width`), or straight down or up. A label that wanders far from its owner is read as someone else's. Pure.
  */
-export function dodge(tag: Tag, controls: readonly Box[], width: number, height: number, gap = 7): { x: number; y: number } {
+export function dodge(tag: Tag, controls: readonly Box[], width: number, height: number, gap = 7, from = 0): { x: number; y: number } {
   const hit = (x: number, y: number): Box | undefined => controls.find((box) => x + tag.w / 2 > box.left - gap + 1 && x - tag.w / 2 < box.right + gap - 1 && y > box.top - gap + 1 && y - tag.h < box.bottom + gap - 1);
   if (!hit(tag.x, tag.y)) return { x: 0, y: 0 };
-  const inward = tag.x < width / 2, ways: ((box: Box, x: number, y: number) => [number, number])[] = [
+  const inward = tag.x < (from + width) / 2, ways: ((box: Box, x: number, y: number) => [number, number])[] = [
     (box, _x, y) => [inward ? box.right + gap + tag.w / 2 : box.left - gap - tag.w / 2, y],
     (box, x) => [x, box.bottom + gap + tag.h],
     (box, x) => [x, box.top - gap],
@@ -39,7 +39,7 @@ export function dodge(tag: Tag, controls: readonly Box[], width: number, height:
   for (const way of ways) {
     let x = tag.x, y = tag.y, box: Box | undefined;
     for (let pass = 0; pass < 8 && (box = hit(x, y)); pass++) [x, y] = way(box, x, y);
-    const far = Math.hypot(x - tag.x, y - tag.y); if (hit(x, y) || x < tag.w / 2 || x > width - tag.w / 2 || y > height - 4 || y - tag.h < 4 || far >= least) continue;
+    const far = Math.hypot(x - tag.x, y - tag.y); if (hit(x, y) || x < from + tag.w / 2 || x > width - tag.w / 2 || y > height - 4 || y - tag.h < 4 || far >= least) continue;
     least = far; best = { x: x - tag.x, y: y - tag.y };
   }
   return best;

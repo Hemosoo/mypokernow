@@ -10,7 +10,7 @@ import type { PreferenceStore } from '../salon/preferences';
 import type { SalonModule } from '../salon/types';
 import { salonNotice, showNotice } from './notice';
 
-const VERSION = '0.3.0';
+const VERSION = '0.3.1';
 const globals = globalThis as typeof globalThis & { __pncCleanup?: () => void };
 globals.__pncCleanup?.();
 

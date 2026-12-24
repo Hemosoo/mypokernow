@@ -219,6 +219,7 @@ test('a label steps round the page\'s own buttons by the shortest way', () => {
   const beside = dodge(tag(896, 92), [sound, menu], 960, 540); assert.equal(beside.x, 0, 'it stays over its owner'); assert.ok(92 + beside.y - 32 >= sound.bottom, 'and drops below the button');
   const past = dodge(tag(50, 110), [sound, menu], 960, 540); assert.equal(past.y, 0, 'past a tall menu the short way is sideways'); assert.ok(50 + past.x - 33 >= menu.right);
   assert.deepEqual(dodge(tag(480, 300), [{ left: 0, right: 960, top: 0, bottom: 540 }], 960, 540), { x: 0, y: 0 }, 'with nowhere to go it stays put');
+  const held = dodge(tag(240, 110), [{ left: 230, right: 330, top: 40, bottom: 140 }], 960, 540, 7, 200); assert.ok(240 + held.x - 33 >= 200, 'it never leaves the part of the window the table has');
 });
 
 test('the studio says which choices a room of its own does not use, and says nothing on other themes', () => {
