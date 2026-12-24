@@ -87,7 +87,8 @@ test('graphics cards get a sensible first guess', () => {
 /* ---------- the game, with no GPU in sight ---------- */
 import { boardSpot, chairOf, LAYOUT, positionOf, reach } from '../src/salon/game/seating';
 import { Show } from '../src/salon/game/show';
-import { columns, piles, worth } from '../src/salon/game/chips';
+import { columns, piles, VALUES, worth } from '../src/salon/game/chips';
+import { divide, shares, stated } from '../src/salon/game/split';
 import { happenings, viewOf, type Happening } from '../src/salon/game/view';
 import type { SeatState, TableState } from '../src/adapter/pokernow/table-state';
 
@@ -232,4 +233,33 @@ test('cards that vanish without a fold are taken in, and only then', () => {
   assert.deepEqual(step(playing, away), [{ type: 'fold', chair: 5 }]);
   const finished = table([seat(1, { you: true, hand: [] }), seat(4, { hand: [] }), seat(6, { hand: [] })], { community: board, button: 6 });
   assert.ok(!types(step(playing, finished)).includes('fold'), 'the end of a hand is a clear, not three folds');
+});
+
+const claim = (prize?: number, paid = 0, grown = 0) => ({ ...(prize === undefined ? {} : { prize }), paid, grown });
+test('a split pot is shared by what the page says, and evenly when it says nothing', () => {
+  assert.deepEqual(shares(900, [claim(450), claim(450)]), [450, 450], 'badges that add up to the pot are the shares');
+  assert.deepEqual(shares(700, [claim(150), claim(550)]), [150, 550], 'a side pot: the short stack takes less');
+  assert.deepEqual(shares(700, [claim(50, 100), claim(250, 300)]), [150, 550], 'badges that count only the profit, with what each had put in');
+  assert.deepEqual(shares(700, [claim(undefined, 100, 150), claim(undefined, 300, 550)]), [150, 550], 'no badges, but the stacks went up');
+  assert.deepEqual(shares(1000, [claim(480), claim(480)]), [480, 480], 'less a rake');
+  assert.deepEqual(shares(300, [claim(50), claim(50)]), [150, 150], 'profit only, and nothing else known');
+  assert.deepEqual(shares(301, [claim(), claim()]), [151, 150], 'the odd chip goes to the first');
+  assert.deepEqual(shares(100, [claim(), claim(), claim()]), [34, 33, 33]);
+  assert.deepEqual(shares(10, [claim(), claim(), claim()], 0.01), [3.34, 3.33, 3.33], 'a game played in cents');
+  assert.deepEqual(shares(300, [claim(200)]), [300], 'one winner takes it all, whatever the badge counts');
+  assert.deepEqual(shares(0, [claim(), claim()]), [0, 0]);
+  assert.equal(stated(900, [claim(450)]), undefined, 'half the pot is not the whole story');
+  assert.deepEqual(stated(900, [claim(450), claim(450)]), [450, 450]);
+});
+
+test('the dealer cuts a pot into exact piles, makes change, and loses nothing', () => {
+  const kinds = (amount: number, limit = 64) => piles(amount, limit).flatMap(({ kind, count }) => Array<number>(count).fill(kind));
+  const cents = (value: number) => Math.round(value * 100), value = (found: number[]) => cents(found.reduce((sum, kind) => sum + VALUES[kind]!, 0));
+  const cases: [number, number[]][] = [[900, [450, 450]], [500, [250, 250]], [700, [150, 550]], [301, [151, 150]], [10, [3.34, 3.33, 3.33]], [1000, [480, 480]], [12345, [4115, 4115, 4115]], [100, Array<number>(10).fill(10)], [2_500_000, [1_250_000, 1_250_000]]];
+  for (const [pot, amounts] of cases) {
+    const heap = kinds(pot), { cuts, left } = divide(heap, amounts), used = [...cuts.flatMap((cut) => cut.taken), ...left];
+    assert.deepEqual([...used].sort((a, b) => a - b), heap.map((_, index) => index), `${pot}: every chip of the pot goes to exactly one place`);
+    cuts.forEach((cut, index) => assert.equal(value(cut.taken.map((at) => heap[at]!)) + cents(worth(cut.change)), cents(amounts[index]!), `${pot}: pile ${index} is worth its share`));
+    if (new Set(amounts).size === 1) assert.equal(new Set(cuts.map((cut) => JSON.stringify([cut.taken.map((at) => heap[at]), cut.change]))).size, 1, `${pot}: equal shares are the same chips`);
+  }
 });

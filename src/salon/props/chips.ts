@@ -101,6 +101,7 @@ export class ChipField {
   }
   set(name: string, chips: ChipPose[]): void { if (chips.length) this.standing.set(name, chips); else this.standing.delete(name); this.dirty = true; }
   get(name: string): ChipPose[] { return this.standing.get(name) ?? []; }
+  names(): string[] { return [...this.standing.keys()]; }
   launch(flight: Flight): Flight { this.flights.add(flight); this.dirty = true; return flight; }
   land(flight: Flight): void { this.flights.delete(flight); this.dirty = true; }
   clear(): void { this.standing.clear(); this.flights.clear(); this.dirty = true; }

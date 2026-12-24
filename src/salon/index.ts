@@ -27,7 +27,7 @@ export function createSalon(options: SalonOptions): Salon { return new SalonScen
 /** The director is built before anyone has arrived, so its cues are passed on to whoever is there by then. */
 const castHooks = (crowd: () => Crowd | undefined, regard: Cast['regard']): Cast => ({
   regard,
-  pitch: (chair, delay) => crowd()?.pitch(chair, delay), street: (cards, delay, from) => crowd()?.street(cards, delay, from), gather: (delay) => crowd()?.gather(delay), push: (chair, delay) => crowd()?.push(chair, delay),
+  pitch: (chair, delay) => crowd()?.pitch(chair, delay), street: (cards, delay, from) => crowd()?.street(cards, delay, from), gather: (delay) => crowd()?.gather(delay), cut: (spots, delay, begin, beat) => crowd()?.cut(spots, delay, begin, beat), push: (chair, delay, from) => crowd()?.push(chair, delay, from),
   bet: (chair, delay, big) => crowd()?.bet(chair, delay, big), fold: (chair, delay) => crowd()?.fold(chair, delay), check: (chair, delay) => crowd()?.check(chair, delay), win: (chair, delay) => crowd()?.win(chair, delay), allIn: (chair, delay) => crowd()?.allIn(chair, delay), shuffle: (delay, length) => crowd()?.shuffle(delay, length), join: (chair) => crowd()?.join(chair), leave: (chair) => crowd()?.leave(chair),
 });
 
@@ -245,7 +245,7 @@ class SalonScene implements Salon {
   debug(): SalonDebug {
     const info = this.renderer?.info.render;
     return { ready: this.frames > 0, quality: this.tier.name, scale: this.governor.scale, frames: this.frames, fps: Math.round(1000 / this.average), calls: info?.calls ?? 0, triangles: info?.triangles ?? 0,
-      yaw: this.camera.rotation.y, pitch: this.camera.rotation.x, chips: this.director?.chips.count ?? 0, people: this.crowd?.count ?? 0, cards: (this.director?.boardCards().length ?? 0) + (this.director?.hero().length ?? 0), backlog: this.director?.show.backlog ?? 0, sound: this.speaker?.running ?? false, muted: this.prefs.muted, peel: this.peel };
+      yaw: this.camera.rotation.y, pitch: this.camera.rotation.x, chips: this.director?.chips.count ?? 0, people: this.crowd?.count ?? 0, cards: (this.director?.boardCards().length ?? 0) + (this.director?.hero().length ?? 0), backlog: this.director?.show.backlog ?? 0, sound: this.speaker?.running ?? false, muted: this.prefs.muted, peel: this.peel, piles: this.director?.counted() ?? {} };
   }
 
   dispose(): void {

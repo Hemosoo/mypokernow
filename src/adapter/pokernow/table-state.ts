@@ -22,6 +22,8 @@ export interface SeatState {
   betRect?: Rect;
   check: boolean;
   stack?: number;
+  /** The figure on the winner's badge beside the stack; below zero on a loser's. */
+  prize?: number;
   /** Face-down or face-up hole cards currently shown at the seat. */
   cards: Rect[];
   /** The player's clock has entered its warning phase. */
@@ -85,7 +87,8 @@ function readSeat(element: HTMLElement): SeatState | undefined {
   const plateElement = element.querySelector<HTMLElement>('.table-player-infos-ctn') ?? element;
   const betElement = element.querySelector<HTMLElement>('.table-player-bet-value');
   const stackElement = element.querySelector<HTMLElement>('.table-player-stack');
-  const check = Boolean(betElement?.classList.contains('check'));
+  const check = Boolean(betElement?.classList.contains('check')), badge = element.querySelector('.table-player-stack-prize'), figure = chipValue(badge);
+  const prize = figure !== undefined && badge!.classList.contains('red') ? -Math.abs(figure) : figure;
   const hand = element.querySelector<HTMLElement>('.table-player-cards:not(.hide-cards)');
   const held = hand ? Array.from(hand.querySelectorAll<HTMLElement>('.card-container')).filter((card) => { const rect = rectangle(card); return rect.width > 4 && rect.height > 4; }) : [];
   const cards = held.map(rectangle), profile = selectorProfiles.find((candidate) => candidate.id === 'pokernow')!;
@@ -101,7 +104,7 @@ function readSeat(element: HTMLElement): SeatState | undefined {
     allIn: /all\s*in/i.test(stackText),
     ...(betElement && !check ? { bet: chipValue(betElement) } : {}),
     ...(betElement ? { betRect: rectangle(betElement) } : {}),
-    check, stack: parseChips(stackText), cards,
+    check, stack: parseChips(stackText), ...(prize !== undefined ? { prize } : {}), cards,
     urgent: Boolean(element.querySelector('.time-to-talk .red')),
     ...(name ? { name } : {}), hand: held.map((card) => readVisibleIdentity(card, profile)),
   };
