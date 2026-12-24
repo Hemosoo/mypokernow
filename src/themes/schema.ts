@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Library, Street, Theme } from '../types';
 import { getPreset } from '../animation/registry';
 import { SHOWPIECE_UPGRADES } from '../animation/presets/showpiece';
-import { builtInThemes, DEFAULT_THEME_ID, defaultEffects, LEGACY_BUILT_IN, ROOMS_SINCE_V4, ROOMS_SINCE_V5, ROOMS_SINCE_V6, ROOMS_SINCE_V8, ROOMS_SINCE_V10, ROOMS_SINCE_V11, RETIRED_ROOMS, BUILT_IN_TIMESTAMP, CLASSIC_COLOURWAYS, builtInTheme, colourwayOf } from './defaults';
+import { builtInThemes, DEFAULT_THEME_ID, defaultEffects, fallbackTheme, LEGACY_BUILT_IN, ROOMS_SINCE_V4, ROOMS_SINCE_V5, ROOMS_SINCE_V6, ROOMS_SINCE_V8, ROOMS_SINCE_V10, ROOMS_SINCE_V11, RETIRED_ROOMS, BUILT_IN_TIMESTAMP, CLASSIC_COLOURWAYS, builtInTheme, colourwayOf } from './defaults';
 
 const hex = z.string().regex(/^#[0-9a-f]{6}$/i, 'Use a 6-digit colour code such as #1a7f4b');
 const asset = z.string().regex(/^asset:[a-zA-Z0-9-]{1,80}$/).optional();
@@ -44,7 +44,7 @@ export const themeSchema = z.object({
 const effectsSchema = z.object({ chips: z.boolean(), celebrations: z.boolean(), moments: z.boolean(), ambience: z.boolean(),
   winSize: z.enum(['quiet', 'balanced', 'loud']).default('balanced'), othersWins: z.boolean().default(true) }).strict();
 export const librarySchema = z.object({
-  version: z.literal(11),
+  version: z.literal(12),
   settings: z.object({ enabled: z.boolean(), reducedMotion: z.boolean(), speed: finite(0.25, 3), activeThemeId: z.string().min(1).max(100), effects: effectsSchema,
     favorites: z.array(z.string().regex(/^[a-z0-9.-]{1,80}$/)).max(64).default([]),
     recent: z.array(z.string().regex(/^[a-zA-Z0-9-]{1,100}$/)).max(12).default([]),
@@ -230,6 +230,17 @@ function retireLeftoverRooms(library: Loose): Loose {
   return { ...library, themes: kept, settings: { ...settings, ...(active ? { activeThemeId: active } : {}), ...(recent ? { recent } : {}), ...(favorites ? { favorites } : {}) } };
 }
 
+/**
+ * Version 12 puts The Salon at the top of the list and drops "In preview" from its
+ * description, unless its owner wrote their own. Which theme is in use does not change.
+ */
+function raiseSalon(library: Loose): Loose {
+  const themes = Array.isArray(library.themes) ? library.themes : [];
+  const isSalon = (theme: unknown): theme is Loose => isObject(theme) && theme.id === 'room-salon';
+  const salon = themes.filter(isSalon).map((theme) => typeof theme.description === 'string' && theme.description.endsWith(' In preview.') ? { ...theme, description: theme.description.replace(/ In preview\.$/, '') } : theme);
+  return { ...library, version: 12, themes: [...salon, ...themes.filter((theme) => !isSalon(theme))] };
+}
+
 export function migrateLibrary(value: unknown): unknown {
   let library = migrateLibraryV1(value);
   if (isObject(library) && library.version === 2 && Array.isArray(library.themes)) library = { ...library, version: 3, themes: library.themes.map(upgradeAssignments) };
@@ -241,6 +252,7 @@ export function migrateLibrary(value: unknown): unknown {
   if (isObject(library) && library.version === 8 && Array.isArray(library.themes)) library = refreshAnimeDeck(library);
   if (isObject(library) && library.version === 9 && Array.isArray(library.themes)) library = addNewRooms(retireLeftoverRooms(library), ROOMS_SINCE_V10, 10);
   if (isObject(library) && library.version === 10 && Array.isArray(library.themes)) library = addNewRooms(library, ROOMS_SINCE_V11, 11);
+  if (isObject(library) && library.version === 11 && Array.isArray(library.themes)) library = raiseSalon(library);
   return library;
 }
 
@@ -248,6 +260,6 @@ export function validateLibrary(value: unknown): Library {
   const library = librarySchema.parse(migrateLibrary(value)) as Library;
   library.themes = library.themes.map(validateTheme);
   if (new Set(library.themes.map((theme) => theme.id)).size !== library.themes.length) throw new Error('Duplicate theme IDs');
-  if (!library.themes.some((theme) => theme.id === library.settings.activeThemeId)) library.settings.activeThemeId = library.themes[0]!.id;
+  if (!library.themes.some((theme) => theme.id === library.settings.activeThemeId)) library.settings.activeThemeId = fallbackTheme(library.themes)!.id;
   return library;
 }

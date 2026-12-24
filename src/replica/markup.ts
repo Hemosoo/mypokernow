@@ -36,6 +36,8 @@ export interface ReplicaSeat {
   /** Remaining time as percentages of the action bar: [normal, bank]. */
   timer?: { normal: number; bank: number; red?: boolean };
   chat?: string;
+  /** The badges beside a plate: hands won, and buy-ins. */
+  badges?: { wins?: number; buys?: number };
 }
 
 export interface ReplicaDecisions {
@@ -52,6 +54,9 @@ export interface ReplicaState {
   /** Open seat positions rendered as "sit" placeholders. */
   openSeats?: number[];
   board: ReplicaCard[];
+  /** A second board (Double Board, or run twice). A card without a value is a place the page keeps empty. */
+  second?: ReplicaCard[];
+  bombPot?: boolean;
   pot: number;
   fullPot?: number;
   dealer?: number;
@@ -146,9 +151,11 @@ function seat(player: ReplicaSeat): VNode {
     children.push(h('p', 'status', `table-player-status-icon ${status[0]}`, status[1]!));
   }
   if (player.chat) children.push(h('p', 'chat', 'table-player-chat-message', player.chat));
-  children.push(h('div', 'signals', 'player-table-signals-container bottom'));
+  children.push(h('div', 'signals', 'player-table-signals-container bottom', [
+    ...(player.badges?.wins ? [h('span', 'wins', 'signal', [h('div', 'n', 'numbers-signal green', String(player.badges.wins))])] : []), ...(player.badges?.buys ? [h('span', 'buys', 'signal', [h('div', 'n', 'numbers-signal red', String(player.badges.buys))])] : []),
+  ]));
   const info: VNode[] = [
-    h('div', 'name', 'table-player-name', [h('span', 's', '', [h('a', 'a', '', player.name, { href: '#', target: '_blank' })])]),
+    h('div', 'name', 'table-player-name', [h('span', 's', 'table-player-name-text', player.name)]),
     h('p', 'stack', 'table-player-stack', stack),
   ];
   if (player.timer) {
@@ -158,7 +165,7 @@ function seat(player: ReplicaSeat): VNode {
     ]));
   }
   children.push(h('div', 'infos', 'table-player-infos-ctn', [h('div', 'c', 'infos-ctn-container', info)]));
-  const className = `table-player table-player-${player.position} ${player.deciding ? 'decision-current' : ''} ${player.winner ? 'winner' : ''} ${player.folded ? 'fold' : ''} ${player.you ? 'you-player' : ''} ${player.offline ? 'offline' : ''}`;
+  const className = `table-player table-player-${player.position} ${player.deciding ? 'decision-current' : ''} ${player.winner ? 'winner' : ''} ${player.folded ? 'fold' : ''} ${player.you ? 'you-player' : ''} ${player.offline ? 'offline' : ''} ${cards.length === 4 ? 'four-cards' : cards.length === 5 ? 'five-cards' : ''}`;
   return h('div', `seat-${player.id}`, className, children);
 }
 
@@ -198,12 +205,14 @@ function tree(state: ReplicaState): VNode[] {
   }
   const table: VNode[] = [
     h('div', 'pot', 'table-pot-size', [
+      ...(state.bombPot ? [h('div', 'bomb', 'bomb-pot-signal', 'Bomb Pot')] : []),
       h('div', 'main', 'main-value', [chips('value', state.pot)]),
       h('div', 'addon', `add-on-container ${state.fullPot !== undefined && state.fullPot !== state.pot ? '' : 'hidden'}`, [
         h('p', 'p', 'add-on', [h('small', 's', '', 'total'), chips('value', state.fullPot ?? state.pot)]),
       ]),
     ]),
     h('div', 'board', 'table-cards run-1', state.board.map((value, index) => card(`tc-${index}`, value, `big ${value.up ? 'up' : ''} ${value.hide ? 'semi-hide' : ''}`))),
+    ...(state.second ? [h('div', 'second', 'table-cards run-2', state.second.map((value, index) => card(`ts-${index}`, value, `big ${value.value ? '' : 'not-visible'} ${value.up ? 'up' : ''} ${value.hide ? 'semi-hide' : ''}`)))] : []),
     h('div', 'seats', 'seats', seats),
   ];
   const main: VNode[] = [

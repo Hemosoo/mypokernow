@@ -67,7 +67,7 @@ export class VisualDiffer {
     }
     // On the live table some seats sit out, so a deal is any even set of new hands;
     // the offline fixture keeps the stricter "every seat" rule.
-    const complete = snapshot.profile === 'pokernow' ? snapshot.holes.length % 2 === 0 : snapshot.holes.length === snapshot.seats.length * 2;
+    const complete = !snapshot.omaha && (snapshot.profile === 'pokernow' ? snapshot.holes.length % 2 === 0 : snapshot.holes.length === snapshot.seats.length * 2);
     // The site may reuse the same card elements for the next hand: a face that
     // changes to a different face before any board card is a new deal.
     const redealt = snapshot.profile === 'pokernow' && snapshot.board.length === 0 && previous.board.length === 0 && snapshot.holes.length >= 4 &&

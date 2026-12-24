@@ -242,6 +242,8 @@ ${inscription(table.inscription, cx, 636, 15, m)}
 </svg>`;
 }
 
+/** Where PokerNow stands the pot on its upright table (6.7rem, 10.95rem, 3.9 × 1.1rem of a table 28rem tall), in this artwork's units. */
+export const PORTRAIT_POT = { x: 205.6, y: 335.9, width: 119.6, height: 33.8 };
 export function portraitTableSvg(table: TableAppearance): string {
   const m = materials(table);
   const rect = (x: number, y: number, w: number, h: number, r: number, attrs: string) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" ${attrs}/>`;
@@ -271,7 +273,7 @@ ${rect(53, 78, 396, 656, 58, 'fill="none" stroke="#000" stroke-opacity=".6" stro
 ${table.motif === 'chrome' ? chromeRing((dx, dy, attrs) => rect(78 + dx, 104 + dy, 346 - dx * 2, 604 - dy * 2, 38, attrs), 0.55)
     : rect(78, 104, 346, 604, 38, `fill="none" stroke="${m.feltLine}" stroke-opacity=".28" stroke-width="1.1"`)}
 ${cardBoxes(67.5, 382, 74.5, 91.1, 6.6, 7, m)}
-${potWell(193, 309, 113, 35, m)}
+${potWell(PORTRAIT_POT.x, PORTRAIT_POT.y, PORTRAIT_POT.width, PORTRAIT_POT.height, m)}
 ${emblem(table.emblem, 251, table.inscription.trim() ? 612 : 622, 0.62, m)}
 ${inscription(table.inscription, 251, 654, 10, m)}
 </g>

@@ -242,10 +242,6 @@
      "map": "p3_head",
      "nor": "p3_head_n",
      "arm": "p3_head_r"
-    },
-    "opacity": {
-     "map": "p3_opacity",
-     "alpha": true
     }
    }
   },

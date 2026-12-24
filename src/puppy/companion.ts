@@ -63,6 +63,8 @@ interface Layout {
   table: Rect;
   cardH: number;
   occupied: Rect[];
+  /** Where the board will be, while it is empty: better left free, but nothing is hidden there yet. */
+  vacant: Rect | undefined;
   board?: Rect;
   pot?: Rect;
   hero?: SeatState;
@@ -252,7 +254,7 @@ export class PuppyCompanion implements Companion {
 
   table(state: TableState | undefined): void {
     if (!state || state.table.width < 50) { this.layout = undefined; this.rig.root.visible = false; return; }
-    const cardH = state.table.height * 0.21;
+    const upright = state.table.height > state.table.width, cardH = upright ? state.table.width * 0.171 : state.table.height * 0.21;
     const occupied: Rect[] = [];
     for (const seat of state.seats) {
       occupied.push(seat.plate);
@@ -260,12 +262,15 @@ export class PuppyCompanion implements Companion {
       for (const card of seat.cards) occupied.push(card);
     }
     if (state.potRect) occupied.push(state.potRect);
-    if (state.board) occupied.push({ ...state.board, height: Math.max(state.board.height, cardH) });
+    const middle = state.board && { ...state.board, height: Math.max(state.board.height, cardH) }, dealt = state.boardCount + (state.second?.length ?? 0) > 0;
+    if (middle && dealt) occupied.push(middle);
+    // An upright table has the game's name and blinds written under the board.
+    if (upright) occupied.push({ x: state.table.x + state.table.width * 0.3, y: state.table.y + state.table.height * 0.605, width: state.table.width * 0.4, height: state.table.height * 0.06 });
     const changed = !this.layout || Math.abs(this.layout.table.x - state.table.x) > 1 || Math.abs(this.layout.table.width - state.table.width) > 1 || Math.abs(this.layout.table.y - state.table.y) > 1;
-    this.layout = { table: state.table, cardH, occupied, board: state.board, pot: state.potRect, hero: state.seats.find((seat) => seat.you), seats: state.seats };
+    this.layout = { table: state.table, cardH, occupied, vacant: dealt ? undefined : middle, board: state.board, pot: state.potRect, hero: state.seats.find((seat) => seat.you), seats: state.seats };
     if (changed) { this.computeScale(); this.home = undefined; }
     if (this.resident) {
-      if (!this.home || (this.state === 'IDLE' && this.homeBlocked())) this.home = this.chooseHome();
+      if (!this.home || ((this.state === 'IDLE' || this.state === 'SLEEPING') && this.homeBlocked())) this.home = this.chooseHome();
       if (!this.placed && this.home) { this.at = { ...this.home }; this.heading = Math.PI / 2; this.placed = true; }
     } else if (!this.card) this.home = this.edge(this.at);
     this.rig.root.visible = this.presence > 0.01;
@@ -524,13 +529,29 @@ export class PuppyCompanion implements Companion {
 
   private blockedArea(at: Pt): number {
     const foot = this.footprint(at);
-    return (this.layout?.occupied ?? []).reduce((sum, rect) => sum + this.overlap(foot, rect), 0);
+    return (this.layout?.occupied ?? []).reduce((sum, rect) => sum + this.overlap(foot, rect), this.layout?.vacant ? this.overlap(foot, this.layout.vacant) * 0.2 : 0);
+  }
+  /** Whether something small, a bet or the pot, could not be read with the puppy standing here. */
+  private hides(at: Pt): boolean {
+    const foot = this.footprint(at), small = foot.width * foot.height * 0.5;
+    return (this.layout?.occupied ?? []).some((rect) => { const area = rect.width * rect.height; return area > 0 && area < small && this.overlap(foot, rect) > area * 0.2; });
   }
 
   private homeBlocked(): boolean {
     if (!this.home || !this.layout) return true;
     const foot = this.footprint(this.home);
-    return this.blockedArea(this.home) > foot.width * foot.height * 0.12;
+    return this.hides(this.home) || this.blockedArea(this.home) > foot.width * foot.height * 0.12;
+  }
+
+  /** A point of a search across the felt, in fractions of the table's box: an oval, or most of an upright table's length. */
+  private standing(across: number, down: number, reach: number): [number, number] | undefined {
+    const t = this.layout!.table, upright = t.height > t.width;
+    if (upright) return [0.24 + across * 0.52, 0.18 + down * 0.68];
+    // Two boards leave the middle full: the ends of the felt are the only clear ground, so reach further along it.
+    const two = (this.layout!.board?.height ?? 0) > this.layout!.cardH * 1.25, wide = two ? reach + 0.045 : reach;
+    // The widest clear ground is between the board and your own cards, so feet may stand nearer that rail than the others.
+    const u = across * 2 - 1, v = down * 2 - 1;
+    return u * u + v * v > 1.0001 ? undefined : [0.5 + u * wide, 0.48 + v * (v > 0 ? reach + 0.05 : reach)];
   }
 
   /**
@@ -544,12 +565,11 @@ export class PuppyCompanion implements Companion {
     let best: Pt | undefined, score = Infinity;
     for (let gx = 0; gx <= 12; gx++) {
       for (let gy = 0; gy <= 8; gy++) {
-        const fx = 0.16 + gx * (0.68 / 12), fy = 0.2 + gy * (0.66 / 8);
-        // Felt ellipse (centre .5,.47; radii .32,.33 of the table box), with a margin.
-        if (((fx - 0.5) / 0.27) ** 2 + ((fy - 0.48) / 0.27) ** 2 > 1) continue;
+        const spot = this.standing(gx / 12, gy / 8, 0.27); if (!spot) continue;
+        const [fx, fy] = spot;
         const candidate = { x: t.x + t.width * fx, y: t.y + t.height * fy };
         // Covering information costs far more than walking a little further from the middle.
-        const s = this.blockedArea(candidate) * 20 + dist(candidate, middle) * 0.6 + (this.home ? dist(candidate, this.home) * 0.25 : 0);
+        const s = this.blockedArea(candidate) * 20 + (this.hides(candidate) ? 1e7 : 0) + dist(candidate, middle) * 0.6 + (this.home ? dist(candidate, this.home) * 0.25 : 0);
         if (s < score) { score = s; best = candidate; }
       }
     }
@@ -564,11 +584,11 @@ export class PuppyCompanion implements Companion {
     let best = near, score = Infinity;
     for (let gx = 0; gx <= 16; gx++) {
       for (let gy = 0; gy <= 10; gy++) {
-        const fx = 0.14 + gx * (0.72 / 16), fy = 0.18 + gy * (0.68 / 10);
-        if (((fx - 0.5) / 0.29) ** 2 + ((fy - 0.48) / 0.29) ** 2 > 1) continue;
+        const spot = this.standing(gx / 16, gy / 10, 0.29); if (!spot) continue;
+        const [fx, fy] = spot;
         const candidate = { x: t.x + t.width * fx, y: t.y + t.height * fy };
         const blocked = this.blockedArea(candidate);
-        const s = (blocked > budget ? blocked * 20 : 0) + dist(candidate, near);
+        const s = (blocked > budget || this.hides(candidate) ? (blocked + budget) * 20 : 0) + dist(candidate, near);
         if (s < score) { score = s; best = candidate; }
       }
     }
@@ -645,6 +665,8 @@ export class PuppyCompanion implements Companion {
   }
 
   private setState(state: PuppyState): void {
+    // The table may have filled up during a performance: go back to somewhere that hides nothing now.
+    if (state !== this.state && this.resident && (state === 'IDLE' || state === 'RETURNING_TO_IDLE') && this.home && this.homeBlocked()) this.home = this.chooseHome();
     if (state === this.state) return;
     this.state = state;
     this.stateSince = performance.now();

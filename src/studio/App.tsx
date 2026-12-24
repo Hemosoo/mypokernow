@@ -5,7 +5,7 @@ import { liveTableSupported, type LiveTableHandle } from '../preview/LiveTable';
 import { loadLibrary, saveLibrary } from '../storage/library';
 import { resolveThemeAssets, saveAsset } from '../storage/assets';
 import { inspectRuntime, isExtensionStudio, type RuntimeInspection } from '../storage/diagnostics';
-import { CLASSIC_COLOURWAYS, builtInTheme, builtInThemes, createDefaultLibrary, createDefaultTheme, isBuiltIn, withColourway } from '../themes/defaults';
+import { CLASSIC_COLOURWAYS, builtInTheme, builtInThemes, createDefaultLibrary, createDefaultTheme, fallbackTheme, isBuiltIn, withColourway } from '../themes/defaults';
 
 const CLASSIC_ID = 'room-monte-carlo';
 import { exportTheme } from '../themes/transfer';
@@ -73,7 +73,7 @@ export function App() {
   /** Each theme as it was when the studio opened, for "revert" on themes the owner made. */
   const baselines = useRef(new Map<string, Theme>());
 
-  const activeTheme = library.themes.find((theme) => theme.id === library.settings.activeThemeId) ?? library.themes[0]!;
+  const activeTheme = library.themes.find((theme) => theme.id === library.settings.activeThemeId) ?? fallbackTheme(library.themes)!;
   const previewing = previewId && previewId !== activeTheme.id ? library.themes.find((theme) => theme.id === previewId) : undefined;
   const shown = previewing ?? activeTheme;
   const resolvedTheme = themeResolution?.source === shown ? themeResolution.theme : themeResolution?.theme;
@@ -329,7 +329,7 @@ export function App() {
     const remaining = library.themes.filter((theme) => theme.id !== id);
     if (!remaining.length) remaining.push(createDefaultTheme());
     setLibrary((current) => ({ ...current, themes: remaining, settings: { ...current.settings,
-      activeThemeId: current.settings.activeThemeId === id ? remaining[0]!.id : current.settings.activeThemeId,
+      activeThemeId: current.settings.activeThemeId === id ? fallbackTheme(remaining)!.id : current.settings.activeThemeId,
       recent: current.settings.recent.filter((item) => item !== id) } }));
     notify(`Deleted “${target.name}”.`, { label: 'Undo', run: undo });
   }
@@ -372,7 +372,7 @@ export function App() {
   function surpriseTheme() {
     const pick = <T,>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)]!;
     const palette = pick(PALETTES);
-    const look = pick(builtInThemes.filter((theme) => !theme.companion));
+    const look = pick(builtInThemes.filter((theme) => !theme.companion && !theme.scene));
     const now = new Date().toISOString();
     const effect = (item: Street) => { const options = presetsFor(item).filter((preset) => !preset.companion); return { preset: pick(options).id, parameters: {} }; };
     const theme: Theme = { ...structuredClone(look), id: uid(), name: nextName(`${palette.name} ${pick(['Lounge', 'Club', 'Room', 'Salon', 'Parlour'])}`), description: undefined, createdAt: now, updatedAt: now,

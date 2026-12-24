@@ -30,8 +30,10 @@ export interface Salon {
   table(state: TableState | undefined): void;
   /** Point the view (radians from rest, lean 0–1), for recordings and tests. */
   aim(yaw: number, pitch: number, lean?: number): void;
-  /** Stop the clock and move it on by hand, in steps of `dt` seconds, drawing only the last. For recordings and tests. */
-  step(dt: number, count?: number): void;
+  /** Stop the clock and move it on by hand, in steps of `dt` seconds, drawing only the last (or, without `show`, nothing). For recordings and tests. */
+  step(dt: number, count?: number, show?: boolean): void;
+  /** Every wrist and fingertip in the room, for tests. */
+  hands(): unknown;
   dispose(): void;
   /** Read-only state for tests and diagnostics. */
   debug(): SalonDebug;

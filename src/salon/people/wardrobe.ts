@@ -25,6 +25,6 @@ export async function dress(assets: Assets, manifest: PeopleManifest, person: Pe
     }),
   ]);
   const wardrobe = new Map(materials.map((material) => [material.name, material]));
-  model.traverse((node) => { const mesh = node as SkinnedMesh; if (mesh.isSkinnedMesh) { const old = mesh.material as MeshStandardMaterial; mesh.material = wardrobe.get(old.name.replace(/\.\d+$/, '')) ?? materials[0]!; old.dispose(); } });
+  model.traverse((node) => { const mesh = node as SkinnedMesh; if (mesh.isSkinnedMesh) { const old = mesh.material as MeshStandardMaterial; const worn = wardrobe.get(old.name.replace(/\.\d+$/, '')); if (worn) mesh.material = worn; else mesh.visible = false; /* left out on purpose: see BARE in art/salon/pack_people.py */ old.dispose(); } });
   return new Body(model, manifest);
 }

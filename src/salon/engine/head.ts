@@ -90,7 +90,7 @@ export class Head {
     const free = clamp(Math.hypot(this.yaw, this.pitch) / 0.35, 0, 1), pull = this.focusWeight * (1 - free);
     const { yaw: side, up, down } = Head.LIMITS;
     const yaw = soften(this.yaw - this.nudgeX * 0.15 * (1 - pull * 0.6) + this.lastFocus.yaw * pull, side);
-    const wanted = Head.REST.pitch - this.rise * 0.14 + this.pitch - this.nudgeY * 0.075 * (1 - pull * 0.6) + this.lastFocus.pitch * pull;
+    const wanted = Head.REST.pitch - this.rise * 0.21 + this.pitch - this.nudgeY * 0.075 * (1 - pull * 0.6) + this.lastFocus.pitch * pull;
     const pitch = wanted > 0 ? soften(wanted, up) : soften(wanted, down);
 
     // Eyes sit in front of the neck: turning the head carries them, which gives real parallax.
@@ -98,8 +98,8 @@ export class Head {
     const breath = Math.sin(t * 1.35) * 0.0022 + Math.sin(t * 0.43 + 1) * 0.0016, drift = Math.sin(t * 0.31) * 0.0024 + Math.sin(t * 0.173 + 2) * 0.0018;
     return {
       x: this.eye.x - Math.sin(yaw) * neck + drift + Math.sin(-yaw) * lean * 0.16,
-      y: this.eye.y + this.rise * 0.56 + Math.sin(pitch) * neck * 0.55 + breath - lean * 0.055,
-      z: this.eye.z + this.rise * 0.42 + (1 - Math.cos(yaw)) * neck - lean * 0.27 * Math.cos(yaw),
+      y: this.eye.y + this.rise * 0.79 + Math.sin(pitch) * neck * 0.55 + breath - lean * 0.055,
+      z: this.eye.z + this.rise * 0.56 + (1 - Math.cos(yaw)) * neck - lean * 0.27 * Math.cos(yaw),
       yaw: yaw + Math.sin(t * 0.27) * 0.0016, pitch: pitch + Math.sin(t * 0.39 + 0.6) * 0.0013, roll: -this.nudgeX * 0.004 + yaw * 0.012,
       fov: 66 - lean * 22,
     };
