@@ -38,6 +38,10 @@ export interface ReplicaSeat {
   chat?: string;
   /** The badges beside a plate: hands won, and buy-ins. */
   badges?: { wins?: number; buys?: number };
+  /** The emoji a player wears; `null` for the button you choose yours with. */
+  emoji?: string | null;
+  /** The chance of winning PokerNow shows once everyone is all in. */
+  odds?: number;
 }
 
 export interface ReplicaDecisions {
@@ -154,6 +158,8 @@ function seat(player: ReplicaSeat): VNode {
   children.push(h('div', 'signals', 'player-table-signals-container bottom', [
     ...(player.badges?.wins ? [h('span', 'wins', 'signal', [h('div', 'n', 'numbers-signal green', String(player.badges.wins))])] : []), ...(player.badges?.buys ? [h('span', 'buys', 'signal', [h('div', 'n', 'numbers-signal red', String(player.badges.buys))])] : []),
   ]));
+  if (player.emoji !== undefined) children.push(h('div', 'emoji', 'emoji-container', [player.emoji ? h('div', 'mood', 'emoji-mood', player.emoji) : h('button', 'pick', 'emoji-select-button', 'Emoji')]));
+  if (player.odds !== undefined) children.push(h('div', 'odds', 'win-odds-container', [h('p', 'n', 'win-odds', `${player.odds}%`)]));
   const info: VNode[] = [
     h('div', 'name', 'table-player-name', [h('span', 's', 'table-player-name-text', player.name)]),
     h('p', 'stack', 'table-player-stack', stack),

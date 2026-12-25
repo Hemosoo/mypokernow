@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Library, Street, Theme } from '../types';
 import { getPreset } from '../animation/registry';
 import { SHOWPIECE_UPGRADES } from '../animation/presets/showpiece';
-import { builtInThemes, DEFAULT_THEME_ID, defaultEffects, fallbackTheme, freshen, inHouseOrder, LEGACY_BUILT_IN, ROOMS_SINCE_V4, ROOMS_SINCE_V5, ROOMS_SINCE_V6, ROOMS_SINCE_V8, ROOMS_SINCE_V10, ROOMS_SINCE_V11, RETIRED_ROOMS, BUILT_IN_TIMESTAMP, CLASSIC_COLOURWAYS, builtInTheme, colourwayOf } from './defaults';
+import { BUILT_IN_TIMESTAMP, builtInTheme, builtInThemes, CLASSIC_COLOURWAYS, DEFAULT_THEME_ID, defaultEffects, fallbackTheme, FIXED_UNTIL_V13, freshen, inHouseOrder, LEGACY_BUILT_IN, RETIRED_ROOMS, ROOMS_SINCE_V10, ROOMS_SINCE_V11, ROOMS_SINCE_V4, ROOMS_SINCE_V5, ROOMS_SINCE_V6, ROOMS_SINCE_V8, wornColourway } from './defaults';
 
 const hex = z.string().regex(/^#[0-9a-f]{6}$/i, 'Use a 6-digit colour code such as #1a7f4b');
 const asset = z.string().regex(/^asset:[a-zA-Z0-9-]{1,80}$/).optional();
@@ -44,7 +44,7 @@ export const themeSchema = z.object({
 const effectsSchema = z.object({ chips: z.boolean(), celebrations: z.boolean(), moments: z.boolean(), ambience: z.boolean(),
   winSize: z.enum(['quiet', 'balanced', 'loud']).default('balanced'), othersWins: z.boolean().default(true) }).strict();
 export const librarySchema = z.object({
-  version: z.literal(12),
+  version: z.literal(13),
   settings: z.object({ enabled: z.boolean(), reducedMotion: z.boolean(), speed: finite(0.25, 3), activeThemeId: z.string().min(1).max(100), effects: effectsSchema,
     favorites: z.array(z.string().regex(/^[a-z0-9.-]{1,80}$/)).max(64).default([]),
     recent: z.array(z.string().regex(/^[a-zA-Z0-9-]{1,100}$/)).max(12).default([]),
@@ -156,7 +156,7 @@ function foldClassicRooms(library: Loose): Loose {
   // Untouched means never saved since it shipped and still exactly its shipped look; anything else is the owner's.
   const shipped = (theme: Loose): string | undefined => {
     if (theme.id === 'room-cat') { const cat = builtInTheme('room-cat')!; return JSON.stringify([theme.card, theme.table, theme.board, theme.animations]) === JSON.stringify([cat.card, cat.table, cat.board, cat.animations]) ? 'cat' : undefined; }
-    return colourwayOf(theme as unknown as Theme)?.id;
+    return wornColourway(theme.table)?.id;
   };
   const expected: Record<string, string> = { ...RETIRED_ROOMS, 'room-monte-carlo': 'emerald', 'room-cat': 'cat' };
   const untouched = (theme: unknown): theme is Loose => isObject(theme) && theme.updatedAt === BUILT_IN_TIMESTAMP && shipped(theme) === expected[String(theme.id)];
@@ -241,6 +241,24 @@ function raiseSalon(library: Loose): Loose {
   return { ...library, version: 12, themes: [...salon, ...themes.filter((theme) => !isSalon(theme))] };
 }
 
+/**
+ * Version 13: Classic, Neon and Chrome have no flop, turn or river of their own, so they now play a
+ * different one each hand, picked from what suits them. A street still on what the theme shipped with
+ * changes; any other effect, or a tuned one, is its owner's choice and stays.
+ */
+function surprise(theme: unknown): unknown {
+  if (!isObject(theme) || !isObject(theme.animations) || !['room-monte-carlo', 'room-neon', 'room-chrome'].includes(String(theme.id))) return theme;
+  const animations: Loose = { ...theme.animations }, streets = ['flop', 'turn', 'river'] as const;
+  const plays = (street: string, preset: string): boolean => {
+    const assigned = animations[street]; if (!isObject(assigned) || assigned.preset !== preset) return false;
+    const { parameters } = getPreset(preset)!; return Object.entries(isObject(assigned.parameters) ? assigned.parameters : {}).every(([key, value]) => parameters.find((schema) => schema.key === key)?.default === value);
+  };
+  // Classic in colours of its owner's own counts only if all three streets are still one colourway's set.
+  const shipped = theme.id === 'room-monte-carlo' ? FIXED_UNTIL_V13[wornColourway(theme.table)?.id ?? ''] ?? Object.values(FIXED_UNTIL_V13).find((set) => streets.every((street, index) => plays(street, set[index]!))) : FIXED_UNTIL_V13[String(theme.id)];
+  for (const [index, street] of streets.entries()) if (shipped && plays(street, shipped[index]!)) animations[street] = { preset: 'random', parameters: {} };
+  return { ...theme, animations };
+}
+
 export function migrateLibrary(value: unknown): unknown {
   let library = migrateLibraryV1(value);
   if (isObject(library) && library.version === 2 && Array.isArray(library.themes)) library = { ...library, version: 3, themes: library.themes.map(upgradeAssignments) };
@@ -253,6 +271,7 @@ export function migrateLibrary(value: unknown): unknown {
   if (isObject(library) && library.version === 9 && Array.isArray(library.themes)) library = addNewRooms(retireLeftoverRooms(library), ROOMS_SINCE_V10, 10);
   if (isObject(library) && library.version === 10 && Array.isArray(library.themes)) library = addNewRooms(library, ROOMS_SINCE_V11, 11);
   if (isObject(library) && library.version === 11 && Array.isArray(library.themes)) library = raiseSalon(library);
+  if (isObject(library) && library.version === 12 && Array.isArray(library.themes)) library = { ...library, version: 13, themes: library.themes.map(surprise) };
   return library;
 }
 

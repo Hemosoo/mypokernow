@@ -234,8 +234,8 @@ test('random mode chooses once per new event from compatible effects with defaul
   const env = environment(), originalRandom = Math.random;
   try {
     env.theme.animations.flop = { preset: 'random', parameters: {} };
-    const { presetsForStreet } = await import('../src/animation/registry');
-    const candidates = presetsForStreet('flop').filter((preset) => !preset.companion);
+    const { presetsForStreet, suits } = await import('../src/animation/registry');
+    const candidates = presetsForStreet('flop').filter((preset) => suits(preset, env.theme));
     let rolls = 0;
     Math.random = () => { rolls++; return 0; };
     const event = env.fixture();

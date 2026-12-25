@@ -5,6 +5,12 @@ import { dodge, spread, type Box, type Tag } from './spread';
 import { hudCss, ROOT, SCENE_ATTRIBUTE } from './css';
 
 const BLANK = { w: 80, wide: 80, h: 40, tall: 40, beside: 0, bet: 44 };
+/** Whether PokerNow's emoji holder has something to show: a picture, a character or your button to choose one. It is there, empty, for players without. */
+const wearsEmoji = (player: HTMLElement): boolean => {
+  const holder = player.querySelector<HTMLElement>('.emoji-container'); if (!holder?.offsetWidth) return false;
+  const parts = [holder, ...holder.querySelectorAll<HTMLElement>('*')].filter((part) => !part.closest('.emoji-selector-cotainer'));
+  return parts.some((part) => /^(img|svg|canvas|picture|button)$|-/i.test(part.localName) || [...part.childNodes].some((node) => node.nodeType === 3 && node.nodeValue!.trim()) || part.ownerDocument.defaultView!.getComputedStyle(part).backgroundImage !== 'none');
+};
 interface Pin { rule: CSSStyleRule; x: number; y: number; scale: number; hidden: boolean }
 export interface Anchors { head(chair: number): Vector3; bet(chair: number): Vector3; pot(): Vector3; /** The corners of the cards in the middle; none, no cards. */ board(): Vector3[] }
 
@@ -93,9 +99,10 @@ export class Plates {
       const ground = this.document.querySelector('#main-container')?.getBoundingClientRect(), left = Math.max(0, ground?.left ?? 0), right = Math.min(width, ground?.right ?? width); this.span = right - left > width * 0.4 ? { left, right } : { left: 0, right: width };
       for (const player of this.document.querySelectorAll<HTMLElement>('.table .table-player')) {
         const position = Number(/table-player-(\d+)/.exec(player.className)?.[1]), plate = player.querySelector<HTMLElement>('.table-player-infos-ctn, .table-player-seat-button'); if (!position || !plate) continue;
+        this.seats.get(position)?.rule.style.setProperty('--pnc-emoji', wearsEmoji(player) ? '1' : '0');
         const base = plate.offsetHeight, shown = !player.classList.contains('you-player') && player.querySelector('.table-player-cards:not(.hide-cards) .card-container.flipped') ? player.querySelector<HTMLElement>('.table-player-cards') : null, said = player.querySelector<HTMLElement>(shown ? '.player-hand-message-ctn' : '.table-player-status-icon,.player-hand-message-ctn'), extra = (shown?.offsetHeight ?? 0) + (said?.offsetHeight ?? 0);
-        if (player.classList.contains('you-player')) this.own = { w: plate.offsetWidth, h: base }; const badges = player.querySelector<HTMLElement>('.player-table-signals-container'), rem = badges?.offsetWidth ? parseFloat(this.document.defaultView!.getComputedStyle(this.document.documentElement).fontSize) || 16 : 0;
-        const w = Math.max(plate.offsetWidth, shown?.offsetWidth ?? 0); this.sizes.set(position, { w, wide: Math.max(w, said?.offsetWidth ?? 0), h: base, tall: base + extra, beside: badges?.offsetWidth ? plate.offsetWidth / 2 + rem * 0.3 + badges.offsetWidth : 0, bet: player.querySelector<HTMLElement>('.table-player-bet-value')?.offsetWidth ?? 44 });
+        if (player.classList.contains('you-player')) this.own = { w: plate.offsetWidth, h: base }; const side = Math.max(...[...player.querySelectorAll<HTMLElement>('.player-table-signals-container,.win-odds-container')].map((item) => item.offsetWidth), 0), rem = side ? parseFloat(this.document.defaultView!.getComputedStyle(this.document.documentElement).fontSize) || 16 : 0;
+        const w = Math.max(plate.offsetWidth, shown?.offsetWidth ?? 0); this.sizes.set(position, { w, wide: Math.max(w, said?.offsetWidth ?? 0), h: base, tall: base + extra, beside: side ? plate.offsetWidth / 2 + rem * 0.3 + side : 0, bet: player.querySelector<HTMLElement>('.table-player-bet-value')?.offsetWidth ?? 44 });
         this.seats.get(position)?.rule.style.setProperty('--pnc-half', `${plate.offsetWidth / 2}px`);
       }
       this.controls = this.around(width, height);

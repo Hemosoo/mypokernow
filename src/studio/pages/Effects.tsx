@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
-import { getPreset, type AnimationPreset } from '../../animation/registry';
+import { COMPANION_STAND_IN } from '../../animation/core/coordinator';
+import { getPreset, suits, type AnimationPreset } from '../../animation/registry';
 import { presetSpecies } from '../../animation/presets/puppy';
 import type { Street, TableMotif, WinSize } from '../../types';
 import {
@@ -38,13 +39,13 @@ export function EffectsPage({ studio }: { studio: Studio }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [available, filter, favorites, query, sort]);
   const detail = getPreset(focused && available.some((preset) => preset.id === focused) ? focused : shuffle ? '' : assignment.preset);
-  const pool = available.filter((preset) => favorites.includes(preset.id) && !preset.companion);
+  const fitting = available.filter((preset) => suits(preset, theme)), pool = fitting.filter((preset) => favorites.includes(preset.id));
 
   const chooseStreet = (item: Street): void => { setWinTab(false); setFocused(undefined); studio.setStreet(item); studio.playStreet(item); };
   const setShuffle = (on: boolean): void => {
     const current = theme.animations[street].preset;
     if (on && current !== 'random') before.current[street] = current;
-    studio.equipPreset(on ? 'random' : before.current[street] ?? available.find((preset) => !preset.companion)?.id ?? 'random', street);
+    studio.equipPreset(on ? 'random' : before.current[street] ?? COMPANION_STAND_IN[street], street);
   };
   const tryOn = (preset: AnimationPreset): void => { setFocused(preset.id); studio.tryPreset(preset.id, street); };
   const equip = (preset: AnimationPreset): void => { setFocused(preset.id); studio.equipPreset(preset.id, street); studio.playStreet(street); };
@@ -72,7 +73,7 @@ export function EffectsPage({ studio }: { studio: Studio }) {
 
     <div className="shuffle-line">
       <Icon name="shuffle" size={18} />
-      <span><b>Shuffle the {streetLower(street)}</b><small>{pool.length ? `A random pick from your ${pool.length} favorite${pool.length === 1 ? '' : 's'}, each hand` : 'A random effect each hand. Heart effects to choose the pool.'}</small></span>
+      <span><b>Shuffle the {streetLower(street)}</b><small>{pool.length ? `A random pick from your ${pool.length} favorite${pool.length === 1 ? '' : 's'}, each hand` : 'A different effect each hand, from those that suit this theme. Heart some to choose from those.'}</small></span>
       <Toggle label={`Shuffle the ${streetLower(street)}`} checked={shuffle} onChange={setShuffle} />
     </div>
 
@@ -99,7 +100,7 @@ export function EffectsPage({ studio }: { studio: Studio }) {
     {detail ? <EffectDetail preset={detail} studio={studio} equipped={assignment.preset === detail.id} onTry={() => tryOn(detail)} onEquip={() => equip(detail)} />
       : <div className="fx-detail"><div className="fx-detail-main"><div className="fx-detail-art shuffle-art"><Icon name="shuffle" size={26} /></div>
         <div><span className="eyebrow">{streetShort(street)} · Shuffle</span><h3>A different effect each hand</h3>
-          <p>{pool.length ? `Picks from your ${pool.length} hearted effects that suit the ${streetLower(street)}.` : `Picks from every effect that suits the ${streetLower(street)}. Companion effects are never picked; choose those on purpose.`}</p></div></div></div>}
+          <p>{pool.length ? `Picks from your ${pool.length} hearted effect${pool.length === 1 ? '' : 's'} that suit${pool.length === 1 ? 's' : ''} this theme’s ${streetLower(street)}.` : `Picks from the ${fitting.length} effects that suit this theme’s ${streetLower(street)}: ${fitting.map(presetName).join(', ')}.`}</p></div></div></div>}
     </>}
   </div>;
 }

@@ -134,7 +134,7 @@ class SalonScene implements Salon {
     this.undo.push(() => this.view.removeEventListener('resize', resize), () => this.options.document.removeEventListener('visibilitychange', visible));
     this.draw(0.016);
     this.plates.show();
-    this.menu = new Menu(this.options.document, this.prefs, { change: (next) => this.prefer(next), straighten: () => this.head?.reset(), tier: () => this.tier.name });
+    this.menu = new Menu(this.options.document, this.prefs, { change: (next) => this.prefer(next), straighten: () => this.head?.reset(), tier: () => this.tier.name, ...(this.options.onReport ? { report: this.options.onReport } : {}) });
     this.options.onReady();
     if (!this.options.document.hidden) this.run();
   }

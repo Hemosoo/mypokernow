@@ -91,8 +91,10 @@ try {
   const t=performance.now();while(performance.now()-t<6000){const v=tile.querySelector('video');if(v&&v.readyState>=2&&v.currentTime>0)return v.videoWidth;await new Promise(r=>setTimeout(r,100));}const v=tile.querySelector('video');return v?'video '+v.readyState+' '+(v.error&&v.error.code)+' '+v.currentSrc:'no video';})()`);
  assert.ok(typeof clip==='number'&&clip>0,'A hovered effect card plays its clip: '+clip);
  await evaluate(`document.querySelectorAll('.event-tab')[2].click()`);await sleep(200);
- await evaluate(`document.querySelector('[aria-label="Shuffle the turn"]').click()`);
+ // Classic starts on Shuffle. Switched off here, which has to survive the reload below.
  assert.equal(await evaluate(`document.querySelector('[aria-label="Shuffle the turn"]').getAttribute('aria-checked')`),'true');
+ await evaluate(`document.querySelector('[aria-label="Shuffle the turn"]').click()`);await sleep(150);
+ assert.equal(await evaluate(`document.querySelector('[aria-label="Shuffle the turn"]').getAttribute('aria-checked')`),'false');
  await evaluate(`document.querySelector('[aria-label="Replay animation"]').click()`);
  await sleep(250);
  await until(`!document.querySelector('[aria-label="Pause animation"]')`,12000);
@@ -167,20 +169,28 @@ try {
  await evaluate(`${puppyCard}.dispatchEvent(new MouseEvent('mouseout',{bubbles:true,relatedTarget:document.body}))`);await sleep(200);
  assert.equal(await evaluate(`document.querySelectorAll('.thumb-live').length`),0,'Moving away ends it');
  await evaluate(`document.querySelector('[aria-label="Use Classic"]').click()`);await sleep(400);
- await call('Page.reload');await until('document.querySelectorAll(".rail-item").length===7');await evaluate(effectsTab);await until('document.querySelectorAll(".fx-card").length>0');await sleep(300);
- // Reload selects the studio's initial street, so return to the saved shuffled turn.
+ await call('Page.reload');await until('document.querySelectorAll(".rail-item").length===8');await evaluate(effectsTab);await until('document.querySelectorAll(".fx-card").length>0');await sleep(300);
+ // Reload selects the studio's initial street, so return to the turn, saved with Shuffle off.
  await evaluate(`document.querySelectorAll('.event-tab')[2].click()`);await sleep(150);
- assert.equal(await evaluate(`document.querySelector('[aria-label="Shuffle the turn"]').getAttribute('aria-checked')`),'true');
+ assert.equal(await evaluate(`document.querySelector('[aria-label="Shuffle the turn"]').getAttribute('aria-checked')`),'false');
  const screenshot=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});await writeFile('artifacts/studio.png',Buffer.from(screenshot.data,'base64'));
  // Settings persist and survive a reload of the standalone development studio.
  const settingsTab=go('Settings');
  await evaluate(settingsTab);await sleep(150);
  await evaluate(`document.querySelector('[aria-label="Reduced motion"]').click()`);await sleep(600);
- await call('Page.reload');await until('document.querySelectorAll(".rail-item").length===7');await sleep(500);
+ await call('Page.reload');await until('document.querySelectorAll(".rail-item").length===8');await sleep(500);
  await evaluate(settingsTab);await sleep(150);
  assert.equal(await evaluate(`document.querySelector('[aria-label="Reduced motion"]').getAttribute('aria-checked')`),'true');
  await call('Emulation.setDeviceMetricsOverride',{width:1100,height:900,deviceScaleFactor:1,mobile:false});await sleep(200);
  assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth'),'Small desktop horizontal overflow');
+ // A report reads this browser, and fits a small window without pushing its button out of reach.
+ await evaluate(go('Report'));await until(`document.querySelector('.report-dialog pre')?.textContent.includes('Graphics: ')`);
+ console.log('Report details:',await evaluate(`document.querySelector('.report-dialog pre').textContent`));
+ for(const [width,height] of [[1100,900],[390,700]]){
+  await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});await sleep(200);
+  assert.deepEqual(await evaluate(`(()=>{const box=document.querySelector('.report-dialog').getBoundingClientRect(),button=document.querySelector('.report-dialog .button-row .primary-button');button.scrollIntoView({block:'nearest'});const at=button.getBoundingClientRect();return [box.left>=0&&box.right<=innerWidth,at.bottom<=innerHeight&&at.top>=0,document.documentElement.scrollWidth<=innerWidth];})()`),[true,true,true],`The report window fits ${width}×${height}`);
+ }
+ await call('Emulation.setDeviceMetricsOverride',{width:1100,height:900,deviceScaleFactor:1,mobile:false});await evaluate(`document.querySelector('.report-dialog [aria-label="Close"]').click()`);
  await call('Page.navigate',{url:base+'/dist/preview.html'});
  await until('!!globalThis.__pncReplica');
  await sleep(400);
@@ -215,8 +225,23 @@ try {
  for(const room of flat){await pick(room);await sleep(200);assert.deepEqual(await row(),narrow,`${room} leaves room for what is beside the table`);}
  await call('Emulation.setDeviceMetricsOverride',{width:1100,height:900,deviceScaleFactor:1,mobile:false});await pick('room-salon');await until(`document.documentElement.getAttribute('data-pnc-scene')==='salon'`,30000);
  assert.ok(through.cards>0,'The page keeps its own cards');assert.equal(through.showing,0,'No flat card shows through the Salon');
- // A split pot: the dealer cuts it into a pile for each winner before anything is pushed, and the chips add up at every point.
  await until('!!globalThis.__pncReplica.salon()?.ready',30000);
+ // The emoji a player wears belongs to their plate, whatever PokerNow draws it with, and so does the button for yours; its list opens in view, at full size. The chances once everyone is all in stand clear of the badges.
+ const emoji=await evaluate(`(async()=>{const R=globalThis.__pncReplica,C=R.scenario,kept=structuredClone(C.state),settle=async()=>{await new Promise(r=>setTimeout(r,80));R.step(1/30,45);};C.stop();
+  const you=C.state.seats.find(seat=>seat.you),others=C.state.seats.filter(seat=>!seat.you).slice(0,4),wear=['\u{1F418}','x','x',''];others.forEach((seat,i)=>{seat.emoji=wear[i];seat.badges={wins:51,buys:2};seat.odds=64;});others[3].emoji=undefined;you.emoji=null;C.render();
+  const at=seat=>document.querySelector('.table-player-'+seat.position),mood=seat=>at(seat).querySelector('.emoji-mood');
+  mood(others[1]).innerHTML='<img alt="" style="width:1.5rem;height:1.5rem" src="data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA=">';mood(others[2]).innerHTML='<span><span style="display:inline-block;width:1.5rem;height:1.5rem;background-image:linear-gradient(red,blue)"></span></span>';
+  at(others[3]).insertAdjacentHTML('beforeend','<div class="emoji-container"><div class="emoji-mood"></div></div>');await settle();
+  const box=el=>el.getBoundingClientRect(),within=(a,b)=>a.left>=b.left-1&&a.right<=b.right+1&&a.top>=b.top-1&&a.bottom<=b.bottom+1,apart=(a,b)=>a.right<=b.left+1||b.right<=a.left+1||a.bottom<=b.top+1||b.bottom<=a.top+1;
+  const worn=[you,...others.slice(0,3)].map(seat=>{const el=at(seat),holder=box(el.querySelector('.emoji-container')),range=document.createRange();range.selectNodeContents(el.querySelector('.table-player-name'));return within(holder,box(el.querySelector('.table-player-infos-ctn')))&&holder.right<=range.getBoundingClientRect().left+2;});
+  const pad=seat=>parseFloat(getComputedStyle(at(seat).querySelector('.table-player-infos-ctn')).paddingLeft),odds=others.map(seat=>apart(box(at(seat).querySelector('.win-odds')),box(at(seat).querySelector('.player-table-signals-container')))&&apart(box(at(seat).querySelector('.win-odds')),box(at(seat).querySelector('.table-player-infos-ctn'))));
+  const bar=document.querySelector('.replica-toolbar');bar.style.visibility='hidden';const pick=at(you).querySelector('.emoji-select-button'),middle=box(pick),hit=document.elementFromPoint(middle.left+middle.width/2,middle.top+middle.height/2)===pick;
+  const rem=parseFloat(getComputedStyle(document.documentElement).fontSize),list=document.createElement('div');list.className='emoji-selector-cotainer';list.style.cssText='position:absolute;z-index:7;height:16.4rem;width:13rem;top:-16.7rem;left:-3rem;background:#fff';at(you).querySelector('.emoji-container').append(list);await settle();
+  const open=box(list),plateTop=box(at(you).querySelector('.table-player-infos-ctn')).top,inView=open.left>=0&&open.top>=0&&open.right<=innerWidth&&open.bottom<=plateTop+rem*0.3,full=Math.abs(open.width/rem-13)<0.1,reach=document.elementFromPoint(open.left+open.width/2,open.top+open.height/2)===list;
+  list.remove();at(others[3]).querySelector('.emoji-container').remove();bar.style.visibility='';const result={worn,blank:pad(others[3])<pad(others[0]),odds,hit,inView,full,reach};Object.assign(C.state,kept);C.render();return result;})()`);
+ console.log('Emoji in the Salon:',emoji);
+ assert.deepEqual(emoji,{worn:[true,true,true,true],blank:true,odds:[true,true,true,true],hit:true,inView:true,full:true,reach:true},'The emoji is part of the plate');
+ // A split pot: the dealer cuts it into a pile for each winner before anything is pushed, and the chips add up at every point.
  const split=await evaluate(`(async()=>{const R=globalThis.__pncReplica,C=R.scenario,kept=structuredClone(C.state),turn=()=>new Promise(r=>setTimeout(r,80)),piles=()=>R.salon().piles,cut={};
   C.stop();Object.assign(C.state,{pot:900,board:C.state.board});for(const seat of C.state.seats)Object.assign(seat,{bet:undefined,winner:false,gained:undefined});C.render();await turn();R.step(1/30,120);const before=piles();
   C.state.pot=0;for(const [index,share] of [[0,150],[2,750]]){const seat=C.state.seats[index];seat.winner=true;seat.gained=share;seat.stack+=share;}C.render();await turn();

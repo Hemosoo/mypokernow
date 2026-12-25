@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { EffectSettings, WinSize } from '../../types';
+import { VERSION } from '../../version';
 import { SHORTCUTS } from '../CommandMenu';
 import type { Studio } from '../studio-types';
 import { Icon, Kbd, Range, Section, Segmented, Setting, Toggle } from '../ui';
@@ -86,6 +87,14 @@ export function SettingsPage({ studio }: { studio: Studio }) {
           <button type="button" className="ghost-button" onClick={() => setConfirm(false)}>Cancel</button></span>
           : <button type="button" className="secondary-button" onClick={() => setConfirm(true)}>Reset…</button>}
       </Setting>
+    </Section>
+
+    <Section title="Help" note="Reports open on GitHub, filled in and ready to send. Nothing is sent until you press the button there.">
+      <div className="button-row">
+        <button type="button" className="secondary-button" onClick={() => studio.openReport('problem')}><Icon name="flag" size={15} />Report a problem</button>
+        <button type="button" className="secondary-button" onClick={() => studio.openReport('idea')}><Icon name="spark" size={15} />Suggest an idea</button>
+      </div>
+      <p className="hint">Version {VERSION}</p>
     </Section>
 
     <Section title="Keyboard shortcuts">

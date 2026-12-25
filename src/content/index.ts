@@ -8,9 +8,10 @@ import type { Library, Theme } from '../types';
 import type { CompanionModule } from '../puppy/types';
 import type { PreferenceStore } from '../salon/preferences';
 import type { SalonModule } from '../salon/types';
+import { keepProblems, noteProblem, problemStore } from '../support/problems';
+import { VERSION } from '../version';
 import { salonNotice, showNotice } from './notice';
 
-const VERSION = '0.3.2';
 const globals = globalThis as typeof globalThis & { __pncCleanup?: () => void };
 globals.__pncCleanup?.();
 
@@ -29,6 +30,8 @@ function publish(state: RuntimeState, reason: string, layout: ObservedLayout = i
   void chrome.runtime.sendMessage({ type: 'pnc.runtime.status', status }).catch(() => {});
 }
 
+let stopNotes = (): void => {};
+try { stopNotes = keepProblems(window, chrome.runtime.getURL(''), problemStore()); } catch { /* The extension was updated under this tab. */ }
 let fontBase: string | undefined;
 try { fontBase = chrome.runtime.getURL('fonts'); } catch { fontBase = undefined; }
 // The 3D puppy is a separate module, fetched from the extension only on a Puppy table.
@@ -40,8 +43,13 @@ try { salonAssets = chrome.runtime.getURL('salon').replace(/\/$/, ''); } catch {
 // Sound and graphics belong to this computer, so they are kept beside the theme library, not in it.
 const SALON_KEY = 'pnc.salon';
 const salonPreferences: PreferenceStore = { read: async () => (await chrome.storage.local.get(SALON_KEY))[SALON_KEY], write: (value) => { void chrome.storage.local.set({ [SALON_KEY]: value }).catch(() => {}); } };
-const runtime = new Runtime({ document, fontBase, onStatus: publish, loadCompanion, loadSalon, salonAssets, salonPreferences, onSalon: (state, reason) => {
-  if (state === 'off') return; clearNotice(); salonWarning = state === 'failed' ? salonNotice(reason ?? '') : '';
+/** Open the studio at its report window. A tab from before an update has lost its extension, and only a refresh brings it back. */
+function report(): void {
+  try { void chrome.runtime.sendMessage({ type: 'pnc.report.open' }).catch(() => {}); }
+  catch { clearNotice(); clearNotice = showNotice(document, 'The extension was updated while this table was open. Refresh the page, then try again.'); }
+}
+const runtime = new Runtime({ document, fontBase, onStatus: publish, loadCompanion, loadSalon, salonAssets, salonPreferences, onReport: report, onSalon: (state, reason) => {
+  if (state === 'off') return; if (state === 'failed') noteProblem('The Salon could not open.', reason); clearNotice(); salonWarning = state === 'failed' ? salonNotice(reason ?? '') : '';
   if (salonWarning) clearNotice = showNotice(document, salonWarning);
 } });
 
@@ -97,6 +105,7 @@ function cleanup(): void {
   unsubscribe();
   clearNotice();
   runtime.dispose();
+  stopNotes();
   chrome.runtime.onMessage.removeListener(probe);
   window.removeEventListener('pagehide', pagehide);
   window.removeEventListener('pageshow', pageshow);

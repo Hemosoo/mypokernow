@@ -1,3 +1,4 @@
+import { noteProblem } from '../../support/problems';
 import type { VisualEvent } from '../../types';
 import { VisualDiffer } from './diff';
 import { OWNED_SELECTOR } from './selectors';
@@ -160,7 +161,8 @@ export class PokerNowAdapter {
       this.last = next;
       this.options.onSnapshot?.(next);
       for (const event of this.differ.observe(next)) this.options.onEvent(event);
-    } catch {
+    } catch (error) {
+      noteProblem('The table could not be read.', error);
       this.options.onInvalidate?.();
       this.options.onPresentation?.(undefined);
       this.options.onTable?.(undefined);

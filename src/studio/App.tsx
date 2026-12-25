@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { presets, getPreset } from '../animation/registry';
+import { presets, getPreset, suits } from '../animation/registry';
 import type { PreviewHandle } from '../preview/PreviewTable';
 import { liveTableSupported, type LiveTableHandle } from '../preview/LiveTable';
 import { loadLibrary, saveLibrary } from '../storage/library';
@@ -10,7 +10,9 @@ import { CLASSIC_COLOURWAYS, builtInTheme, builtInThemes, createDefaultLibrary, 
 const CLASSIC_ID = 'room-monte-carlo';
 import { exportTheme } from '../themes/transfer';
 import { explain, importThemeText } from '../themes/ai';
+import { ReportDialog } from './Report';
 import { ImportDialog, SimpleHome, Welcome } from './Simple';
+import type { ReportKind } from '../support/report';
 import type { CompanionAction, Library, Street, Theme } from '../types';
 import { PALETTES, STREETS, assignmentLabel, presetName, presetsFor, streetLower } from './catalog';
 import { CommandMenu, ShortcutSheet, type Command } from './CommandMenu';
@@ -60,6 +62,8 @@ export function App() {
   const [checkingConnection, setCheckingConnection] = useState(false);
   const [menu, setMenu] = useState(false);
   const [sheet, setSheet] = useState(false);
+  // The Salon's menu at the table opens the studio straight at the report window.
+  const [report, setReport] = useState<ReportKind | null>(() => (window.location.hash === '#report' ? 'problem' : null));
   const [panelWidths, setPanelWidths] = useState<Partial<Record<Page, number>>>(() => store.read(PANEL_KEY, {}));
   const [collapsed, setCollapsed] = useState(false);
   const [previewMode] = useState<'live' | 'lab'>(() => (liveTableSupported() ? 'live' : 'lab'));
@@ -83,6 +87,8 @@ export function App() {
   // Read by playback started from a timer, after a page change has mounted the stage.
   const stageOn = useRef(withStage);
   stageOn.current = withStage;
+
+  useEffect(() => { if (window.location.hash === '#report') window.history.replaceState(null, '', window.location.pathname + window.location.search); }, []);
 
   /* ---------------------------------------------------------- persistence */
   useEffect(() => {
@@ -374,7 +380,7 @@ export function App() {
     const palette = pick(PALETTES);
     const look = pick(builtInThemes.filter((theme) => !theme.companion && !theme.scene));
     const now = new Date().toISOString();
-    const effect = (item: Street) => { const options = presetsFor(item).filter((preset) => !preset.companion); return { preset: pick(options).id, parameters: {} }; };
+    const effect = (item: Street) => { const options = presetsFor(item).filter((preset) => suits(preset, look)); return { preset: pick(options).id, parameters: {} }; };
     const theme: Theme = { ...structuredClone(look), id: uid(), name: nextName(`${palette.name} ${pick(['Lounge', 'Club', 'Room', 'Salon', 'Parlour'])}`), description: undefined, createdAt: now, updatedAt: now,
       table: { ...look.table, feltColor: palette.felt, railColor: palette.rail, trimColor: palette.trim, backgroundColor: palette.room, motif: look.table.motif },
       card: { ...look.card, backColor: palette.back, aura: { ...look.card.aura, color: palette.trim } },
@@ -418,7 +424,7 @@ export function App() {
     useColourway, exportTheme: (id) => { void downloadTheme(id); }, openImport: () => setImportOpen(true), surpriseTheme,
     uploadImage: (target) => (target === 'back' ? uploadBackInput : uploadTableInput).current?.click(),
     companionAct, notify, extensionContext, inspection, checkingConnection, checkConnection: () => { void checkConnection(); },
-    resetEverything, openShortcuts: () => setSheet(true),
+    resetEverything, openShortcuts: () => setSheet(true), openReport: setReport,
   };
 
   /* ---------------------------------------------------------- commands and keys */
@@ -432,6 +438,8 @@ export function App() {
     { id: 'surprise', group: 'Actions', title: 'Surprise me: a random new theme', icon: 'dice', run: surpriseTheme },
     { id: 'export', group: 'Actions', title: `Export “${activeTheme.name}”`, icon: 'download', run: () => { void downloadTheme(activeTheme.id); } },
     { id: 'import', group: 'Actions', title: 'Import a theme', icon: 'upload', run: () => importInput.current?.click() },
+    { id: 'report', group: 'Actions', title: 'Report a problem', icon: 'flag', keywords: 'bug help support feedback broken error contact', run: () => setReport('problem') },
+    { id: 'idea', group: 'Actions', title: 'Suggest an idea', icon: 'flag', keywords: 'feedback request feature support contact', run: () => setReport('idea') },
     { id: 'shortcuts', group: 'Actions', title: 'Keyboard shortcuts', icon: 'keyboard', keys: '?', run: () => setSheet(true) },
     ...presets.map((preset): Command => {
       const target = preset.supportedEvents.includes(street) ? street : preset.supportedEvents[0]!;
@@ -459,7 +467,7 @@ export function App() {
     if (mod && event.key.toLowerCase() === 'k') { event.preventDefault(); setMenu((value) => !value); return; }
     if (mod && !typing && event.key.toLowerCase() === 'z') { event.preventDefault(); if (event.shiftKey) redo(); else undo(); return; }
     if (mod && !typing && event.key.toLowerCase() === 'y') { event.preventDefault(); redo(); return; }
-    if (menu || sheet || mod || event.altKey || typing || target?.closest?.('[role="slider"], [role="menu"]')) return;
+    if (menu || sheet || report || importOpen || mod || event.altKey || typing || target?.closest?.('[role="slider"], [role="menu"]')) return;
     const key = event.key;
     if (key === '/') { event.preventDefault(); setMenu(true); }
     else if (key === '?') { event.preventDefault(); setSheet(true); }
@@ -510,6 +518,7 @@ export function App() {
   const overlays = <>
     {mode === undefined && !loadFailed && <Welcome studio={studio} onChoose={(choice) => setting('mode', choice)} />}
     {importOpen && <ImportDialog onClose={() => setImportOpen(false)} onFile={() => importInput.current?.click()} onText={importText} />}
+    {report && loaded && <ReportDialog studio={studio} kind={report} onClose={() => setReport(null)} />}
     {notice && <div className="toast" role="status" key={notice.at}><p>{notice.message}</p>
       {notice.action && <button type="button" className="toast-action" onClick={() => { notice.action!.run(); setNotice(null); }}>{notice.action.label}</button>}
       <button type="button" className="icon-button" onClick={() => setNotice(null)} aria-label="Dismiss notification"><Icon name="close" size={15} /></button></div>}
@@ -521,7 +530,7 @@ export function App() {
     <TopBar studio={studio} saveStatus={saveStatus} canUndo={history.current.past.length > 0} canRedo={history.current.future.length > 0}
       onUndo={undo} onRedo={redo} onSearch={() => setMenu(true)} />
     <div className="workspace">
-      <Rail page={page} onGo={goTo} onShortcuts={() => setSheet(true)} />
+      <Rail page={page} onGo={goTo} onShortcuts={() => setSheet(true)} onReport={() => setReport('problem')} />
       {loadFailed && <div className="recovery-banner" role="alert"><div><strong>Your saved workspace could not be opened.</strong><p>Defaults are shown. Restore them to start saving again.</p></div>
         <button type="button" className="primary-button" onClick={() => { setLibrary(createDefaultLibrary()); setLoadFailed(false); notify('A fresh local workspace is ready.'); }}>Restore defaults</button></div>}
       {withStage ? <main className={`split ${collapsed ? 'collapsed' : ''}`} style={{ '--panel-w': `${panelWidth}px` } as CSSProperties}>

@@ -1,3 +1,4 @@
+import { noteProblem } from '../support/problems';
 import { PokerNowAdapter } from '../adapter/pokernow';
 import { describeUnsupported, inspectLayout, type ObservedLayout } from '../adapter/pokernow/diagnostics';
 import { AnimationCoordinator, warmArtwork, type AnimationHandle } from '../animation/core/coordinator';
@@ -50,6 +51,8 @@ export interface RuntimeOptions {
   salonAssets?: string;
   /** Where the Salon keeps its own settings (sound, graphics). */
   salonPreferences?: PreferenceStore;
+  /** Offers a way to report a problem from inside the room. */
+  onReport?(): void;
   onSalon?(state: 'loading' | 'ready' | 'failed' | 'off', detail?: string): void;
 }
 
@@ -179,13 +182,13 @@ export class Runtime {
     this.salonModule ??= this.options.loadSalon();
     this.salonModule.then((module) => {
       if (this.disposed || revision !== this.salonRevision || this.theme?.scene !== 'salon' || this.salon) return;
-      const salon = module.createSalon({ document: this.options.document, assets, onFail: failed, ...(this.options.salonPreferences ? { preferences: this.options.salonPreferences } : {}),
+      const salon = module.createSalon({ document: this.options.document, assets, onFail: failed, ...(this.options.salonPreferences ? { preferences: this.options.salonPreferences } : {}), ...(this.options.onReport ? { onReport: this.options.onReport } : {}),
         onRestart: () => { if (this.disposed || revision !== this.salonRevision) return; this.releaseSalon(); this.configure(this.theme, this.settings); }, onReady: () => {
         if (this.disposed || revision !== this.salonRevision) return;
         this.salonShowing = true; this.options.onSalon?.('ready'); this.configure(this.theme, this.settings);
       } });
       this.salon = salon; salon.configure(this.theme, this.settings ?? settings); salon.table(this.tableState);
-    }, () => { this.salonModule = undefined; failed('The room could not be loaded.'); });
+    }, (error: unknown) => { this.salonModule = undefined; noteProblem('The Salon’s code could not load.', error); failed('The room could not be loaded.'); });
   }
   private releaseSalon(): void {
     this.salonRevision++; const was = this.salon; this.salon = undefined; this.salonShowing = false;
@@ -218,7 +221,7 @@ export class Runtime {
       companion.configure(this.theme, this.settings!);
       this.stage.setDirector(this.theme.companion ? companion.director : undefined);
       this.adapter.scan();
-    }, () => { this.companionModule = undefined; });
+    }, (error: unknown) => { this.companionModule = undefined; noteProblem('The 3D companion could not load.', error); });
   }
 
   /**
@@ -252,14 +255,14 @@ export class Runtime {
    */
   private ownsCinema = false;
   private syncCinema(theme: Theme): void {
-    const wanted = this.options.preloadCinema || Object.values(theme.animations).some((assignment) => getPreset(assignment.preset)?.cinema);
+    const wanted = this.options.preloadCinema || Object.values(theme.animations).some((assignment) => getPreset(assignment.preset)?.cinema || (assignment.preset === 'random' && theme.table.motif === 'anime'));
     if (!wanted || getCinema() || !this.options.loadCompanion) return;
     this.companionModule ??= this.options.loadCompanion();
     this.companionModule.then((module) => {
       if (this.disposed || getCinema() || !module.createCinema) return;
       setCinema(module.createCinema());
       this.ownsCinema = true;
-    }, () => { this.companionModule = undefined; });
+    }, (error: unknown) => { this.companionModule = undefined; noteProblem('The 3D companion could not load.', error); });
   }
 
   private releaseCompanion(): void {
@@ -312,7 +315,8 @@ export class Runtime {
         const settle = (): void => { for (const source of sources) { this.awaiting.delete(source); release(source); } };
         void handle.finished.then(settle, () => { settle(); this.coordinator.cancelAll(); });
       }
-    } catch {
+    } catch (error) {
+      noteProblem('An animation could not start.', error);
       this.coordinator.cancelAll();
       this.report('error', 'An animation could not start; the original cards remain available.');
     }

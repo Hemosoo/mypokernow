@@ -24,7 +24,7 @@ ${ROOT}[data-pnc-salon-hover],${ROOT}[data-pnc-salon-hover] body{cursor:pointer}
 /* Name plates: small, quiet, and pinned to the people. */
 ${ROOT} .table .table-player{left:0 !important;top:0 !important;right:auto !important;bottom:auto !important;width:8px !important;height:8px !important;margin:0 !important;transition:none !important;border:0 !important;background:none !important;outline:0 !important;box-shadow:none !important;pointer-events:none;will-change:transform;filter:none}
 ${ROOT} .table .table-player::before,${ROOT} .table .table-player::after{display:none !important}
-${ROOT} .table .table-player .table-player-infos-ctn{position:absolute;left:4px;bottom:0;top:auto;width:max-content !important;height:auto !important;min-width:3.4rem;max-width:9rem;translate:-50% 0;padding:.2rem .5rem .24rem;border-radius:.42rem;overflow:visible;pointer-events:auto;cursor:pointer;outline:0 !important;
+${ROOT} .table .table-player .table-player-infos-ctn{position:absolute;left:4px;bottom:0;top:auto;width:max-content !important;height:auto !important;min-width:3.4rem;max-width:calc(9rem + var(--pnc-emoji,0)*1.16rem);translate:-50% 0;padding:.2rem .5rem .24rem calc(.5rem + var(--pnc-emoji,0)*1.16rem);border-radius:.42rem;overflow:visible;pointer-events:auto;cursor:pointer;outline:0 !important;
 background:linear-gradient(180deg,rgba(20,13,10,.62),rgba(10,7,6,.74)) !important;box-shadow:inset 0 0 0 .03rem rgba(226,184,110,.26),0 .2rem .7rem rgba(0,0,0,.45) !important;backdrop-filter:blur(5px);transition:box-shadow .3s ease,background .3s ease}
 ${ROOT} .table .table-player .table-player-infos-ctn::before,${ROOT} .table .table-player .table-player-infos-ctn::after{display:none !important}
 ${ROOT} .table .infos-ctn-container{position:static !important;display:flex !important;flex-direction:column;align-items:center;gap:.04rem;width:auto !important;height:auto !important;padding:0 !important;margin:0 !important;background:none !important}
@@ -56,8 +56,20 @@ ${ROOT} .table .table-player .table-player-status-icon::before,${ROOT} .table .t
 ${ROOT} .table .table-player.you-player .table-player-status-icon{bottom:1.95rem !important}
 ${ROOT} .table .table-player .player-table-signals-container{position:absolute !important;left:4px !important;right:auto !important;top:auto !important;bottom:0 !important;translate:calc(var(--pnc-half,1.9rem) + .3rem) 0;width:max-content !important;height:auto !important;margin:0 !important;transform:none !important}
 
+/* The emoji a player wears is part of their plate, before the name. PokerNow hangs it under a seat's flat box, which here is over the person's face, and for you below the window. It is made smaller whole, so it does not matter what it is drawn with; --pnc-emoji is 1 while there is one. */
+${ROOT} .table .table-player .emoji-container{position:absolute !important;left:4px !important;right:auto !important;top:auto !important;bottom:0 !important;margin:0 !important;transform:none !important;transform-origin:0 100%;translate:calc(.26rem - var(--pnc-half,1.9rem)) -.15rem;scale:.7;transition:opacity .3s ease}
+${ROOT} .table .table-player.fold:not(.winner) .emoji-container{opacity:.55}
+${ROOT} .table .table-player.you-player .emoji-container{translate:calc(.42rem - var(--pnc-half,2.2rem)) -.34rem;pointer-events:auto}
+/* The list you choose yours from opens above the plate, at its full size. */
+${ROOT} .table .emoji-selector-cotainer{pointer-events:auto;transform-origin:0 100%}
+${ROOT} .table .emoji-container .emoji-selector-cotainer{scale:1.4286}
+${ROOT} .table .table-player>.emoji-selector-cotainer{top:auto !important;bottom:2.6rem !important}
+/* The chances PokerNow shows once everyone is all in: beside the plate, above its badges. */
+${ROOT} .table .table-player .win-odds-container{left:4px !important;right:auto !important;top:auto !important;bottom:.3rem !important;margin:0 !important;transform:none !important;translate:calc(var(--pnc-half,1.9rem) + .3rem) 0;pointer-events:none}
+${ROOT} .table .table-player:has(.player-table-signals-container .signal) .win-odds-container{bottom:1.24rem !important}
+
 /* Your own plate stays put at the foot of the view; you do not need to look at yourself. */
-${ROOT} .table .table-player.you-player .table-player-infos-ctn{min-width:4.4rem;padding:.28rem .7rem .34rem}
+${ROOT} .table .table-player.you-player .table-player-infos-ctn{min-width:4.4rem;padding:.28rem .7rem .34rem calc(.7rem + var(--pnc-emoji,0)*1.16rem)}
 ${ROOT} .table .table-player.you-player .table-player-name a,${ROOT} .table .table-player.you-player .table-player-name .table-player-name-text{font-size:.5rem !important}
 ${ROOT} .table .table-player.you-player .table-player-stack{font-size:.68rem !important}
 

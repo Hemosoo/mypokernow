@@ -20,6 +20,8 @@ export interface SalonOptions {
   onProgress?(loaded: number): void;
   /** A choice was made that needs the room rebuilt (a different graphics quality). */
   onRestart?(): void;
+  /** Asked for from the room's menu: a way to report a problem. Without one, the menu does not offer it. */
+  onReport?(): void;
   /** Where the room keeps its own settings. Without one, the defaults are used each time. */
   preferences?: PreferenceStore;
 }
