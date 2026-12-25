@@ -8,7 +8,8 @@ import { pixelText, pixelTextWidth } from '../rendering/motifs';
 import { SKIN_ROOT } from '../skin/css';
 import type { Skin } from '../skin';
 import type { EffectSettings, Rect, TableMotif, Theme } from '../types';
-import { diffTable, winTier, type TableAction, type WinTier } from './actions';
+import { winTier, type TableAction, type WinTier } from './actions';
+import { Follower } from './follow';
 import type { StageDirector } from '../puppy/types';
 
 /**
@@ -86,6 +87,7 @@ export class Stage {
   private effects: EffectSettings = { chips: true, celebrations: true, moments: true, ambience: true, winSize: 'balanced', othersWins: true };
   private reduced = false;
   private previous: TableState | undefined;
+  private readonly follower = new Follower();
   private bigBlind = 0;
   private potShown = 0;
   private potAwarded = false;
@@ -159,11 +161,11 @@ export class Stage {
     if (state.bigBlind && state.bigBlind > 0) this.bigBlind = state.bigBlind;
     else if (!this.bigBlind) this.bigBlind = this.inferBigBlind(state);
     const before = this.previous;
-    this.previous = state;
+    this.previous = state; if (!before) { this.follower.forget(); this.follower.read(state); }
     if (state.heroHand) this.heroHand = state.heroHand;
     let collecting = false;
     if (before) {
-      const actions = diffTable(before, state);
+      const actions = this.follower.read(state);
       for (const action of actions) {
         if (action.type === 'new-hand') { this.potAwarded = false; this.heroHand = state.heroHand; }
         if (action.type === 'collect') collecting = true;
@@ -325,6 +327,8 @@ export class Stage {
           this.collect(action.bets, after, this.collectDelay);
           break;
         }
+        case 'ante': if (this.effects.chips) this.collect(action.bets, after); break;
+        case 'refund': if (this.effects.chips) this.giveBack(action, seat(action.position)); break;
         case 'award': {
           this.award(action, before, after);
           const winners = action.winners.map(seat).filter((value): value is SeatState => Boolean(value));
@@ -356,6 +360,14 @@ export class Stage {
       return { x: lerp(from.x, to.x, travel) - width / 2, y: lerp(from.y, to.y, travel) - height / 2 - Math.sin(Math.PI * clamp(t * 1.4)) * rem * 0.22,
         scale: lerp(0.62, 1, easeOut(clamp(t * 1.6))), opacity: t < 0.12 ? t / 0.12 : t > 0.86 ? (1 - t) / 0.14 : 1 };
     }), 340);
+  }
+
+  /** What nobody called slides back to its owner, while the rest is swept in. */
+  private giveBack(action: Extract<TableAction, { type: 'refund' }>, seat: SeatState | undefined): void {
+    const art = this.cached('bet', action.amount); if (!seat || !art.url) return;
+    const start = this.stackRect(action.position, action.rect, art), element = this.sprite(art.url, start.width, start.height); if (!element) return;
+    const from = center(start), to = center(seat.plate);
+    this.play(element, this.frames(16, (t) => { const travel = easeInOut(t); return { x: lerp(from.x, to.x, travel) - start.width / 2, y: lerp(from.y, to.y, travel) - start.height / 2, scale: lerp(1, 0.7, travel), opacity: t > 0.8 ? (1 - t) / 0.2 : 1 }; }), 420);
   }
 
   /** The dealer's sweep: every live bet slides into the pot. */

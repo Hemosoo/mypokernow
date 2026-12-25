@@ -28,6 +28,8 @@ export interface SeatState {
   cards: Rect[];
   /** The player's clock has entered its warning phase. */
   urgent: boolean;
+  /** Their clock is running. It stops the moment they act; the plate can stay lit for a second longer. */
+  clock?: boolean;
   /** The name on the plate. Used on this page only, to give each player the same face every hand. */
   name?: string;
   /** Hole cards at the seat, in order: an identity where the face is showing, undefined where the back is. */
@@ -57,6 +59,10 @@ export interface TableState {
   open?: number[];
   /** The table's cards use four colours. */
   fourColor?: boolean;
+  /** The owner has stopped the game: clocks that are standing still do not mean that anybody has acted. */
+  paused?: boolean;
+  /** The page is asking whether you want to show your cards; for each of them, whether you have. */
+  showing?: boolean[];
 }
 
 /**
@@ -109,7 +115,7 @@ function readSeat(element: HTMLElement): SeatState | undefined {
     ...(betElement && !check ? { bet: chipValue(betElement) } : {}),
     ...(betElement ? { betRect: rectangle(betElement) } : {}),
     check, stack: parseChips(stackText), ...(prize !== undefined ? { prize } : {}), cards,
-    urgent: Boolean(element.querySelector('.time-to-talk .red')),
+    urgent: Boolean(element.querySelector('.time-to-talk .red')), clock: Boolean(element.querySelector('.time-to-talk')),
     ...(name ? { name } : {}), hand: held.map((card) => readVisibleIdentity(card, profile)),
   };
 }
@@ -133,6 +139,16 @@ function around(rects: Rect[]): Rect {
   return { x, y, width: Math.max(...rects.map((rect) => rect.x + rect.width)) - x, height: Math.max(...rects.map((rect) => rect.y + rect.height)) - y };
 }
 
+/** Something PokerNow writes across the table while the game is stopped. It uses the same place for other notices. */
+function isPaused(document: Document): boolean {
+  return Array.from(document.querySelectorAll<HTMLElement>('.room-owner-paused:not(.rh-message)')).some((element) => { const words = element.textContent ?? ''; return /paus/i.test(words) && !/(after|next|end of|will be)/i.test(words) && isPainted(element); });
+}
+/** The buttons that offer to show your hand once it is over: all of it, or a card at a time. */
+function readShowing(document: Document, count: number): boolean[] | undefined {
+  const offer = document.querySelector<HTMLElement>('.show-hand-buttons'); if (!offer || !isPainted(offer)) return undefined;
+  const all = Boolean(offer.querySelector('.all-cards-button.active')), each = Array.from(offer.querySelectorAll('.cards button')); return Array.from({ length: count }, (_, index) => all || Boolean(each[index]?.classList.contains('active')));
+}
+
 export function readTableState(table: HTMLElement): TableState | undefined {
   const document = table.ownerDocument;
   const seats = Array.from(table.querySelectorAll<HTMLElement>('.table-player:not(.table-player-seat)'))
@@ -148,7 +164,7 @@ export function readTableState(table: HTMLElement): TableState | undefined {
   const visible = (elements: Element[]): CardIdentity[] => elements.filter((element): element is HTMLElement=>element instanceof HTMLElement&&isPainted(element)).map(element=>readVisibleIdentity(element,profile)).filter((identity): identity is CardIdentity=>Boolean(identity));
   const hole=hero?visible(Array.from(hero.querySelectorAll('.table-player-cards:not(.hide-cards) .card-container'))):[];
   const board=visible(boardCards);
-  const position=seats.find(seat=>seat.you&&!seat.folded)?.position;
+  const position=seats.find(seat=>seat.you&&!seat.folded)?.position, own=seats.find(seat=>seat.you), showing=own?.hand?.length?readShowing(document,own.hand.length):undefined;
   // At showdown the site lifts the cards that make the winning hand.
   const winning = Array.from(table.querySelectorAll<HTMLElement>('.card-container.up')).filter((element) => !element.closest(OWNED_SELECTOR) && isPainted(element)).map(rectangle).filter((rect) => rect.width > 4);
   const button = Number(/dealer-position-(\d+)/.exec(table.querySelector('.dealer-button-ctn')?.className ?? '')?.[1]);
@@ -163,6 +179,6 @@ export function readTableState(table: HTMLElement): TableState | undefined {
     ...(winning.length ? { winning } : {}),
     community: boardCards.map((card) => readVisibleIdentity(card, profile, true)),
     ...(boards[1] ? { second: columnsOf(boards[1]).map(({ at, element }) => ({ at, card: readVisibleIdentity(element, profile, true) })) } : {}),
-    ...(button >= 1 && button <= 10 ? { button } : {}), ...(open.length ? { open } : {}), fourColor: Boolean(table.closest('.four-color')),
+    ...(button >= 1 && button <= 10 ? { button } : {}), ...(open.length ? { open } : {}), fourColor: Boolean(table.closest('.four-color')), ...(isPaused(document) ? { paused: true } : {}), ...(showing ? { showing } : {}),
   };
 }

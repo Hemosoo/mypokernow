@@ -20,7 +20,7 @@ test('bets, collection, split awards and tiers describe consecutive observations
  const after=state([seat({winner:true}),seat({position:2,winner:true})],140);
  const actions=diffTable(before,after);
  assert.equal(actions.filter(a=>a.type==='collect').length,1);
- assert.deepEqual(actions.find(a=>a.type==='award'),{type:'award',winners:[1,2],pot:140,allIn:true});
+ assert.deepEqual(actions.find(a=>a.type==='award'),{type:'award',winners:[1,2],pot:140,allIn:true,contested:false});
  assert.deepEqual(diffTable(after,after),[]);
  assert.equal(winTier(5,false),'small');assert.equal(winTier(20,false),'medium');assert.equal(winTier(40,true),'big');
 });

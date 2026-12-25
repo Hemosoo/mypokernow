@@ -5,7 +5,7 @@ import { castFor } from '../game/casting';
 import type { Cast, Director } from '../game/director';
 import type { Sound } from '../audio/foley';
 import { betAside, betOf, boardScale, cardsOf, LAYOUT, reach, SNAP, snapped, stackOf, STREET } from '../game/seating';
-import { BET, PUSH_LEAD, SHOW } from '../game/beats';
+import { BACK, BET, PUSH_LEAD, SHOW } from '../game/beats';
 import { GRAB, pushing, throwing, wielding, type FoldStyle } from '../game/folds';
 import { arrives, NUDGE, pushed, swept, type Clearing, type Collection, type Delivery, type Point } from '../game/slide';
 import { smooth } from '../game/show';
@@ -255,6 +255,11 @@ export class Crowd implements Cast {
     const shoveOut = (side: 'left' | 'right', from: number, to: number): void => { const put = this.spot(chair, betOf(chair) - BEHIND, to, 0.03); this.hand(guest.body, side, delay, [{ in: 0.34, tip: this.spot(chair, deep - BEHIND, from, 0.034), curl: HANDS.push }, { in: BET, tip: put, curl: HANDS.push }, { in: 0.18, tip: this.spot(chair, betOf(chair) - BEHIND - 0.03, to, 0.07), curl: HANDS.flat }]); };
     // Your chips are at your left hand.
     shoveOut(chair === 0 ? 'left' : 'right', aside, betAside(chair)); if (big && chair !== 0) shoveOut('left', LAYOUT.stackRight - 0.16, -0.11);
+  }
+  /** Reach over your own bet, put a hand down behind what nobody called, and draw it in. */
+  back(chair: number, delay: number): void {
+    const guest = this.guest(chair); if (!guest) return; const { inward: deep, right: aside } = stackOf(chair), home = inward(this.manifest.seats[chair]!).negate().setY(-0.6).normalize(); guest.busy = this.time + delay + BACK.reach + BACK.draw + 0.9;
+    this.hand(guest.body, chair === 0 ? 'left' : 'right', delay, [{ in: BACK.reach * 0.72, tip: this.spot(chair, betOf(chair) + 0.045, betAside(chair), 0.06), curl: HANDS.cup, palm: home, touch: CUPPED }, { in: BACK.reach * 0.28, tip: this.spot(chair, betOf(chair) + 0.045, betAside(chair), 0.022), curl: HANDS.cup, palm: home, touch: CUPPED }, { in: BACK.draw, tip: this.spot(chair, deep + 0.045, aside, 0.024), curl: HANDS.cup, palm: home, touch: CUPPED }]);
   }
   /** Two taps of the fingertips on the open cloth between your cards and your chips. */
   check(chair: number, delay: number): void {
