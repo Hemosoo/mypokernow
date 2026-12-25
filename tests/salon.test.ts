@@ -380,7 +380,7 @@ test('a wrist gives up to a point and never past it, whatever is asked', () => {
 
 /* ---------- what is written on the table ---------- */
 test('shown hands lie side by side and face you, whoever turned them over', () => {
-  for (const [chair, seat] of ring.entries()) for (const count of [2, 4, 5]) { const spots = Array.from({ length: count }, (_, index) => shownSpot(seat, chair, index, count)); spots.slice(1).forEach((spot, index) => { assert.ok(spot.x - spots[index]!.x >= CARD.width * shownScale(count) * 0.68 - 1e-9, 'every rank can be read'); assert.equal(spot.z, spots[index]!.z); }); }
+  for (const [chair, seat] of ring.entries()) for (const count of [2, 4, 5]) { const spots = Array.from({ length: count }, (_, index) => shownSpot(seat, chair, index, count)); spots.slice(1).forEach((spot, index) => { assert.ok(spot.x - spots[index]!.x >= CARD.width * shownScale(count, chair) * (count < 3 ? 1 : 0.68) - 1e-9, 'every rank can be read'); assert.equal(spot.z, spots[index]!.z); }); }
 });
 test('the arrow points at whoever is to act, and neither it nor the figure lies on the board', () => {
   for (const [chair, seat] of ring.entries()) for (const standing of [false, true]) {

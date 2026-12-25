@@ -1,4 +1,4 @@
-import type { TableState } from '../../adapter/pokernow/table-state';
+import type { Mark, TableState } from '../../adapter/pokernow/table-state';
 import { diffTable, type TableAction } from '../../stage/actions';
 import type { CardIdentity } from '../../types';
 import { chairOf } from './seating';
@@ -9,6 +9,8 @@ export interface Sitter {
   stack: number; /** What their winner's badge says. */ prize?: number; bet: number; checked: boolean; folded: boolean; allIn: boolean; winner: boolean; deciding: boolean; urgent: boolean;
   /** Hole cards in front of them: an identity only where the page is showing the face. */
   hand: (CardIdentity | undefined)[];
+  /** Which of them the page has picked out as part of the best hand, or as not part of it. */
+  marks: readonly Mark[];
 }
 export interface View {
   viewpoint: number;
@@ -18,6 +20,8 @@ export interface View {
   board: (CardIdentity | undefined)[];
   /** A second board, when the hand has one (Double Board, Run It Twice): its cards by column, 0–4. It may start further along than the first. */
   second: ReadonlyMap<number, CardIdentity | undefined>;
+  /** The same for the community cards, by column, for each board. */
+  marks: readonly (readonly Mark[])[];
   pot: number;
   button: number | undefined;
   open: number[];
@@ -31,9 +35,9 @@ export function viewOf(state: TableState, keep?: number): View {
   for (const seat of state.seats) {
     const chair = chairOf(seat.position, viewpoint);
     sitters.set(chair, { chair, position: seat.position, name: seat.name ?? `Seat ${seat.position}`, you: seat.you, stack: Math.max(0, seat.stack ?? 0), bet: Math.max(0, seat.bet ?? 0), checked: seat.check, folded: seat.folded, allIn: seat.allIn, winner: seat.winner, deciding: seat.deciding, urgent: seat.urgent,
-      ...(seat.prize !== undefined ? { prize: seat.prize } : {}), hand: seat.hand ?? seat.cards.map(() => undefined) });
+      ...(seat.prize !== undefined ? { prize: seat.prize } : {}), hand: seat.hand ?? seat.cards.map(() => undefined), marks: seat.marks ?? [] });
   }
-  return { viewpoint, spectator: !you, sitters, board: (state.community ?? []).slice(0, 5), second: new Map((state.second ?? []).map(({ at, card }) => [at, card])), pot: Math.max(0, state.pot ?? 0), button: state.button === undefined ? undefined : chairOf(state.button, viewpoint), open: (state.open ?? []).map((position) => chairOf(position, viewpoint)), fourColour: Boolean(state.fourColor) };
+  return { viewpoint, spectator: !you, sitters, board: (state.community ?? []).slice(0, 5), second: new Map((state.second ?? []).map(({ at, card }) => [at, card])), marks: [state.marks ?? [], (state.second ?? []).reduce<Mark[]>((marks, { at, mark }) => { marks[at] = mark; return marks; }, [])], pot: Math.max(0, state.pot ?? 0), button: state.button === undefined ? undefined : chairOf(state.button, viewpoint), open: (state.open ?? []).map((position) => chairOf(position, viewpoint)), fourColour: Boolean(state.fourColor) };
 }
 
 export type Happening =

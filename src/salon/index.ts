@@ -117,7 +117,7 @@ class SalonScene implements Salon {
     const director = new Director(this.options.document, room.scene, manifest, this.assets.anisotropy, { cast: castHooks(() => this.crowd), cue }); this.director = director;
     const crowd = new Crowd(this.assets, manifest, room.scene, () => director, this.tier.rich ? 1024 : 512, cue); this.crowd = crowd;
     const { top } = manifest.table; this.pointer = new Pointer(this.options.document, room.scene, top + 0.0012, this.assets.anisotropy, (chair) => { const standing = Boolean(director.view?.spectator); return { ...pointing(seats[chair]!, chair, standing), from: this.atRest(this.head!).position }; });
-    this.plates = new Plates(this.options.document, { edge: (chair, t) => { const at = plateSpot(seats[chair]!, chair, t); return new Vector3(at.x, top + 0.052 * (1 - Math.min(1, t * 4)) + 0.004, at.z); }, bet: (chair) => director.anchor('bet', chair), pot: () => director.anchor('pot'), board: () => director.boardArea(), hand: () => director.handArea(), opened: (chair) => director.opened(chair), told: () => director.told() });
+    this.plates = new Plates(this.options.document, { edge: (chair, t) => { const at = plateSpot(seats[chair]!, chair, t); return new Vector3(at.x, top + 0.052 * (1 - Math.min(1, t * 4)) + 0.004, at.z); }, bet: (chair) => director.anchor('bet', chair), pot: () => director.anchor('pot'), board: () => director.boardArea(), hand: () => director.handArea(), shown: (chair, count) => director.shownGround(chair, count), opened: (chair) => director.opened(chair), told: () => director.told() });
     this.post = new Post(renderer, this.tier); room.shadows(this.tier.shadow);
     this.resize();
     room.update(0); room.capture(renderer); await crowd.open(); if (this.disposed) return;

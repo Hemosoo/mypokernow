@@ -43,8 +43,14 @@ export function snapped(t: number): { along: number; high: number; turned: numbe
 }
 
 /** Where a hand lies once it has been turned over: in front of its owner, side by side, and the right way up for you, whoever's it is. */
-export const shownScale = (count: number): number => (count < 3 ? 1.42 : count < 5 ? 1.16 : 1.0);
-export function shownSpot(seat: Spot, chair: number, index: number, count: number): { x: number; z: number } { const middle = reach(seat, cardsOf(chair) + 0.075, -0.035); return { x: middle.x + (index - (count - 1) / 2) * 0.0655 * shownScale(count), z: middle.z }; }
+/** Nearer hands look larger as it is, and those at the ends of the table would lie half out of view: they are laid further in. */
+const SHOWN: readonly { size: number; in: number }[] = [{ size: 0.9, in: 0 }, { size: 0.76, in: 0 }, { size: 0.83, in: 0.2 }, { size: 0.92, in: 0.13 }, { size: 1, in: 0.05 }, { size: 1, in: 0 }, { size: 1, in: 0 }, { size: 0.92, in: 0.1 }, { size: 0.83, in: 0.2 }, { size: 0.76, in: 0 }];
+export const shownScale = (count: number, chair = 1): number => (count < 3 ? 1.42 : count < 5 ? 1.16 : 1.0) * SHOWN[chair]!.size;
+export function shownSpot(seat: Spot, chair: number, index: number, count: number): { x: number; z: number } { const middle = reach(seat, cardsOf(chair) + (chair === 0 ? 0.004 : 0.075), chair === 0 ? 0 : -0.035); return { x: middle.x - Math.sign(seat.nx) * SHOWN[chair]!.in + (index - (count - 1) / 2) * side(count) * shownScale(count, chair), z: middle.z }; }
+/** From one card of a shown hand to the next, before they are enlarged. Two do not cover each other at all; of four or more every corner is clear. */
+const side = (count: number): number => (count < 3 ? 0.0975 : 0.0655);
+/** The ground a shown hand covers. */
+export function shownArea(seat: Spot, chair: number, count: number, card: { width: number; height: number }): { x: number; z: number; wide: number; high: number } { const scale = shownScale(count, chair), first = shownSpot(seat, chair, 0, count), last = shownSpot(seat, chair, count - 1, count); return { x: (first.x + last.x) / 2, z: first.z, wide: last.x - first.x + card.width * scale, high: card.height * scale }; }
 
 /** Where the arrow lies that says whose turn it is, and the figure beside it. `turn` 0 points away from you. */
 export interface Pointing { x: number; z: number; turn: number; long: number; wide: number; figure: { x: number; z: number; wide: number; long: number } }

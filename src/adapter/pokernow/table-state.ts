@@ -34,6 +34,8 @@ export interface SeatState {
   name?: string;
   /** Hole cards at the seat, in order: an identity where the face is showing, undefined where the back is. */
   hand?: (CardIdentity | undefined)[];
+  /** Which of them the best hand is made of. */
+  marks?: Mark[];
 }
 
 export interface TableState {
@@ -52,7 +54,7 @@ export interface TableState {
   /** Community cards in order, public from the moment the site places them; undefined when one cannot be read. */
   community?: (CardIdentity | undefined)[];
   /** The second board of a Double Board hand, or of one run twice, each card with the column (0–4) it stands in. */
-  second?: { at: number; card: CardIdentity | undefined }[];
+  second?: { at: number; card: CardIdentity | undefined; mark?: Mark }[];
   /** Seat position holding the dealer button. */
   button?: number;
   /** Empty chairs the page offers. */
@@ -61,6 +63,8 @@ export interface TableState {
   fourColor?: boolean;
   /** The owner has stopped the game: clocks that are standing still do not mean that anybody has acted. */
   paused?: boolean;
+  /** Which of the community cards the best hand is made of. */
+  marks?: Mark[];
   /** The page is asking whether you want to show your cards; for each of them, whether you have. */
   showing?: boolean[];
 }
@@ -91,6 +95,10 @@ function chipValue(container: Element | null): number | undefined {
   return parseChips((plain ?? container).textContent);
 }
 
+/** At the showdown the site lifts the cards the best hand is made of, and dims the others. */
+export type Mark = 'best' | 'spare' | undefined;
+const markOf = (card: Element): Mark => (card.classList.contains('up') ? 'best' : card.classList.contains('hide') || card.classList.contains('semi-hide') ? 'spare' : undefined);
+
 function readSeat(element: HTMLElement): SeatState | undefined {
   const position = Number(/(?:^|\s)table-player-(\d+)(?:\s|$)/.exec(element.className)?.[1]);
   if (!Number.isInteger(position) || position < 1 || position > 10) return undefined;
@@ -116,7 +124,7 @@ function readSeat(element: HTMLElement): SeatState | undefined {
     ...(betElement ? { betRect: rectangle(betElement) } : {}),
     check, stack: parseChips(stackText), ...(prize !== undefined ? { prize } : {}), cards,
     urgent: Boolean(element.querySelector('.time-to-talk .red')), clock: Boolean(element.querySelector('.time-to-talk')),
-    ...(name ? { name } : {}), hand: held.map((card) => readVisibleIdentity(card, profile)),
+    ...(name ? { name } : {}), hand: held.map((card) => readVisibleIdentity(card, profile)), ...(held.some(markOf) ? { marks: held.map(markOf) } : {}),
   };
 }
 
@@ -177,8 +185,9 @@ export function readTableState(table: HTMLElement): TableState | undefined {
     boardCount: boardCards.length,
     ...(boards.length ? { board: around(boards.map(rectangle)) } : {}),
     ...(winning.length ? { winning } : {}),
+    ...(boardCards.some(markOf) ? { marks: boardCards.map(markOf) } : {}),
     community: boardCards.map((card) => readVisibleIdentity(card, profile, true)),
-    ...(boards[1] ? { second: columnsOf(boards[1]).map(({ at, element }) => ({ at, card: readVisibleIdentity(element, profile, true) })) } : {}),
+    ...(boards[1] ? { second: columnsOf(boards[1]).map(({ at, element }) => ({ at, card: readVisibleIdentity(element, profile, true), ...(markOf(element) ? { mark: markOf(element) } : {}) })) } : {}),
     ...(button >= 1 && button <= 10 ? { button } : {}), ...(open.length ? { open } : {}), fourColor: Boolean(table.closest('.four-color')), ...(isPaused(document) ? { paused: true } : {}), ...(showing ? { showing } : {}),
   };
 }

@@ -92,6 +92,7 @@ a{color:inherit}
 .win-odds-container{position:absolute;z-index:5;top:-.25rem;left:3.7rem;display:flex;justify-content:center}
 .win-odds{width:1.9rem;margin:0;padding:0;border-radius:.82rem;font-size:.6rem;line-height:.95rem;text-align:center;font-weight:700;color:#fff;background:#3f7f5f}
 .semi-hide{opacity:.6}
+.table-player .card-container.hide{opacity:.2}
 
 /* A card is a two-sided flipper: .front is the printed back, .card is the face. */
 .card-container{perspective:1000px}

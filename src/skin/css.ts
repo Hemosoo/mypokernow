@@ -51,12 +51,15 @@ ${ROOT} .card-container.sneak .card::before{background-image:var(--pnc-back);bac
 /* Two boards: PokerNow lays the second over the first and lifts what it covers. Our decks carry the suit under the rank, so a covered card is always lifted that far. */
 ${[1, 2, 3, 4, 5].map((column) => `${ROOT} .table:has(.table-cards.run-2 .card-container:nth-child(${column}):not(.not-visible)) .table-cards.run-1 .card-container:nth-child(${column})`).join(',')}{margin-top:-1rem;transition:margin-top .5s}
 ${ROOT} .table-cards .card-container.semi-hide{opacity:1}
-${ROOT} .table-cards .card-container.semi-hide .card,${ROOT} .table-cards .card-container.semi-hide .front{filter:brightness(.5) saturate(.6);transition:filter .5s ease}
+${ROOT} .table-cards .card-container.semi-hide .card,${ROOT} .table-cards .card-container.semi-hide .front{filter:brightness(.58) saturate(.7);transition:filter .5s ease}
+/* A hand is both of its cards. PokerNow all but hides the one the winner's five do without, and then nobody can tell what was held: here it stays as readable as the other, a shade quieter, and the ones that count wear the edge. */
+${ROOT} .table-player-cards .card-container.hide{opacity:1 !important}
+${ROOT} .table-player-cards .card-container.hide .card{filter:brightness(.84);transition:filter .5s ease}
 ${ROOT} .card-container.up .card{box-shadow:0 0 0 .07rem ${trim.high},0 0 1.1rem ${rgba(glow, 0.7)},0 .5rem 1.1rem rgba(0,0,0,.5)}
 ${ROOT} .card-container.up .card::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(112deg,transparent 38%,rgba(255,255,255,.55) 50%,transparent 62%);background-size:260% 100%;background-position:140% 0;animation:pnc-foil 1.1s var(--pnc-ease) .12s 1 both;pointer-events:none;z-index:4}
 ${ROOT} .you-player .table-player-cards .card-container{transition:translate .28s var(--pnc-ease),scale .28s var(--pnc-ease),top .5s var(--pnc-ease)}
 ${ROOT} .you-player .table-player-cards:not(.hide):hover .card-container{translate:0 -.26rem;scale:1.05}
-${ROOT} .table-player-cards.hide .card,${ROOT} .table-player-cards.hide .front{filter:brightness(.42) saturate(.7)}
+${ROOT} .table-player-cards.hide .card,${ROOT} .table-player-cards.hide .front{filter:brightness(.6) saturate(.75)}
 ${ROOT} .table-player-cards.hide-cards{transition:opacity .22s ease-out,top .3s ease-out}`;
   if (theme.card.face !== 'native') {
     // PokerNow's own rank and suit text stays in the page for assistive tools; only its ink is hidden.
