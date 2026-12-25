@@ -153,6 +153,19 @@ try {
  await evaluate(go('Companion'));await sleep(400);
  await evaluate(`[...document.querySelectorAll('.swatch')].find(b=>b.textContent==='Midnight').click()`);await sleep(400);
  await evaluate(go('Themes'));await sleep(300);
+ // Every theme can be watched before it is chosen, in the house order. The Puppy (its collar) and Classic (its turn) have been changed above, so no recording fits them: the real table plays them.
+ const gallery=await evaluate(`[...document.querySelectorAll('.theme-card')].map(card=>[card.querySelector('.theme-info b').textContent,card.querySelector('.thumb-time')?.textContent??'none'])`);
+ console.log('Gallery:',gallery.map(([name,length])=>name+' '+length).join(', '));
+ assert.deepEqual(gallery.map(([name])=>name),['The Salon','Anime','Puppy','Cat Café','Chrome','Rain District','Breach','Neon','Arcade','Classic']);
+ assert.ok(gallery.every(([name,length])=>['Puppy','Classic'].includes(name)?length==='Live':/^0:\d\d$/.test(length)),'Every theme has a preview');
+ const puppyCard=`[...document.querySelectorAll('.theme-card')].find(card=>card.querySelector('.theme-info b').textContent==='Puppy')`;
+ await evaluate(`${puppyCard}.dispatchEvent(new MouseEvent('mouseover',{bubbles:true}))`);
+ await until(`!!${puppyCard}.querySelector('.thumb-live.ready')`,20000);
+ const live=`${puppyCard}.querySelector('.thumb-live').contentWindow`;
+ assert.equal(await evaluate(`${live}.__pncReplica.theme.companion.collar`),await evaluate(`document.querySelector('.live-table-frame').contentWindow.__pncReplica.theme.companion.collar`),'The live preview shows the theme as it was changed');
+ await until(`${live}.__pncReplica.scenario.state.board.length===5`,20000);
+ await evaluate(`${puppyCard}.dispatchEvent(new MouseEvent('mouseout',{bubbles:true,relatedTarget:document.body}))`);await sleep(200);
+ assert.equal(await evaluate(`document.querySelectorAll('.thumb-live').length`),0,'Moving away ends it');
  await evaluate(`document.querySelector('[aria-label="Use Classic"]').click()`);await sleep(400);
  await call('Page.reload');await until('document.querySelectorAll(".rail-item").length===7');await evaluate(effectsTab);await until('document.querySelectorAll(".fx-card").length>0');await sleep(300);
  // Reload selects the studio's initial street, so return to the saved shuffled turn.

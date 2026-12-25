@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Library, Street, Theme } from '../types';
 import { getPreset } from '../animation/registry';
 import { SHOWPIECE_UPGRADES } from '../animation/presets/showpiece';
-import { builtInThemes, DEFAULT_THEME_ID, defaultEffects, fallbackTheme, LEGACY_BUILT_IN, ROOMS_SINCE_V4, ROOMS_SINCE_V5, ROOMS_SINCE_V6, ROOMS_SINCE_V8, ROOMS_SINCE_V10, ROOMS_SINCE_V11, RETIRED_ROOMS, BUILT_IN_TIMESTAMP, CLASSIC_COLOURWAYS, builtInTheme, colourwayOf } from './defaults';
+import { builtInThemes, DEFAULT_THEME_ID, defaultEffects, fallbackTheme, freshen, inHouseOrder, LEGACY_BUILT_IN, ROOMS_SINCE_V4, ROOMS_SINCE_V5, ROOMS_SINCE_V6, ROOMS_SINCE_V8, ROOMS_SINCE_V10, ROOMS_SINCE_V11, RETIRED_ROOMS, BUILT_IN_TIMESTAMP, CLASSIC_COLOURWAYS, builtInTheme, colourwayOf } from './defaults';
 
 const hex = z.string().regex(/^#[0-9a-f]{6}$/i, 'Use a 6-digit colour code such as #1a7f4b');
 const asset = z.string().regex(/^asset:[a-zA-Z0-9-]{1,80}$/).optional();
@@ -258,7 +258,7 @@ export function migrateLibrary(value: unknown): unknown {
 
 export function validateLibrary(value: unknown): Library {
   const library = librarySchema.parse(migrateLibrary(value)) as Library;
-  library.themes = library.themes.map(validateTheme);
+  library.themes = inHouseOrder(library.themes.map(validateTheme).map(freshen));
   if (new Set(library.themes.map((theme) => theme.id)).size !== library.themes.length) throw new Error('Duplicate theme IDs');
   if (!library.themes.some((theme) => theme.id === library.settings.activeThemeId)) library.settings.activeThemeId = fallbackTheme(library.themes)!.id;
   return library;

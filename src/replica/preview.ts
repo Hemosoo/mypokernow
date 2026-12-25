@@ -67,6 +67,17 @@ async function play(street: Street): Promise<void> {
   await scenario.reveal(street);
 }
 
+/** What a theme's recording shows, live and over and over: the flop, then the river. For a frame of its own; it ends with the frame. */
+async function tour(): Promise<void> {
+  for (;;) for (const street of ['flop', 'river'] as const) {
+    const started = new Promise<AnimationHandle | undefined>((resolve) => { const late = setTimeout(() => resolve(undefined), 2400); animationListener = (handle) => { clearTimeout(late); resolve(handle); }; });
+    await play(street);
+    const handle = await started; animationListener = undefined;
+    await handle?.finished.catch(() => undefined);
+    await new Promise((resolve) => setTimeout(resolve, 900));
+  }
+}
+
 if (!embedded) {
   const toolbar = document.createElement('div');
   toolbar.className = 'replica-toolbar';
@@ -149,7 +160,7 @@ function companionAt(): { x: number; y: number } | undefined { const debug = run
 /** The studio's close-up zoom, so the companion renders sharply while enlarged. */
 function companionZoom(factor: number): void { runtime.companionZoom(factor); }
 Object.assign(globalThis, { __pncReplica: {
-  scenario, runtime, cinemaReady: () => Boolean(getCinema()), salon: () => runtime.salonDebug(), salonState: () => salonState, aim: (yaw: number, pitch: number, lean?: number) => runtime.salonAim(yaw, pitch, lean), step: (dt: number, count?: number, show?: boolean) => runtime.salonStep(dt, count, show), hands: () => runtime.salonHands(), get settings() { return settings; }, get theme() { return theme; }, play, hand, loop, stop, rest, configure, setPlayers, companion, companionAt, companionZoom, win,
+  scenario, runtime, cinemaReady: () => Boolean(getCinema()), salon: () => runtime.salonDebug(), salonState: () => salonState, aim: (yaw: number, pitch: number, lean?: number) => runtime.salonAim(yaw, pitch, lean), step: (dt: number, count?: number, show?: boolean) => runtime.salonStep(dt, count, show), hands: () => runtime.salonHands(), get settings() { return settings; }, get theme() { return theme; }, play, hand, tour, loop, stop, rest, configure, setPlayers, companion, companionAt, companionZoom, win,
   onAnimation(listener: AnimationListener | undefined) { animationListener = listener; },
 } });
 window.addEventListener('pagehide', () => { stop(); runtime.dispose(); }, { once: true });

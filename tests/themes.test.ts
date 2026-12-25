@@ -78,7 +78,7 @@ test('version 3 moves untuned house presets to the showpieces once and keeps del
  const { createDefaultLibrary } = await import('../src/themes/defaults');
  const { getPreset } = await import('../src/animation/registry');
  const v2 = structuredClone(createDefaultLibrary()) as unknown as { version: number; themes: { animations: Record<string, { preset: string; parameters: Record<string, number> }> }[] };
- v2.version = 2;
+ v2.version = 2; (classicOf(v2.themes) as unknown as { updatedAt: string }).updatedAt = '2026-11-20T00:00:00.000Z';
  const pitchDefaults = Object.fromEntries(getPreset('deal.pitch')!.parameters.map((p) => [p.key, p.default]));
  classicOf(v2.themes).animations = { deal: { preset: 'deal.pitch', parameters: pitchDefaults }, flop: { preset: 'flop.cascade', parameters: {} },
    turn: { preset: 'reveal.turnover', parameters: { duration: 1200 } }, river: { preset: 'reveal.slam', parameters: {} } };
@@ -251,13 +251,16 @@ test('every built-in theme, and Classic in each colourway, has a recording, a th
  }
  assert.equal(themeClip(withColourway(classicOf(builtInThemes), CLASSIC_COLOURWAYS[2]!)), './media/theme-room-monte-carlo.claret.webm');
  // A theme someone changed, or made, has no recording: it would show the wrong look.
- const edited = { ...structuredClone(builtInThemes[1]!), table: { ...builtInThemes[1]!.table, feltColor: '#123456' } };
+ const neon = builtInThemes.find((theme) => theme.id === 'room-neon')!, edited = { ...structuredClone(neon), table: { ...neon.table, feltColor: '#123456' } };
  assert.equal(themeClip(edited), undefined);
  assert.equal(themePoster(edited), undefined, 'and keeps its drawn preview');
- assert.equal(themeClip({ ...structuredClone(builtInThemes[1]!), id: 'theme-mine' }), undefined);
+ assert.equal(themeClip({ ...structuredClone(neon), id: 'theme-mine' }), undefined);
+ // A room you sit in brings its own cards and table, so its recording is right for any copy of it.
+ const salon = builtInThemes.find((theme) => theme.id === 'room-salon')!;
+ assert.equal(themeClip({ ...structuredClone(salon), id: 'theme-mine', card: { ...salon.card, face: 'neon' } }), './media/theme-room-salon.webm');
 });
 
-test('library v8 adds the Anime room once, after every saved theme, and keeps the theme in use', () => {
+test('library v8 adds the Anime room once and keeps the theme in use', () => {
  const v7 = structuredClone(createDefaultLibrary()) as unknown as { version: number; settings: { activeThemeId: string }; themes: Record<string, unknown>[] };
  v7.version = 7;
  v7.themes = v7.themes.filter((theme) => theme.id !== 'room-anime');
@@ -268,7 +271,7 @@ test('library v8 adds the Anime room once, after every saved theme, and keeps th
  assert.equal(upgraded.version, 12);
  assert.equal(upgraded.settings.activeThemeId, 'mine-3', 'The owner keeps their theme');
  assert.equal(upgraded.themes.filter((theme) => theme.id === 'room-anime').length, 1, 'Anime is added once');
- assert.ok(upgraded.themes.findIndex((theme) => theme.id === 'room-anime') > upgraded.themes.findIndex((theme) => theme.id === 'mine-3'), 'after the owner\'s own themes');
+ assert.deepEqual(upgraded.themes.map((theme) => theme.id), [...builtInThemes.map((theme) => theme.id), 'mine-3'], 'in its place in the house order, with the owner\'s own themes after');
  const anime = upgraded.themes.find((theme) => theme.id === 'room-anime')!;
  assert.deepEqual([anime.animations.deal.preset, anime.animations.flop.preset, anime.animations.turn.preset, anime.animations.river.preset], ['deal.afterimage', 'flop.skyfall', 'reveal.thunder', 'reveal.final-strike']);
  assert.equal(anime.table.motif, 'anime'); assert.equal(anime.card.face, 'cel'); assert.equal(anime.card.back, 'sunset');
@@ -393,5 +396,30 @@ test('the Couture deck draws every card in its suit colour, with a pale index an
  const css = buildSkinCss(chrome);
  assert.ok(css.includes('.table:not(.red)::before') && css.includes('pnc-sway') && css.includes('pointer-events:none'));
  assert.ok(css.includes('[data-pnc-motion="reduced"] .table::before{display:none}'));
- assert.ok(!buildSkinCss(builtInThemes[0]!).includes('pnc-sway'), 'Other rooms have no idle layer');
+ assert.ok(!buildSkinCss(classicOf(builtInThemes)).includes('pnc-sway'), 'Other rooms have no idle layer');
+});
+
+test('every list follows the house order, the most elaborate rooms first, with the owner\'s own themes after in the order they were made', () => {
+ const order = ['room-salon', 'room-anime', 'room-puppy', 'room-cat', 'room-chrome', 'room-rain', 'room-breach', 'room-neon', 'room-arcade', 'room-monte-carlo'];
+ assert.deepEqual(builtInThemes.map((theme) => theme.id), order);
+ const library = createDefaultLibrary(), own = (id: string) => ({ ...structuredClone(library.themes[0]!), id, name: id });
+ library.themes = [own('mine-b'), ...library.themes.reverse(), own('mine-a')]; library.settings.activeThemeId = 'mine-a';
+ const saved = validateLibrary(library);
+ assert.deepEqual(saved.themes.map((theme) => theme.id), [...order, 'mine-b', 'mine-a']); assert.equal(saved.settings.activeThemeId, 'mine-a');
+ const fewer = structuredClone(saved); fewer.themes = fewer.themes.filter((theme) => theme.id !== 'room-chrome');
+ assert.ok(!validateLibrary(fewer).themes.some((theme) => theme.id === 'room-chrome'), 'ordering brings nothing back');
+});
+
+test('a built-in saved by an older version and never changed becomes today\'s, so it has its preview; anything its owner changed is left alone', async () => {
+ const { themeClip } = await import('../src/studio/ThemeThumb');
+ const library = createDefaultLibrary(), named = (id: string) => library.themes.find((theme) => theme.id === id)!;
+ // As shipped once: a puppy with no coat or collar, a green-eyed tabby, a Salon that had picked up another deal, Classic in Midnight.
+ delete (named('room-puppy').companion as any).coat; delete (named('room-puppy').companion as any).collar;
+ Object.assign(named('room-cat').companion!, { catCoat: 'tabby', eyes: 'green' }); named('room-salon').animations.deal = { preset: 'deal.storm', parameters: {} };
+ const { CLASSIC_COLOURWAYS } = await import('../src/themes/defaults'), midnight = CLASSIC_COLOURWAYS.find((item) => item.id === 'midnight')!; Object.assign(named('room-monte-carlo'), structuredClone(midnight.look));
+ const felt = named('room-neon'); felt.table.feltColor = '#123456'; felt.updatedAt = '2026-12-02T10:00:00.000Z';
+ const loaded = validateLibrary(library), after = (id: string) => loaded.themes.find((theme) => theme.id === id)!;
+ for (const id of ['room-puppy', 'room-cat', 'room-salon']) { assert.deepEqual(after(id), builtInThemes.find((theme) => theme.id === id), id); assert.ok(themeClip(after(id))); }
+ assert.equal(after('room-monte-carlo').table.feltColor, midnight.look.table.feltColor, 'Classic keeps its colourway'); assert.equal(themeClip(after('room-monte-carlo')), './media/theme-room-monte-carlo.midnight.webm');
+ assert.equal(after('room-neon').table.feltColor, '#123456', 'an edited theme keeps its edits');
 });

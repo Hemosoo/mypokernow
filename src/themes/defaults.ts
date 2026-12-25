@@ -151,7 +151,16 @@ builtInThemes.push(chromeTheme);
 export const salonTheme: Theme = { ...room({ id: 'room-salon', name: 'The Salon', description: 'Sit down at the table: a first-person 3D card room, with a fire going and rain on the windows.',
   felt: '#0f4a33', rail: '#1d120e', trim: '#c79a52', room: '#0c0706', back: '#4a0f18', backStyle: 'crosshatch', face: 'classic', paper: '#f7f1e3', red: '#b1111c', black: '#131316',
   edge: '#d9ccb0', emblem: 'spade', glow: '#ffce86', motif: 'classic', animations: ['deal.pitch', 'flop.grand', 'reveal.spotlight', 'reveal.showdown'], radius: 6 }), scene: 'salon' };
-builtInThemes.unshift(salonTheme); // First on every list.
+builtInThemes.push(salonTheme);
+/**
+ * The order of every list, the most elaborate first: a room in 3D, 3D shots, 3D characters,
+ * moving light and weather, then the plainer tables. Written once here and followed everywhere.
+ */
+const HOUSE_ORDER = ['room-salon', 'room-anime', 'room-puppy', 'room-cat', 'room-chrome', 'room-rain', 'room-breach', 'room-neon', 'room-arcade', 'room-monte-carlo'];
+const place = (theme: Pick<Theme, 'id'>): number => { const at = HOUSE_ORDER.indexOf(theme.id); return at < 0 ? HOUSE_ORDER.length : at; };
+/** Built-in themes in house order, then the owner's own in the order they were added. */
+export const inHouseOrder = (themes: readonly Theme[]): Theme[] => [...themes].sort((a, b) => place(a) - place(b));
+builtInThemes.sort((a, b) => place(a) - place(b));
 /** Rooms added with library version 11. */
 export const ROOMS_SINCE_V11: string[] = ['room-salon'];
 /** Rooms added with library version 10. */
@@ -180,6 +189,13 @@ export const isOriginal = (theme: Theme): boolean => {
   const same = lookKey(original) === lookKey(theme) && JSON.stringify(original.companion ?? null) === JSON.stringify(theme.companion ?? null);
   return same || (theme.id === 'room-monte-carlo' && Boolean(colourwayOf(theme)));
 };
+/**
+ * A built-in nobody has changed is always today's version. Libraries saved long ago hold copies
+ * as they shipped then (a puppy with no coat, a tabby cat), which would neither look like the
+ * theme nor match its recording. Every edit stamps the time, so an untouched copy still carries
+ * the shipping date. Classic keeps the colourway it wears.
+ */
+export const freshen = (theme: Theme): Theme => isBuiltIn(theme.id) && theme.updatedAt === BUILT_IN_TIMESTAMP && !isOriginal(theme) ? structuredClone(builtInTheme(theme.id)!) : theme;
 export const builtInTheme = (id: string): Theme | undefined => builtInThemes.find((theme) => theme.id === id);
 
 /** What a new library starts on. The Salon leads the list, but Classic runs on any computer, so 3D is something its owner chooses. */

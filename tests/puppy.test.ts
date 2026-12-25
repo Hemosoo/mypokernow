@@ -26,6 +26,7 @@ function event(kind: PlanKind): VisualEvent {
   return { ...base, type: kind === 'mouth' ? 'TURN_REVEALED' : 'RIVER_REVEALED', cards: [card('b3', 610, 320, { rank: 'Q', suit: 'hearts' })] };
 }
 
+const flat = (id: string) => builtInThemes.find((room) => room.id === id)!;
 test('Puppy is a valid built-in theme with a companion, puppy deck, paw table and puppy presets', () => {
   const theme = validateTheme(structuredClone(puppyTheme));
   assert.equal(theme.name, 'Puppy');
@@ -37,7 +38,7 @@ test('Puppy is a valid built-in theme with a companion, puppy deck, paw table an
   assert.ok(builtInThemes.some((room) => room.id === 'room-puppy'));
   // Other rooms have no companion, except the Cat Café's cat; each keeps its own felt pattern.
   for (const room of builtInThemes.filter((r) => r.id !== 'room-puppy' && r.id !== 'room-cat')) { assert.equal(room.companion, undefined); assert.notEqual(room.table.motif, 'puppy'); }
-  assert.deepEqual(builtInThemes.map((room) => room.table.motif), ['classic', 'classic', 'neon', 'arcade', 'rain', 'breach', 'puppy', 'cat', 'anime', 'chrome']);
+  assert.deepEqual(builtInThemes.map((room) => room.table.motif), ['classic', 'anime', 'puppy', 'cat', 'chrome', 'rain', 'breach', 'neon', 'arcade', 'classic']);
   assert.throws(() => validateTheme({ ...structuredClone(puppyTheme), companion: { kind: 'puppy', animations: true, intensity: 'wild', scale: 'medium' } }));
   assert.throws(() => validateTheme({ ...structuredClone(puppyTheme), companion: { kind: 'dog', animations: true, intensity: 'normal', scale: 'medium' } }));
   assert.throws(() => validateTheme({ ...structuredClone(puppyTheme), companion: { kind: 'cat', animations: true, intensity: 'normal', scale: 'medium', catCoat: 'spotted' } }));
@@ -64,7 +65,7 @@ test('library v4 adds the Puppy room once, keeps the owner\'s themes and choice,
   assert.equal(upgraded.themes.filter((theme) => theme.id === 'room-puppy').length, 1);
   assert.equal(upgraded.settings.activeThemeId, 'room-neon', 'the active theme is not switched');
   // A theme missing `motif` (saved before this release) reads as classic.
-  const legacy = structuredClone(builtInThemes[0]!) as unknown as { table: Record<string, unknown> };
+  const legacy = structuredClone(flat('room-monte-carlo')) as unknown as { table: Record<string, unknown> };
   delete legacy.table.motif;
   assert.equal(validateTheme(legacy).table.motif, 'classic');
   // Deleting Puppy later is final: a v4 library is not re-migrated.
@@ -157,19 +158,19 @@ test('the runtime loads the companion only for a companion theme, wires the dire
   const flush = async () => { for (let i = 0; i < 5; i++) await new Promise<void>((resolve) => setImmediate(resolve)); };
   try {
     const settings = createDefaultLibrary().settings;
-    runtime.configure(builtInThemes[0], settings); await flush();
+    runtime.configure(flat('room-monte-carlo'), settings); await flush();
     assert.equal(loads, 0, 'a classic room never loads the 3D module');
     runtime.configure(puppyTheme, settings); await flush();
     assert.deepEqual(log, ['create', 'configure:room-puppy']);
     runtime.configure({ ...puppyTheme, companion: { ...puppyTheme.companion!, scale: 'large' } }, settings); await flush();
     assert.deepEqual(log.slice(-1), ['configure:room-puppy'], 'settings changes reconfigure the same puppy');
-    runtime.configure(builtInThemes[1], settings); await flush();
+    runtime.configure(flat('room-neon'), settings); await flush();
     assert.equal(log.at(-1), 'dispose', 'switching skins removes the puppy');
     // A quick switch away while the module is loading never leaves a stray puppy behind.
-    runtime.configure(puppyTheme, settings); runtime.configure(builtInThemes[2], settings); await flush();
+    runtime.configure(puppyTheme, settings); runtime.configure(flat('room-arcade'), settings); await flush();
     assert.equal(log.filter((entry) => entry === 'create').length, 1);
     // Another room that uses a puppy animation gets a visiting puppy, without the room's table moments.
-    const visited = { ...builtInThemes[0]!, animations: { ...builtInThemes[0]!.animations, flop: { preset: 'flop.puppy', parameters: {} } } };
+    const visited = { ...flat('room-monte-carlo'), animations: { ...flat('room-monte-carlo').animations, flop: { preset: 'flop.puppy', parameters: {} } } };
     runtime.configure(visited, settings); await flush();
     assert.equal(log.filter((entry) => entry === 'create').length, 2, 'a puppy preset in another room brings the puppy in');
     assert.equal(log.at(-1), `configure:${visited.id}`);

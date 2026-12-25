@@ -6,7 +6,7 @@ import { BeforeAfter, useCompareSource } from '../BeforeAfter';
 import { MOOD_LABEL, clipUrl, moodOf, posterUrl, presetName, seconds } from '../catalog';
 import type { Studio } from '../studio-types';
 import { ThemePreview } from '../ThemePreview';
-import { ThemeThumb, themeClip, useHoverPlay } from '../ThemeThumb';
+import { playable, ThemeThumb, useHoverPlay } from '../ThemeThumb';
 import type { Theme } from '../../types';
 import { Icon } from '../ui';
 
@@ -126,7 +126,7 @@ export function Discover({ studio }: { studio: Studio }) {
 
 /** A theme on the shelf: its still, and its recording playing while the pointer rests on it. */
 function ThemeTile({ item, note, active, motion, onPick }: { item: Theme; note: string; active: boolean; motion: boolean; onPick: () => void }) {
-  const { playing, bind } = useHoverPlay(motion && Boolean(themeClip(item)));
+  const { playing, bind } = useHoverPlay(motion && playable(item));
   return <button type="button" className={`theme-tile ${active ? 'active' : ''} ${playing ? 'watching' : ''}`} onClick={onPick} aria-label={`Preview ${item.name}`} {...bind}>
     <ThemeThumb theme={item} playing={playing} motion={motion} /><span><b>{item.name}</b><small>{note}</small></span></button>;
 }
