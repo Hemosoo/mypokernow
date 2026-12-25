@@ -2,6 +2,8 @@ import { Bone, Group, Matrix4, Quaternion, SkinnedMesh, Vector3, type Object3D }
 import type { Clip, PeopleManifest } from './motion';
 import { Performer } from './motion';
 
+/** 0 to 1 and no further, without corners. */
+const smoothing = (t: number): number => { const x = Math.min(1, Math.max(0, t)); return x * x * (3 - 2 * x); };
 const clamp = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value));
 const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), v4 = new Vector3(), v5 = new Vector3(), q1 = new Quaternion(), q2 = new Quaternion(), q3 = new Quaternion(), m1 = new Matrix4();
 /** How a bow is shared from the hips up: anybody leaning over a table folds at the hips first. */
@@ -9,8 +11,22 @@ const SPINE = [['Pelvis', 0.5], ['Spine', 0.2], ['Spine1', 0.16], ['Spine2', 0.1
 const Z = new Vector3(0, 0, 1), UP = new Vector3(0, 1, 0), DOWN = new Vector3(0, -1, 0);
 
 /** Where a hand should be. Fingers point along `along`, the palm faces `palm`; both are world directions. */
-export interface Grip { at: Vector3; /** Where the hand will be in a moment, so the body can start leaning before the arm runs out. */ soon?: Vector3 | undefined; along: Vector3; palm: Vector3; /** 0 open … 1 fist, per finger from thumb to little. */ curl: readonly number[]; weight: number; /** Which way the elbow leans. */ elbow?: Vector3; /** Something the thumb closes on. */ thumb?: Vector3 | undefined; /** How firmly it does, 0–1. */ press?: number; /** The fingers as they are now, on their way to `curl`. */ fingers: number[] }
+export interface Grip { at: Vector3; /** Where the hand will be in a moment, so the body can start leaning before the arm runs out. */ soon?: Vector3 | undefined; along: Vector3; palm: Vector3; /** 0 open … 1 fist, per finger from thumb to little. */ curl: readonly number[]; weight: number; /** Which way the elbow leans. */ elbow?: Vector3; /** Metres from the wrist, along the fingers, to whatever the hand is touching. That point stays where it is when the wrist has to give. */ touch?: number; /** Something the thumb closes on. */ thumb?: Vector3 | undefined; /** How firmly it does, 0–1. */ press?: number; /** The fingers as they are now, on their way to `curl`. */ fingers: number[] }
 export const grip = (): Grip => ({ at: new Vector3(), along: new Vector3(0, 0, 1), palm: new Vector3(0, -1, 0), curl: HANDS.rest, weight: 0, fingers: [...HANDS.rest] });
+/**
+ * How far a wrist goes, in radians: comfortably, and at the very most. A hand bent back past
+ * its forearm, or sideways out of line with it, is the first thing that looks wrong on a person.
+ */
+export const WRIST = { back: [0.42, 0.72], in: [0.45, 0.8], side: [0.16, 0.36] } as const;
+/** Up to `easy` as asked, then less and less, never past `most`. */
+export const give = (angle: number, easy: number, most: number): number => (angle <= easy ? angle : easy + (most - easy) * (1 - Math.exp((easy - angle) / (most - easy))));
+/** The same forearm, seen from a hand (fingers +x, palm +y), after the wrist has been kept to what one can do. */
+export function eased(forearm: Vector3, into = new Vector3()): Vector3 {
+  const bent = Math.acos(clamp(forearm.x, -1, 1)), across = Math.hypot(forearm.y, forearm.z); if (across < 1e-5) return into.copy(forearm.x > 0 ? forearm : into.set(1, 0, 0));
+  // Between bending and tilting the limit runs round an ellipse, so nothing jumps on the way from one to the other.
+  const y = forearm.y / across, z = forearm.z / across, bend = y > 0 ? WRIST.back : WRIST.in, limit = (which: 0 | 1): number => 1 / Math.hypot(y / bend[which], z / WRIST.side[which]), held = give(bent, limit(0), limit(1));
+  return into.set(Math.cos(held), Math.sin(held) * y, Math.sin(held) * z);
+}
 /** Finger shapes, thumb first. */
 export const HANDS = {
   rest: [0.25, 0.22, 0.28, 0.34, 0.4], flat: [0.05, 0.02, 0.02, 0.03, 0.06], pinch: [0.62, 0.62, 0.66, 0.7, 0.78], push: [0.2, 0.16, 0.14, 0.18, 0.26], cup: [0.36, 0.4, 0.42, 0.44, 0.48], hold: [0.7, 0.46, 0.5, 0.55, 0.62], tap: [0.4, 0.12, 0.2, 0.62, 0.72], cards: [0.12, 0.08, 0.1, 0.14, 0.2], fist: [0.8, 0.95, 0.98, 0.98, 0.95], deck: [0.5, 0.52, 0.55, 0.58, 0.6], flick: [0.35, 0.12, 0.16, 0.3, 0.42],
@@ -161,10 +177,18 @@ export class Body {
   private place(side: 'L' | 'R', hold: Grip): void {
     const upper = this.bones.get(`${side}_UpperArm`), fore = this.bones.get(`${side}_Forearm`), hand = this.bones.get(`${side}_Hand`); if (!upper || !fore || !hand) return;
     if (this.elastic > 0) this.stretch(side, upper, fore, hand, hold);
-    const w = hold.weight, from = hand.getWorldQuaternion(new Quaternion()), goal = hand.getWorldPosition(new Vector3()).lerp(hold.at, w);
-    this.arm(upper, fore, hand, goal, hold.elbow, 0.35 * w, 0);
-    const x = v3.copy(hold.along).normalize(), y = v4.copy(hold.palm).addScaledVector(x, -hold.palm.dot(x)).normalize(), z = v5.crossVectors(x, y); q2.setFromRotationMatrix(m1.makeBasis(x, y, z));
-    this.setWorld(hand, from.slerp(q2, w));
+    const w = hold.weight, from = hand.getWorldQuaternion(new Quaternion()), start = hand.getWorldPosition(new Vector3()), touch = hold.touch ?? 0, goal = new Vector3(), at = hold.at.clone();
+    const x = v3.copy(hold.along).normalize(), y = v4.copy(hold.palm).addScaledVector(x, -hold.palm.dot(x)).normalize(), z = v5.crossVectors(x, y), wanted = new Quaternion().setFromRotationMatrix(m1.makeBasis(x, y, z)), turned = wanted.clone(), point = hold.along.clone().normalize().multiplyScalar(touch).add(hold.at);
+    // The arm and the wrist settle it between them: what the wrist will not do, the arm makes up for, and the fingertips stay put.
+    for (let round = 0; round < (touch ? 3 : 1); round++) {
+      this.arm(upper, fore, hand, goal.lerpVectors(start, at, w), hold.elbow, 0.35 * w, 0);
+      const line = hand.getWorldPosition(new Vector3()).sub(fore.getWorldPosition(v1)).normalize().applyQuaternion(q1.copy(wanted).invert());
+      turned.copy(wanted).multiply(q1.setFromUnitVectors(eased(line, v2), line)); if (touch) at.copy(point).addScaledVector(v1.set(1, 0, 0).applyQuaternion(turned), -touch);
+    }
+    from.slerp(turned, w);
+    // Halfway between the performance and the gesture can be somewhere neither would go: the same limits hold there.
+    if (w < 0.999) { const line = hand.getWorldPosition(new Vector3()).sub(fore.getWorldPosition(v1)).normalize().applyQuaternion(q1.copy(from).invert()); turned.copy(from).multiply(q1.setFromUnitVectors(eased(line, v2), line)); from.slerp(turned, Math.min(1, w * 3)); }
+    this.roll(side, fore, from, w); this.setWorld(hand, from);
     for (let finger = 0; finger < 5; finger++) {
       const curl = hold.fingers[finger]!;
       ['', '1', '2'].forEach((joint, index) => {
@@ -176,6 +200,12 @@ export class Body {
     hand.updateWorldMatrix(false, true);
     const thumb = hold.thumb && this.bones.get(`${side}_Finger0`), firm = (hold.press ?? 0) * w, tip = thumb && this.bones.get(`${side}_Finger02`);
     if (thumb && tip && firm > 0.01) { const root = thumb.getWorldPosition(v1.clone()), end = tip.getWorldPosition(v2.clone()); this.aim(thumb, root, end, end.clone().lerp(hold.thumb!, firm)); }
+  }
+  /** Turning a palm over is done by the forearm, not at the cuff: the sleeve takes most of it. */
+  private roll(side: 'L' | 'R', fore: Bone, hand: Quaternion, weight: number): void {
+    // Measured from how the models were made: thumb up, a quarter turn from the bone's own zero.
+    q1.copy(fore.getWorldQuaternion(q3)).invert().multiply(hand); let twist = 2 * Math.atan2(q1.x, q1.w) + (side === 'L' ? 1 : -1) * Math.PI / 2; twist = Math.atan2(Math.sin(twist), Math.cos(twist));
+    fore.quaternion.multiply(q2.setFromAxisAngle(v1.set(1, 0, 0), twist * 0.6 * weight)); fore.updateWorldMatrix(false, true);
   }
   /** Bend an arm so the wrist arrives at `goal`, the elbow staying on the side it already has, turned by `pull` towards `elbow` and then at least `raise` higher if it can be. */
   private arm(upper: Bone, fore: Bone, hand: Bone, goal: Vector3, towards: Vector3 | undefined, pull: number, raise: number): void {
@@ -217,7 +247,14 @@ export class Body {
     const elbow = fore.getWorldPosition(v1); let raise = 0; for (const s of [0.3, 0.5, 0.7, 0.86]) { v2.lerpVectors(elbow, wrist, s); raise = Math.max(raise, (deep(v2, 0.044 - s * 0.012) - lift * s) / (1 - s)); } raise = Math.min(0.3, raise * care);
     if (lift < 1e-4 && tip < 1e-4 && raise < 1e-3) return;
     const turned = hand.getWorldQuaternion(new Quaternion()); if (lift > 1e-4 || raise > 1e-3) { wrist.y += lift; this.arm(upper, fore, hand, wrist, undefined, 0, Math.max(0, raise)); }
-    if (tip > 1e-4) { v1.set(1, 0, 0).applyQuaternion(turned); v2.crossVectors(v1, UP).normalize(); turned.premultiply(q2.setFromAxisAngle(v2, tip)); } this.setWorld(hand, turned);
+    if (tip > 1e-4) { v1.set(1, 0, 0).applyQuaternion(turned); v2.crossVectors(v1, UP).normalize(); turned.premultiply(q2.setFromAxisAngle(v2, tip)); }
+    // A raised elbow comes at the hand from another side: the hand turns after it over the cloth, no higher and no lower, before the wrist looks broken.
+    const weight = (side === 'L' ? this.left : this.right).weight;
+    if (raise > 1e-3 && weight > 0.02) {
+      fore.getWorldPosition(v1); hand.getWorldPosition(v2).sub(v1); v3.set(1, 0, 0).applyQuaternion(turned); const flat = Math.min(Math.hypot(v2.x, v2.z), Math.hypot(v3.x, v3.z) * 0.3), off = Math.atan2(v3.x * v2.z - v3.z * v2.x, v3.x * v2.x + v3.z * v2.z), over = Math.abs(off) - give(Math.abs(off), 0.3, 0.55);
+      turned.premultiply(q2.setFromAxisAngle(UP, -Math.sign(off) * over * weight * smoothing(flat / 0.08)));
+    }
+    this.setWorld(hand, turned);
   }
   /** Swing a bone at `pivot` so that what was at `was` ends up in the direction of `now`. */
   private aim(bone: Bone, pivot: Vector3, was: Vector3, now: Vector3): void {

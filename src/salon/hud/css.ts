@@ -35,10 +35,12 @@ ${ROOT} .table .time-to-talk{position:absolute !important;left:.35rem !important
 ${ROOT} .table .table-player.decision-current .table-player-infos-ctn{background:linear-gradient(180deg,rgba(74,45,18,.82),rgba(38,22,10,.86)) !important;box-shadow:inset 0 0 0 .055rem rgba(255,206,126,.9),0 0 1.1rem rgba(255,178,84,.42) !important}
 ${ROOT} .table .table-player.winner .table-player-infos-ctn{box-shadow:inset 0 0 0 .055rem rgba(255,224,150,1),0 0 1.5rem rgba(255,206,110,.6) !important}
 ${ROOT} .table .table-player.fold:not(.winner) .table-player-infos-ctn{opacity:.55}
-/* Shown cards also appear on their owner's plate, in case you are looking the other way. */
-${ROOT} .table .table-player:not(.you-player):has(.table-player-cards:not(.hide-cards) .card-container.flipped) .table-player-cards{clip-path:none !important;display:flex !important;gap:.12rem;position:absolute !important;left:4px !important;right:auto !important;top:auto !important;bottom:1.62rem !important;translate:-50% 0;width:max-content !important;height:auto !important;padding-bottom:.14rem;transform:none !important;opacity:1;filter:none}
-${ROOT} .table .table-player:not(.you-player):has(.table-player-cards:not(.hide-cards) .card-container.flipped) .table-player-cards .card-container{position:relative !important;left:0 !important;top:0 !important;margin:0 !important;transform:none !important;rotate:0deg;width:1.34rem !important;height:1.86rem !important}
-${ROOT} .table .table-player:not(.you-player):has(.table-player-cards:not(.hide-cards) .card-container.flipped) .player-hand-message-ctn{bottom:3.75rem !important}
+/* Shown cards stand beside their owner's name, the way a broadcast has them, once they have been turned over on the table. */
+${ROOT} .table .table-player:not(.you-player):has(.table-player-cards:not(.hide-cards) .card-container.flipped) .table-player-cards{clip-path:none !important;display:flex !important;gap:.08rem;align-items:flex-end;position:absolute !important;left:4px !important;right:auto !important;top:auto !important;bottom:0 !important;translate:calc(-50% + var(--pnc-in,1) * (50% + var(--pnc-half,1.9rem) + .1rem)) 0;width:max-content !important;height:auto !important;transform:none !important;opacity:var(--pnc-open,1);transition:opacity .25s ease;filter:none}
+${ROOT} .table .table-player:not(.you-player):has(.table-player-cards:not(.hide-cards) .card-container.flipped) .table-player-cards .card-container{position:relative !important;left:0 !important;top:0 !important;margin:0 !important;transform:none !important;rotate:0deg;width:1.2rem !important;height:1.66rem !important}
+${ROOT} .table .table-player:not(.you-player):has(.table-player-cards:not(.hide-cards) .card-container.flipped) .table-player-cards:has(.card-container:nth-of-type(4)) .card-container{width:.96rem !important;height:1.33rem !important}
+/* What somebody holds, and their chances, are said when the table has seen the cards that say so. */
+${ROOT} .table .table-player:not(.you-player) :is(.player-hand-message-ctn,.win-odds-container){opacity:var(--pnc-told,1);transition:opacity .25s ease}
 ${ROOT} .table .player-hand-message-ctn{left:4px !important;top:auto !important;bottom:1.72rem !important;translate:-50% 0;width:max-content;min-width:0;max-width:none;pointer-events:none}
 ${ROOT} .table .table-player-chat-message{left:4px !important;right:auto !important;top:auto !important;bottom:1.95rem !important;translate:-50% 0;width:max-content;max-width:12rem}
 
@@ -54,7 +56,7 @@ ${ROOT} .table .table-player.you-player.fold .table-player-cards .card-container
 ${ROOT} .table .table-player .table-player-status-icon{position:absolute !important;left:4px !important;right:auto !important;top:auto !important;bottom:1.6rem !important;translate:-50% 0;width:max-content !important;height:auto !important;margin:0 !important;padding:.06rem .34rem !important;border:0;border-radius:1rem;transform:none !important;font-size:.36rem !important;line-height:1.35 !important;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:rgba(255,232,192,.86) !important;background:rgba(12,8,6,.62) !important;pointer-events:none;animation:none !important}
 ${ROOT} .table .table-player .table-player-status-icon::before,${ROOT} .table .table-player .table-player-status-icon::after{display:none !important}
 ${ROOT} .table .table-player.you-player .table-player-status-icon{bottom:1.95rem !important}
-${ROOT} .table .table-player .player-table-signals-container{position:absolute !important;left:4px !important;right:auto !important;top:auto !important;bottom:0 !important;translate:calc(var(--pnc-half,1.9rem) + .3rem) 0;width:max-content !important;height:auto !important;margin:0 !important;transform:none !important}
+${ROOT} .table .table-player .player-table-signals-container{position:absolute !important;left:4px !important;right:auto !important;top:auto !important;bottom:0 !important;translate:calc(-50% + var(--pnc-in,1) * (50% + var(--pnc-half,1.9rem) + var(--pnc-shown,0px) + .3rem)) 0;width:max-content !important;height:auto !important;margin:0 !important;transform:none !important}
 
 /* The emoji a player wears is part of their plate, before the name. PokerNow hangs it under a seat's flat box, which here is over the person's face, and for you below the window. It is made smaller whole, so it does not matter what it is drawn with; --pnc-emoji is 1 while there is one. */
 ${ROOT} .table .table-player .emoji-container{position:absolute !important;left:4px !important;right:auto !important;top:auto !important;bottom:0 !important;margin:0 !important;transform:none !important;transform-origin:0 100%;translate:calc(.26rem - var(--pnc-half,1.9rem)) -.15rem;scale:.7;transition:opacity .3s ease}
@@ -65,7 +67,7 @@ ${ROOT} .table .emoji-selector-cotainer{pointer-events:auto;transform-origin:0 1
 ${ROOT} .table .emoji-container .emoji-selector-cotainer{scale:1.4286}
 ${ROOT} .table .table-player>.emoji-selector-cotainer{top:auto !important;bottom:2.6rem !important}
 /* The chances PokerNow shows once everyone is all in: beside the plate, above its badges. */
-${ROOT} .table .table-player .win-odds-container{left:4px !important;right:auto !important;top:auto !important;bottom:.3rem !important;margin:0 !important;transform:none !important;translate:calc(var(--pnc-half,1.9rem) + .3rem) 0;pointer-events:none}
+${ROOT} .table .table-player .win-odds-container{left:4px !important;right:auto !important;top:auto !important;bottom:.3rem !important;margin:0 !important;transform:none !important;translate:calc(-50% + var(--pnc-in,1) * (50% + var(--pnc-half,1.9rem) + var(--pnc-shown,0px) + .3rem)) 0;pointer-events:none}
 ${ROOT} .table .table-player:has(.player-table-signals-container .signal) .win-odds-container{bottom:1.24rem !important}
 
 /* Your own plate stays put at the foot of the view; you do not need to look at yourself. */
