@@ -135,13 +135,18 @@ export class Card {
     this.mesh.position.lerpVectors(this.home.position, held.position, up); this.mesh.position.y += Math.sin(turn * Math.PI) * 0.022; this.mesh.quaternion.slerpQuaternions(this.home.rotation, held.rotation, turn);
     this.curl.x = 0.2; this.curl.y = -Math.sin(turn * Math.PI) * 0.75 - amount * 0.1; this.glow = amount * 0.3;
   }
-  /** Pick this card out, or tone it down, over the next moments. Only for a card that is lying still. */
-  mark(best: boolean, spare: boolean, dt: number): void {
+  /** Pick this card out, or tone it down, over the next moments. Only for a card that is lying still. `high`: how far it comes up; hardly at all in a fan, where it would hide the corner of the next card. */
+  mark(best: boolean, spare: boolean, dt: number, high = 0.0016): void {
     const ease = 1 - Math.exp(-9 * dt), to = best ? 1 : 0; this.shade += ((spare ? 0.5 : 1) - this.shade) * ease; if (Math.abs(this.shade - 1) < 0.004 && !spare) this.shade = 1; if (!best && this.best === 0) return;
     this.best += (to - this.best) * ease; if (Math.abs(to - this.best) < 0.004) this.best = to; const large = this.scale;
     if (!this.edge) { this.edge = new Mesh(this.stock.rim, this.stock.gold); this.edge.layers.enable(CRISP); this.mesh.add(this.edge); } this.edge.visible = this.best > 0.02;
-    this.edge.position.z = -CARD.thickness * 1.2; this.edge.scale.set(1 + this.best * 0.012 / (CARD.width * large), 1 + this.best * 0.012 / (CARD.height * large), 1);
-    this.mesh.position.set(this.home.position.x, this.home.position.y + this.best * 0.0016, this.home.position.z - this.best * 0.013 * large);
+    this.edge.position.z = -CARD.thickness * 0.9; this.edge.scale.set(1 + this.best * 0.012 / (CARD.width * large), 1 + this.best * 0.012 / (CARD.height * large), 1);
+    this.mesh.position.set(this.home.position.x, this.home.position.y + this.best * high, this.home.position.z - this.best * 0.013 * large);
+  }
+  /** An ordinary card again, wherever it is on its way to. */
+  plain(dt: number): void {
+    if (this.shade === 1 && this.best === 0) return; const ease = 1 - Math.exp(-9 * dt); this.shade += (1 - this.shade) * ease; if (this.shade > 0.996) this.shade = 1; this.best -= this.best * ease; if (this.best < 0.01) this.best = 0;
+    if (this.edge) { this.edge.visible = this.best > 0.02; this.edge.scale.set(1 + this.best * 0.012 / (CARD.width * this.scale), 1 + this.best * 0.012 / (CARD.height * this.scale), 1); }
   }
   /** Community cards are printed larger still: everyone has to read them. */
   size(scale: number): void { this.mesh.scale.set(scale, scale, 1); }

@@ -597,11 +597,11 @@ export class Director {
     for (let chair = 0; chair < CHAIRS; chair++) {
       const cards = this.holes.get(chair), sitter = view.sitters.get(chair), open = sitter && cards?.length && this.open(chair);
       this.mats.lay(chair, open ? { ...shownArea(this.seat(chair), chair, cards.length, CARD), name: sitter.you ? 'YOU' : sitter.name } : undefined);
-      cards?.forEach((card, index) => { if (card.turned && !this.uncovering.has(chair)) card.mark(told && sitter?.marks[index] === 'best', false, dt); });
+      cards?.forEach((card, index) => { if (card.turned && !this.uncovering.has(chair)) card.mark(told && sitter?.marks[index] === 'best', false, dt, cards.length < 3 ? 0.0016 : 0); });
     }
     const pick = (card: Card | undefined, mark: Mark): void => { if (card?.turned) card.mark(told && mark === 'best', told && mark === 'spare', dt); };
     this.board.forEach((card, index) => pick(card, view.marks[0]?.[index])); for (const [column, card] of this.second) pick(card, view.marks[1]?.[column]);
-    this.mats.update(dt);
+    for (const card of this.loose) card.plain(dt); this.mats.update(dt);
   }
   /** The chairs whose cards lie on a mat. */
   get shownHands(): number[] { return this.mats.laid; }

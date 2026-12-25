@@ -282,7 +282,7 @@ try {
  const split=await evaluate(`(async()=>{const R=globalThis.__pncReplica,C=R.scenario,kept=structuredClone(C.state),turn=()=>new Promise(r=>setTimeout(r,80)),piles=()=>R.salon().piles,cut={};
   C.stop();Object.assign(C.state,{pot:900,board:C.state.board});for(const seat of C.state.seats)Object.assign(seat,{bet:undefined,winner:false,gained:undefined});C.render();await turn();R.step(1/30,120);const before=piles();
   C.state.pot=0;for(const [index,share] of [[0,150],[2,750]]){const seat=C.state.seats[index];seat.winner=true;seat.gained=share;seat.stack+=share;}C.render();await turn();
-  for(let i=0;i<28;i++){R.step(1/30,5);for(const [name,value] of Object.entries(piles()))if(name.startsWith('share:'))cut[name]=value;}
+  for(let i=0;i<42;i++){R.step(1/30,5);for(const [name,value] of Object.entries(piles()))if(name.startsWith('share:'))cut[name]=value;}
   const after=piles(),grown=Object.keys(before).filter(name=>name.startsWith('stack:')).map(name=>after[name]-before[name]).filter(Boolean).sort((a,b)=>a-b);Object.assign(C.state,kept);C.render();await turn();
   return {pot:before.pot,cut:Object.values(cut).sort((a,b)=>a-b),grown,left:after.pot??0};})()`);
  console.log('Split pot in the Salon:',split);
