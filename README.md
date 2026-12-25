@@ -82,7 +82,7 @@ Ten built-in themes, in the order every list shows them (the most elaborate firs
 
 | Theme | Look | Effects |
 | --- | --- | --- |
-| The Salon | Not a skin but a place: a private card room in first person and in 3D, with a dealer, players in the chairs and your own hands on the felt | The dealer shuffles, pitches, burns, turns and pushes the pot, cutting it into a pile for each winner when it is split; everyone bets, checks and folds by hand, and throws their cards away in one of three ways |
+| The Salon | Not a skin but a place: a private card room in first person and in 3D, with a dealer, players in the chairs and your own hands on the felt | The dealer shuffles, pitches, burns, turns and pushes the pot, cutting it into a pile for each winner when it is split; everyone bets, checks and folds by hand, turns their own cards over, and throws them away spinning one way or the other, or pushes them where there is room |
 | Anime | Dusk-violet felt with a manga screentone, a hot-pink rail, the Cel Hero deck (anime title-card ranks, cel-shaded suits, a dusk band; sunset-ray backs), drifting petals | 3D cinematic: Afterimage Deal, Skyfall, Thunder Drop, Final Strike |
 | Puppy | Walnut and forest felt with paw prints, puppy deck, the 3D puppy | The puppy deals and reveals every street |
 | Cat Café | Teal felt with cat paws and yarn, warm wood, a strand of yarn round the rail, cat deck, the 3D grey tabby | The cat deals and reveals every street |
@@ -107,7 +107,10 @@ You sit at the table. The game underneath is still PokerNow's: every button, the
 
 - **Nothing waits for it.** Events are played as they happen, faster when they pile up, and laid out at once if the show falls more than about nine seconds behind. Your controls are never queued.
 - **Players** are cast by name, so the same name gets the same person every time. The cast is assigned by chance and says nothing about who is playing.
-- **Name plates** carry what PokerNow shows about a player: name, stack, status, badges, the emoji they wear and, once everyone is all in, their chances. The button for your own emoji is on your plate.
+- **The board** is drawn separately at your screen's full resolution, so it stays sharp when the room behind it is drawn at less to keep up.
+- **Name plates** lie on the table's edge behind each player's chips, in the order people sit, and stay there when you look around; those you have turned away from wait at that side of the window. They carry what PokerNow shows about a player: name, stack, status, badges, the emoji they wear and, once everyone is all in, their cards and chances. The button for your own emoji is on your plate.
+- **A hand shown** at the end is read when its cards have been turned over on the table: the small copy beside the name, what it makes and the chances wait for that. PokerNow's own page underneath is not changed.
+- **Whose turn it is** is an arrow of light on the cloth, with the seconds they have left. PokerNow gives a bar and no figure, so the seconds are measured from how fast the bar runs: they can take two or three seconds to appear the first time, and are there at once from then on.
 - **Watching a table**, you sit in an empty chair, or stand behind one when every seat is taken.
 - **Sound** is generated on your computer and starts after your first click, as browsers require. Sound and graphics settings stay on that computer, apart from the theme library.
 - **Graphics** are chosen from your graphics card and lower themselves if frames run slow. The room is about 22 MB, inside the extension, and is only read when this theme is on.

@@ -17,9 +17,11 @@ export function reach(seat: Spot, inward: number, right = 0): { x: number; z: nu
 }
 
 /** Distances in from the rail, shared by hands, cards and chips so they always meet. */
-export const LAYOUT = { cards: 0.385, cardGap: 0.056, stack: 0.31, stackRight: 0.225, bet: 0.62, button: 0.47, buttonRight: -0.21, board: { z: 0.03, gap: 0.142, scale: 1.42 }, /** Two boards: a little smaller, one row above the other the way the page has them. */ boards: { z: [-0.074, 0.096], gap: 0.123, scale: 1.2 }, pot: { x: 0, z: -0.235 }, deck: { x: 0.12, z: -0.56 }, muck: { x: 0.40, z: -0.47 }, burn: { x: 0.29, z: -0.5 }, /** Where the dealer's own chips come from and go to. */ bank: { x: -0.2, z: -0.60 } } as const;
-/** Chips at a player's right hand. Yours are at your left and further in: PokerNow's buttons have one lower corner of the screen and its chat has the other. */
-export const stackOf = (chair: number): { inward: number; right: number } => (chair === 0 ? { inward: 0.505, right: -0.275 } : { inward: LAYOUT.stack, right: LAYOUT.stackRight });
+export const LAYOUT = { cards: 0.385, cardGap: 0.056, stack: 0.31, stackRight: 0.225, bet: 0.62, button: 0.47, buttonRight: -0.21, board: { z: 0.04, gap: 0.16, scale: 1.6 }, /** Two boards: a little smaller, one row above the other the way the page has them. */ boards: { z: [-0.064, 0.118], gap: 0.136, scale: 1.34 }, pot: { x: 0, z: -0.235 }, deck: { x: 0.12, z: -0.56 }, muck: { x: 0.40, z: -0.47 }, burn: { x: 0.29, z: -0.5 }, /** Where the dealer's own chips come from and go to. */ bank: { x: -0.2, z: -0.60 } } as const;
+/** Chips at a player's right hand, between them and the printed line. Yours are at your left, because PokerNow's buttons have the other lower corner of the screen, and as near the line as they can be without crossing it, because its chat has this one. Whoever sits at your left keeps theirs a little nearer themselves, so that the two are never taken for one. */
+export const stackOf = (chair: number): { inward: number; right: number } => (chair === 0 ? { inward: 0.385, right: -0.262 } : chair === 1 ? { inward: 0.3, right: 0.165 } : { inward: LAYOUT.stack, right: LAYOUT.stackRight });
+/** Where a player's plate belongs: on the table's edge behind their chips, where a drink would stand. `t` brings it in over the cloth, for players whose edge you cannot see from your chair. */
+export const plateSpot = (seat: Spot, chair: number, t = 0): { x: number; z: number } => reach(seat, 0.045 + t * 0.6, stackOf(chair).right * 0.6 * (1 - t * 0.6));
 /** Your cards lie a little further in than anyone else's, for the same reason. */
 export const cardsOf = (chair: number): number => (chair === 0 ? 0.485 : LAYOUT.cards);
 /** Your bet goes in left of your cards, where your arm does not have to cross them. */
@@ -30,3 +32,26 @@ export const boardSpot = (index: number, row = 0, two = false): { x: number; z: 
 export const boardScale = (two: boolean): number => (two ? LAYOUT.boards.scale : LAYOUT.board.scale);
 /** Dealing a street, in seconds: the cards are brought off the deck under the hand, turned over, and from `spread` on drawn `across` into their places. Cards and hand share these. */
 export const STREET = { bring: 0.42, turn: 0.48, over: 0.32, spread: 0.84, across: 0.38 } as const;
+
+/** The turn and the river, in seconds: a card is burned, the hand comes back for the next, and brings it to its place in one movement, turning it over on the way. */
+export const SNAP = { take: 0.26, burn: 0.24, back: 0.22, bring: 0.64 } as const;
+/** That one movement, 0 to 1: how far the card has gone, how high it is held, how far it has turned, and how large it has become. */
+export function snapped(t: number): { along: number; high: number; turned: number } {
+  const x = Math.min(1, Math.max(0, t)), ease = (v: number): number => { const k = Math.min(1, Math.max(0, v)); return k * k * (3 - 2 * k); };
+  // Quick away from the deck and long in coming to rest; over by the time it is three quarters there, so that it is laid down, not dropped.
+  return { along: 1 - (1 - ease(x ** 0.86)) ** 1.25, high: Math.sin(Math.PI * x ** 0.8) ** 1.3 * 0.05, turned: ease((x - 0.16) / 0.56) };
+}
+
+/** Where a hand lies once it has been turned over: in front of its owner, side by side, and the right way up for you, whoever's it is. */
+export const shownScale = (count: number): number => (count < 3 ? 1.42 : count < 5 ? 1.16 : 1.0);
+export function shownSpot(seat: Spot, chair: number, index: number, count: number): { x: number; z: number } { const middle = reach(seat, cardsOf(chair) + 0.075, -0.035); return { x: middle.x + (index - (count - 1) / 2) * 0.0655 * shownScale(count), z: middle.z }; }
+
+/** Where the arrow lies that says whose turn it is, and the figure beside it. `turn` 0 points away from you. */
+export interface Pointing { x: number; z: number; turn: number; long: number; wide: number; figure: { x: number; z: number; wide: number; long: number } }
+export function pointing(seat: Spot, chair: number, standing = false): Pointing {
+  const long = 0.31, wide = 0.17, figure = { wide: 0.15, long: 0.185 };
+  // Your own cards and chips are where the others' arrows go: yours lies to the right of them.
+  // Someone who only watches stands behind that player, and has to see past their head.
+  if (chair === 0) { const x = standing ? 0.4 : 0.25, z = standing ? 0.2 : 0.3; return { x, z, turn: standing ? Math.PI + 0.35 : Math.PI, long: 0.23, wide, figure: { ...figure, x: x + 0.135, z: z - 0.02 } }; }
+  const at = reach(seat, 0.64), tail = reach(seat, 0.905); return { x: at.x, z: at.z, turn: Math.atan2(-seat.nx, -seat.nz), long, wide, figure: { ...figure, x: tail.x, z: tail.z } };
+}

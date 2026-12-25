@@ -72,6 +72,9 @@ export class Head {
 
   get looking(): boolean { return Math.abs(this.targetYaw) > 0.02 || Math.abs(this.targetPitch) > 0.02 || this.targetLean > 0.02; }
 
+  /** Where your eyes are when you look at nothing in particular. */
+  calm(): HeadPose { const rise = this.standing ? 1 : 0, pitch = soften(Head.REST.pitch - rise * 0.21, Head.LIMITS.down); return { x: this.eye.x, y: this.eye.y + rise * 0.79 + Math.sin(pitch) * 0.095 * 0.55, z: this.eye.z + rise * 0.56, yaw: 0, pitch, roll: 0, fov: 66 }; }
+
   update(dt: number): HeadPose {
     const step = clamp(dt, 0, 0.1);
     this.time += step;

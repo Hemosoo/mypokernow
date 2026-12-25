@@ -4,8 +4,10 @@ import type { Assets, SalonManifest } from '../engine/assets';
 import { castFor } from '../game/casting';
 import type { Cast, Director } from '../game/director';
 import type { Sound } from '../audio/foley';
-import { betAside, betOf, cardsOf, LAYOUT, reach, stackOf, STREET } from '../game/seating';
-import { FOLD, followed, GRAB, type FoldStyle } from '../game/folds';
+import { betAside, betOf, boardScale, cardsOf, LAYOUT, reach, SNAP, snapped, stackOf, STREET } from '../game/seating';
+import { BET, PUSH_LEAD, SHOW } from '../game/beats';
+import { GRAB, pushing, throwing, wielding, type FoldStyle } from '../game/folds';
+import { arrives, NUDGE, pushed, swept, type Clearing, type Collection, type Delivery, type Point } from '../game/slide';
 import { smooth } from '../game/show';
 import type { View } from '../game/view';
 import { CARD } from '../props/cards';
@@ -23,6 +25,8 @@ export const HOLD = new Vector3(0.062, 0.89, 0.5);
 const SIT = { back: 0.335, lift: 0.045 };
 /** From the wrist to the ends of the fingers, flat and curled: how far behind a thing the hand that touches it belongs. */
 const REACH = 0.15, CUPPED = 0.115;
+/** Half the width of a hand standing on its edge, and of a handful of chips: how far a hand that pushes them stays behind their middle. */
+const BEHIND = 0.05;
 const DOWN = new Vector3(0, -1, 0), UP = new Vector3(0, 1, 0);
 const pick = <T>(from: readonly T[]): T => from[Math.floor(Math.random() * from.length)]!;
 const inward = (seat: { nx: number; nz: number }): Vector3 => new Vector3(-seat.nx, 0, -seat.nz);
@@ -34,12 +38,14 @@ interface Guest {
 }
 
 /** A hand's place, somewhere it can return to. */
-type Rest = Pick<Grip, 'at' | 'along' | 'palm' | 'curl'>;
+type Rest = Pick<Grip, 'at' | 'along' | 'palm' | 'curl' | 'touch'>;
+/** One place a hand goes to on its way: what the fingers touch there, which way they point, which way the palm faces, how they are bent. Left out, a direction is whatever comes naturally from that shoulder. */
+interface Stop { in: number; tip: Vector3; along?: Vector3; palm?: Vector3; curl: readonly number[]; touch?: number }
 /** A gesture's hold on a hand: where the hand was when it took over and how fast it was moving. */
-interface Held { mine(): boolean; at: Vector3; along: Vector3; palm: Vector3; weight: number; speed: Vector3 }
+interface Held { mine(): boolean; at: Vector3; along: Vector3; palm: Vector3; touch: number; weight: number; speed: Vector3 }
 
 /** Everyone else in the room: the people in the chairs and the dealer. */
-export class Crowd implements Omit<Cast, 'regard'> {
+export class Crowd implements Cast {
   private readonly guests = new Map<number, Guest>();
   private readonly spares = new Map<number, Body[]>();
   private readonly arriving = new Set<Promise<void>>();
@@ -85,10 +91,10 @@ export class Crowd implements Omit<Cast, 'regard'> {
     const half = this.assets.own(new BoxGeometry(CARD.height, 0.012, CARD.width)); for (const side of [-1, 1]) { const mesh = new Mesh(half, [edge, edge, back, back, edge, edge]); mesh.castShadow = true; mesh.visible = false; mesh.userData.side = side; this.halves.push(mesh); this.scene.add(mesh); }
     // It sits in his left hand and goes where the hand goes: long side along the fingers, back outwards.
     deck.position.set(0.082, 0.036, 0.004); deck.rotation.set(0, Math.PI / 2 + 0.18, 0); (dealer.bones.get('L_Hand') ?? this.scene).add(deck);
-    const { left, right } = dealer, spot = LAYOUT.deck, rail = this.manifest.dealer.z;
-    left.at.set(spot.x + 0.03, 0.845, spot.z - 0.095); left.along.set(-0.42, -0.06, 0.9); left.palm.set(-0.22, 0.95, 0.1); left.curl = HANDS.deck; left.weight = 1; left.elbow = new Vector3(0.55, -0.6, -0.3);
-    right.at.set(-0.27, 0.80, rail + 0.30); right.along.set(0.35, -0.12, 0.93); right.palm.set(0.1, -1, 0); right.curl = HANDS.rest; right.weight = 1; right.elbow = new Vector3(-0.55, -0.6, -0.3);
-    this.rest.at.copy(right.at); this.rest.along.copy(right.along); this.rest.palm.copy(right.palm); this.held.at.copy(left.at); this.held.along.copy(left.along); this.held.palm.copy(left.palm);
+    const { left, right } = dealer, spot = LAYOUT.deck, { top } = this.manifest.table, settle = (rest: Rest, tip: Vector3, along: Vector3, palm: Vector3, touch: number): void => { rest.along.copy(along).normalize(); rest.palm.copy(palm).normalize(); rest.touch = touch; rest.at.copy(tip).addScaledVector(rest.along, -touch); };
+    // The deck lies in the left hand, thumb side up; the fingertips of the right rest on the cloth.
+    settle(this.held, new Vector3(spot.x - 0.012, 0.852, spot.z - 0.005), new Vector3(-0.5, -0.1, 0.86), new Vector3(-0.5, 0.86, 0.12), 0.1); settle(this.rest, new Vector3(-0.225, top + 0.014, spot.z + 0.045), new Vector3(0.16, -0.62, 0.77), new Vector3(0.12, -0.78, -0.62), 0.165);
+    for (const [hold, rest, out] of [[left, this.held, 1], [right, this.rest, -1]] as const) { hold.at.copy(rest.at); hold.along.copy(rest.along); hold.palm.copy(rest.palm); hold.touch = rest.touch!; hold.curl = rest.curl; hold.weight = 1; hold.elbow = new Vector3(out * 0.55, -0.6, -0.3); }
   }
   private pack: Mesh | undefined;
   private readonly halves: Mesh[] = [];
@@ -167,7 +173,7 @@ export class Crowd implements Omit<Cast, 'regard'> {
     const facing = this.facing.subVectors(this.eye, HOLD).setX(0).normalize(), up = this.above.set(0, facing.z, -facing.y), frame = (x: number, u: number, f: number): Vector3 => new Vector3(x, 0, 0).addScaledVector(up, u).addScaledVector(facing, f);
     for (let [hold, side, restAt] of [[left, -1, new Vector3(-0.115, top + 0.052 + breathe, z - 0.30)], [right, 1, new Vector3(0.265, top + 0.052 - breathe, z - 0.31)]] as const) {
       set(hold, restAt, new Vector3(-side * 0.32, -0.17, -0.93), new Vector3(-side * 0.15, -0.98, 0), frame(side * (0.157 + wide), -0.05, -0.082).add(HOLD), frame(-side * 0.84, 0.5, -0.28), frame(-side * 0.1, 0, 1));
-      hold.curl = p > 0.5 ? HANDS.cards : HANDS.rest; if (this.time > you.busy) { const own = side < 0 ? you.body.left : you.body.right; own.at.copy(hold.at); own.along.copy(hold.along); own.palm.copy(hold.palm); own.curl = hold.curl; own.weight = 1; hold = own; } else hold = side < 0 ? you.body.left : you.body.right; (hold.thumb ??= new Vector3()).copy(frame(side * (0.052 + wide), -0.012, 0.014)).add(HOLD); hold.press = Math.max(0, p * 1.6 - 0.6);
+      hold.curl = p > 0.5 ? HANDS.cards : HANDS.rest; if (this.time > you.busy) { const own = side < 0 ? you.body.left : you.body.right; own.at.copy(hold.at); own.along.copy(hold.along); own.palm.copy(hold.palm); own.curl = hold.curl; own.touch = 0; own.weight = 1; hold = own; } else hold = side < 0 ? you.body.left : you.body.right; (hold.thumb ??= new Vector3()).copy(frame(side * (0.052 + wide), -0.012, 0.014)).add(HOLD); hold.press = Math.max(0, p * 1.6 - 0.6);
     }
   }
   /** Where your hands belong at this moment, whether or not they are busy with something else. */
@@ -189,7 +195,7 @@ export class Crowd implements Omit<Cast, 'regard'> {
   private take(hold: Grip): Held {
     hold.soon = undefined;
     const turn = (this.turns.get(hold) ?? 0) + 1; this.turns.set(hold, turn); const moving = this.moving.get(hold)?.speed, speed = hold.weight > 0.5 && moving ? moving.clone().clampLength(0, 2.2) : new Vector3();
-    return { mine: () => this.turns.get(hold) === turn, at: hold.at.clone(), along: hold.along.clone(), palm: hold.palm.clone(), weight: hold.weight, speed };
+    return { mine: () => this.turns.get(hold) === turn, at: hold.at.clone(), along: hold.along.clone(), palm: hold.palm.clone(), touch: hold.touch ?? 0, weight: hold.weight, speed };
   }
   private readonly turns = new Map<Grip, number>();
   /** How fast each hand is going, so whoever takes it over carries on from there instead of stopping it dead. */
@@ -204,99 +210,159 @@ export class Crowd implements Omit<Cast, 'regard'> {
   private coast(hold: Grip, held: Held, seconds: number): void { const left = 1 - seconds / 0.2; if (left > 0) hold.at.addScaledVector(held.speed, seconds * left * left); }
   /** Where a hand goes when it has nothing to do. Players' hands go back to their own performance instead. */
   private homeOf(body: Body, side: 'left' | 'right'): Rest | undefined { return body === this.dealer ? (side === 'left' ? this.held : this.rest) : body === this.you?.body ? this.mine[side] : undefined; }
-  private goHome(hold: Grip, home: Rest | undefined, from: { at: Vector3; along: Vector3; palm: Vector3 }, t: number): void {
+  private goHome(hold: Grip, home: Rest | undefined, from: { at: Vector3; along: Vector3; palm: Vector3; touch: number }, t: number): void {
     hold.soon = undefined; const p = smooth(t); if (!home) { hold.weight = 1 - p; if (p > 0.4) hold.curl = HANDS.rest; return; }
-    hold.at.lerpVectors(from.at, home.at, p); hold.along.lerpVectors(from.along, home.along, p); hold.palm.lerpVectors(from.palm, home.palm, p); if (p > 0.25) hold.curl = home.curl; hold.weight = 1;
+    hold.at.lerpVectors(from.at, home.at, p); /* Up and over, not dragged across the cloth. */ hold.at.y += Math.sin(p * Math.PI) * Math.min(0.05, from.at.distanceTo(home.at) * 0.12); hold.along.lerpVectors(from.along, home.along, p).normalize(); hold.palm.lerpVectors(from.palm, home.palm, p).normalize(); hold.touch = from.touch + ((home.touch ?? 0) - from.touch) * p; if (p > 0.25) hold.curl = home.curl; hold.weight = 1;
   }
 
-  /** Run a hand through a list of places on the show's clock: [seconds, where, finger shape]. */
-  private hand(body: Body, side: 'left' | 'right', delay: number, stops: [number, Vector3, readonly number[]][], along: Vector3, palm = DOWN, release = 0.55): void {
-    const hold: Grip = body[side], total = stops.reduce((sum, [length]) => sum + length, 0), last = stops.at(-1)![1]; let held: Held | undefined;
-    this.director().show.add(delay, total + release, (t) => {
-      held ??= this.take(hold); if (!held.mine()) return; const seconds = t * (total + release);
-      if (seconds >= total) { this.goHome(hold, this.homeOf(body, side), { at: last, along, palm }, (seconds - total) / release); return; }
-      let index = 0, start = 0; while (index < stops.length - 1 && seconds >= start + stops[index]![0]) start += stops[index++]![0];
-      const ahead = seconds + 0.17; let next = 0, begun = 0; while (next < stops.length - 1 && ahead >= begun + stops[next]![0]) begun += stops[next++]![0];
-      (hold.soon ??= new Vector3()).lerpVectors(next ? stops[next - 1]![1] : held.weight < 0.02 ? stops[0]![1] : held.at, stops[next]![1], smooth(Math.min(1, (ahead - begun) / stops[next]![0])));
-      const [length, to, curl] = stops[index]!, p = smooth((seconds - start) / length), first = index === 0 ? p : 1, idle = held.weight < 0.02;
-      hold.at.lerpVectors(index ? stops[index - 1]![1] : idle ? to : held.at, to, p); this.coast(hold, held, seconds);
-      hold.along.lerpVectors(idle ? along : held.along, along, first).normalize(); hold.palm.lerpVectors(idle ? palm : held.palm, palm, first).normalize(); hold.curl = curl; hold.weight = held.weight + (1 - held.weight) * first;
+  /** Where a shoulder is once its owner leans in to reach for something. */
+  private shoulder(body: Body, side: 'left' | 'right'): Vector3 { const { position, rotation } = body.root, out = side === 'left' ? 0.19 : -0.19, ahead = body === this.dealer ? 0.2 : body === this.you?.body ? 0 : 0.16, c = Math.cos(rotation.y), n = Math.sin(rotation.y); return new Vector3(position.x + c * out + n * ahead, 0, position.z - n * out + c * ahead); }
+  /** The way fingers point when that arm simply reaches out to there. */
+  private natural(body: Body, side: 'left' | 'right', tip: Vector3, dip = 0.24): Vector3 { const from = this.shoulder(body, side), forward = new Vector3(Math.sin(body.root.rotation.y), 0, Math.cos(body.root.rotation.y)), line = new Vector3(tip.x - from.x, 0, tip.z - from.z); return line.normalize().addScaledVector(forward, 0.35).normalize().setY(-dip).normalize(); }
+
+  /** Run a hand through a list of places on the show's clock. */
+  private hand(body: Body, side: 'left' | 'right', delay: number, stops: Stop[], release = 0.55): void {
+    const way = stops.map((stop) => ({ ...stop, along: (stop.along ?? this.natural(body, side, stop.tip)).clone().normalize(), palm: stop.palm ?? DOWN, touch: stop.touch ?? REACH })), ends: number[] = []; let sum = 0; for (const { in: length } of way) ends.push(sum += length);
+    this.guide(body, side, delay, sum, (seconds, into, held) => {
+      let index = 0; while (index < way.length - 1 && seconds >= ends[index]!) index++; const stop = way[index]!, before = index ? way[index - 1]! : held ?? stop, p = smooth(1 - (ends[index]! - seconds) / stop.in);
+      into.tip.lerpVectors(before.tip, stop.tip, p); into.along.lerpVectors(before.along, stop.along, p); into.palm.lerpVectors(before.palm, stop.palm, p); into.touch = before.touch + (stop.touch - before.touch) * p; into.curl = stop.curl; into.in = index ? 1 : p;
+    }, release);
+  }
+  /**
+   * Let `where` say, at every moment, what a hand touches and how; this looks after getting
+   * hold of the hand, leaning the body in ahead of it, and seeing it home. `held` is where the
+   * hand was, for as long as it has not been told to be anywhere.
+   */
+  private guide(body: Body, side: 'left' | 'right', delay: number, length: number, where: (seconds: number, into: Touch, held: Touch | undefined) => void, release = 0.55): void {
+    const hold: Grip = body[side], now = touching(), next = touching(), last = { at: new Vector3(), along: new Vector3(), palm: new Vector3(), touch: 0 }; let held: Held | undefined, from: Touch | undefined;
+    this.director().show.add(delay, length + release, (t) => {
+      if (!held) { held = this.take(hold); if (held.weight >= 0.02) from = { tip: held.at.clone().addScaledVector(held.along, held.touch), along: held.along, palm: held.palm, touch: held.touch, curl: hold.curl, in: 0 }; }
+      if (!held.mine()) return; const seconds = t * (length + release); if (seconds >= length) { if (!last.touch) this.settleOn(where, length, now, from, last); this.goHome(hold, this.homeOf(body, side), last, (seconds - length) / release); return; }
+      where(seconds, now, from); where(Math.min(length, seconds + 0.17), next, from); (hold.soon ??= new Vector3()).copy(next.tip).addScaledVector(next.along.normalize(), -next.touch);
+      hold.along.copy(now.along).normalize(); hold.palm.copy(now.palm).normalize(); hold.touch = now.touch; hold.at.copy(now.tip).addScaledVector(hold.along, -now.touch); this.coast(hold, held, seconds); hold.curl = now.curl; hold.weight = held.weight + (1 - held.weight) * now.in;
+      last.at.copy(hold.at); last.along.copy(hold.along); last.palm.copy(hold.palm); last.touch = now.touch;
     });
   }
+  /** However few frames a gesture was given, the hand goes home from where it ended. */
+  private settleOn(where: (seconds: number, into: Touch, held: Touch | undefined) => void, length: number, now: Touch, from: Touch | undefined, last: { at: Vector3; along: Vector3; palm: Vector3; touch: number }): void { where(length, now, from); last.along.copy(now.along).normalize(); last.palm.copy(now.palm).normalize(); last.touch = now.touch; last.at.copy(now.tip).addScaledVector(last.along, -now.touch); }
+  /** Get from wherever the hand was to `now` in `length` seconds, over things and not through them. */
+  private arrive(now: Touch, held: Touch | undefined, seconds: number, length: number, over = 0.03): void { const p = smooth(seconds / length); now.in = p; if (!held || p >= 1) return; now.tip.lerpVectors(held.tip, now.tip, p).y += Math.sin(p * Math.PI) * over; now.along.normalize().lerpVectors(held.along, now.along, p); now.palm.normalize().lerpVectors(held.palm, now.palm, p); now.touch = held.touch + (now.touch - held.touch) * p; }
   private spot(chair: number, deep: number, right: number, y: number): Vector3 { const at = reach(this.manifest.seats[chair]!, deep, right); return new Vector3(at.x, this.manifest.table.top + y, at.z); }
 
   bet(chair: number, delay: number, big: boolean): void {
-    const guest = this.guest(chair); if (!guest) return; const along = inward(this.manifest.seats[chair]!).setY(-0.22).normalize(), { inward: deep, right: aside } = stackOf(chair), behind = REACH - 0.02, stack = this.spot(chair, deep - behind, aside, 0.05), put = this.spot(chair, betOf(chair) - behind, betAside(chair) + 0.01, 0.046);
+    const guest = this.guest(chair); if (!guest) return; const { inward: deep, right: aside } = stackOf(chair);
     guest.busy = this.time + delay + 1.9;
+    const shoveOut = (side: 'left' | 'right', from: number, to: number): void => { const put = this.spot(chair, betOf(chair) - BEHIND, to, 0.03); this.hand(guest.body, side, delay, [{ in: 0.34, tip: this.spot(chair, deep - BEHIND, from, 0.034), curl: HANDS.push }, { in: BET, tip: put, curl: HANDS.push }, { in: 0.18, tip: this.spot(chair, betOf(chair) - BEHIND - 0.03, to, 0.07), curl: HANDS.flat }]); };
     // Your chips are at your left hand.
-    this.hand(guest.body, chair === 0 ? 'left' : 'right', delay, [[0.34, stack, HANDS.push], [0.42, put, HANDS.push], [0.16, put.clone().setY(put.y + 0.03), HANDS.flat]], along);
-    if (big && chair !== 0) { const l = this.spot(chair, LAYOUT.stack - behind, LAYOUT.stackRight - 0.16, 0.05), to = this.spot(chair, betOf(chair) - behind, -0.11, 0.046); this.hand(guest.body, 'left', delay, [[0.34, l, HANDS.push], [0.42, to, HANDS.push], [0.16, to, HANDS.flat]], along); }
+    shoveOut(chair === 0 ? 'left' : 'right', aside, betAside(chair)); if (big && chair !== 0) shoveOut('left', LAYOUT.stackRight - 0.16, -0.11);
   }
   /** Two taps of the fingertips on the open cloth between your cards and your chips. */
   check(chair: number, delay: number): void {
-    const guest = this.guest(chair); if (!guest) return; const along = inward(this.manifest.seats[chair]!).setY(-0.42).normalize(), at = (y: number): Vector3 => this.spot(chair, chair === 0 ? 0.36 : 0.3, 0.1, y), up = at(0.105), down = at(0.074);
-    guest.busy = this.time + delay + 1.6; this.hand(guest.body, 'right', delay, [[0.34, up, HANDS.tap], [0.085, down, HANDS.tap], [0.12, up, HANDS.tap], [0.085, down, HANDS.tap], [0.16, up, HANDS.tap]], along);
+    const guest = this.guest(chair); if (!guest) return; const at = (y: number): Vector3 => this.spot(chair, chair === 0 ? 0.43 : 0.4, 0.13, y), up = at(0.055), down = at(0.012), along = this.natural(guest.body, 'right', down, 0.5), tap = (length: number, tip: Vector3): Stop => ({ in: length, tip, along, curl: HANDS.tap });
+    guest.busy = this.time + delay + 1.6; this.hand(guest.body, 'right', delay, [tap(0.34, up), tap(0.085, down), tap(0.12, up), tap(0.085, down), tap(0.16, up)]);
   }
-  /** Hand and cards follow the same motion (folds.ts), so they stay together until the wrist lets go. */
-  fold(chair: number, delay: number, style: FoldStyle, from: { x: number; z: number }, to: { x: number; z: number }): void {
-    const guest = this.guest(chair); if (!guest) return; const { body } = guest, hold = body.right, ahead = inward(this.manifest.seats[chair]!), path = new Vector3(to.x - from.x, 0, to.z - from.z), distance = path.length(), { stroke, follow } = FOLD[style], top = this.manifest.table.top, tip = new Vector3(), along = new Vector3(), at = new Vector3(), last = { at: new Vector3(), along: new Vector3(), palm: DOWN }; path.normalize();
-    // The wrist turns the way the cards will.
-    const [before, after] = style === 'spin' ? [0.32, -0.42] : style === 'reverse' ? [-0.3, 0.46] : [0, 0], release = 0.6, away = 0.75, total = GRAB + away + release; let held: Held | undefined;
-    guest.busy = this.time + delay + total + 0.2;
-    const reachFor = (t: number): void => {
-      const gone = Math.max(0, followed(style, distance, t)), wrist = before + (after - before) * smooth(gone / (stroke + follow)), let_go = smooth((gone - stroke) / follow);
-      tip.set(from.x, 0, from.z).addScaledVector(ahead, -0.012).addScaledVector(path, gone); along.copy(ahead).applyAxisAngle(UP, wrist); at.copy(tip).addScaledVector(along, -REACH).setY(top + 0.042 + let_go * (style === 'push' ? 0.012 : 0.035)); along.setY(style === 'push' ? -0.16 : -0.2).normalize();
-    };
-    this.director().show.add(delay, total, (t) => {
-      held ??= this.take(hold); if (!held.mine()) return; const seconds = t * total;
-      if (seconds >= GRAB + away) { this.goHome(hold, this.homeOf(body, 'right'), last, (seconds - GRAB - away) / release); return; }
-      reachFor(seconds - GRAB); const p = smooth(seconds / (GRAB * 0.8)), idle = held.weight < 0.02;
-      hold.at.lerpVectors(idle ? at : held.at, at, p); hold.at.y += Math.sin(Math.min(1, p) * Math.PI) * 0.03; this.coast(hold, held, seconds); hold.along.lerpVectors(idle ? along : held.along, along, p).normalize(); hold.palm.lerpVectors(idle ? DOWN : held.palm, DOWN, p).normalize();
-      hold.curl = style === 'push' ? HANDS.flat : followed(style, distance, seconds - GRAB) > stroke * 0.98 ? HANDS.flat : HANDS.flick; hold.weight = held.weight + (1 - held.weight) * p; last.at.copy(hold.at); last.along.copy(hold.along);
+  /** Hand and cards follow the same motion (folds.ts), so they stay together until the fingers open. */
+  fold(chair: number, delay: number, style: FoldStyle, from: Point, to: Point): void {
+    const guest = this.guest(chair); if (!guest) return; const { body } = guest, path = new Vector3(to.x - from.x, 0, to.z - from.z), distance = path.length(), { top } = this.manifest.table; path.normalize();
+    const straight = this.natural(body, 'right', new Vector3(from.x, top, from.z), 0.2), rest = new Vector3();
+    if (style === 'push') {
+      const slide = pushing(distance), length = GRAB + slide.push + 0.4; guest.busy = this.time + delay + length + 0.8;
+      this.guide(body, 'right', delay, length, (seconds, now, held) => { const gone = pushed(slide, seconds - GRAB), off = smooth((gone - slide.stroke) / 0.05); now.tip.set(from.x, top + 0.013 + off * 0.02, from.z).addScaledVector(path, gone); now.along.copy(straight); now.palm.copy(DOWN); now.touch = REACH - 0.03; now.curl = HANDS.flat; this.arrive(now, held, seconds, GRAB * 0.85); });
+      return;
+    }
+    // Fingers over the cards and the thumb under them; the wrist cocks one way and snaps through the other, which is what sets them spinning.
+    const plan = throwing(distance), length = GRAB + plan.leave + 0.36, turn = style === 'spin' ? 0.42 : -0.42; guest.busy = this.time + delay + length + 0.8;
+    this.guide(body, 'right', delay, length, (seconds, now, held) => {
+      const t = seconds - GRAB, { along, high, wrist } = wielding(plan, t), loose = smooth((t - plan.leave) / 0.12); now.tip.set(from.x, top + 0.014 + high, from.z).addScaledVector(path, along); now.along.copy(straight).setY(-0.2 + high * 1.6 - (wrist > 0 ? wrist * 0.12 : 0)).applyAxisAngle(UP, turn * wrist);
+      now.palm.copy(DOWN).addScaledVector(rest.crossVectors(UP, straight), 0.3 * Math.max(0, wrist)); now.touch = REACH - 0.035; now.curl = t < -0.06 ? HANDS.flat : loose > 0.3 ? HANDS.flat : HANDS.flick; this.arrive(now, held, seconds, GRAB * 0.85);
     });
   }
-  win(chair: number, delay: number): void {
-    const guest = this.guest(chair); if (!guest) return; const along = inward(this.manifest.seats[chair]!).setY(-0.3).normalize(), out_ = (r: number): Vector3 => this.spot(chair, betOf(chair) - 0.05, r, 0.06), home = (r: number): Vector3 => this.spot(chair, stackOf(chair).inward - CUPPED, r, 0.055);
-    guest.busy = this.time + delay + 1.8;
-    // Your chips come to your left, past your cards: one hand meets them there and draws them in.
-    if (chair === 0) { const { inward: deep, right } = stackOf(0); this.hand(guest.body, 'left', delay, [[0.45, this.spot(0, deep - CUPPED + 0.12, right, 0.07), HANDS.cup], [0.5, this.spot(0, deep - CUPPED - 0.01, right, 0.055), HANDS.cup]], along); return; }
-    this.hand(guest.body, 'right', delay, [[0.42, out_(0.17), HANDS.cup], [0.55, home(0.2), HANDS.cup]], along); this.hand(guest.body, 'left', delay, [[0.42, out_(-0.08), HANDS.cup], [0.55, home(0.02), HANDS.cup]], along);
+  /** Turn your own cards over: fingers under the near edge, up, and over away from you. */
+  show(chair: number, delay: number, from: Point, to: Point): void {
+    const guest = this.guest(chair); if (!guest) return; const { body } = guest, { top } = this.manifest.table, ahead = inward(this.manifest.seats[chair]!), left = new Vector3().crossVectors(UP, ahead); guest.busy = this.time + delay + SHOW.grab + SHOW.turn + 1.2;
+    const start = new Vector3(from.x, top, from.z), end = new Vector3(to.x, top, to.z), straight = this.natural(body, 'right', start, 0.12);
+    this.guide(body, 'right', delay, SHOW.grab + SHOW.turn + 0.14, (seconds, now, held) => {
+      const p = Math.min(1, Math.max(0, (seconds - SHOW.grab) / SHOW.turn)), over = smooth(p) * 1.9, off = smooth((seconds - SHOW.grab - SHOW.turn * 0.86) / 0.2); now.tip.lerpVectors(start, end, smooth(p)).addScaledVector(ahead, -0.045 - off * 0.05); now.tip.y = top + 0.014 + Math.sin(Math.PI * p) * 0.052 + off * 0.02;
+      now.along.copy(straight); now.palm.copy(DOWN).multiplyScalar(Math.cos(over)).addScaledVector(left, Math.sin(over)); now.touch = REACH - 0.02; now.curl = off > 0.5 ? HANDS.flat : HANDS.pinch; this.arrive(now, held, seconds, SHOW.grab * 0.9);
+    });
   }
+  /** Reach out for chips that are on their way and rake them in. `meets` is when they come to rest within reach. */
+  win(chair: number, delay: number, plan: Delivery): void {
+    const guest = this.guest(chair); if (!guest) return; const { body } = guest, { draw, drawing } = plan, { top } = this.manifest.table, meets = arrives(plan), lead = Math.min(0.5, meets), begin = delay + meets - lead; guest.busy = this.time + begin + lead + drawing + 0.9;
+    // Your chips come to your left, past your cards: one hand meets them there. Everyone else uses both.
+    for (const [side, aside] of chair === 0 ? [['left', 0]] as const : [['right', 1], ['left', -1]] as const) this.guide(body, side, begin, lead + drawing, (seconds, now, held) => {
+      const gone = draw.length * smooth((seconds - lead) / drawing), at = draw.at(gone), way = draw.heading(gone), across = this.across.set(-way.z, 0, way.x), out = aside * 0.062 * (body === this.you?.body ? 0 : 1); // Beyond them, palm towards yourself, fingers curled round.
+      now.tip.set(at.x - way.x * 0.055 + across.x * -out, top + 0.024, at.z - way.z * 0.055 + across.z * -out); now.along.copy(this.natural(body, side, now.tip, 0.3)); now.palm.set(way.x * 0.75, -0.65, way.z * 0.75); now.touch = CUPPED; now.curl = HANDS.cup; this.arrive(now, held, seconds, lead * 0.95, 0.05);
+    });
+  }
+  private readonly across = new Vector3();
   /**
    * Deal to these chairs, one card every `gap` seconds from `begin`. One movement from the first
    * card to the last: the hand swings round the table with the cards and flicks each one out,
    * no harder than a wrist could at that pace, instead of starting and stopping for every card.
    */
   deal(chairs: number[], begin: number, gap: number): void {
-    const { dealer } = this; if (!dealer || !chairs.length) return; const hold = dealer.right, deck = this.deckTop(), show = this.director().show, lead = Math.min(0.38, begin), dealing = chairs.length * gap, release = 0.65, flick = Math.min(0.11, 4.2 * gap * gap), ways = chairs.map((chair) => { const to = this.manifest.seats[chair]!; return new Vector3(to.x - deck.x, 0, to.z - deck.z).normalize(); }), way = new Vector3(), at = new Vector3(), along = new Vector3(), last = { at: new Vector3(), along: new Vector3(), palm: DOWN }; let held: Held | undefined;
-    show.add(begin - lead, lead + dealing + release, (progress) => {
-      held ??= this.take(hold); if (!held.mine()) return; const t = progress * (lead + dealing + release) - lead; if (t > dealing) { this.goHome(hold, this.rest, last, (t - dealing) / release); return; }
-      way.set(0, 0, 0); let sum = 0; for (let i = 0; i < ways.length; i++) { const far = (t / gap - i - 0.5) / 1.5; if (Math.abs(far) > 3) continue; const k = Math.exp(-far * far * 0.5); way.addScaledVector(ways[i]!, k); sum += k; } if (sum > 1e-6) way.divideScalar(sum); else way.copy(ways[0]!);
-      const out = t < 0 ? 0 : Math.sin((Math.PI * t) / gap) ** 2; at.copy(deck).addScaledVector(way, 0.045 + flick * out); at.y -= 0.01 * out; along.set(way.x * 0.6 + 0.25, -0.12, Math.max(0.3, way.z)).normalize();
-      const p = smooth((t + lead) / lead); hold.at.lerpVectors(held.at, at, p); this.coast(hold, held, t + lead); hold.along.lerpVectors(held.along, along, p).normalize(); hold.palm.lerpVectors(held.palm, DOWN, p).normalize(); hold.curl = out > 0.45 ? HANDS.flat : HANDS.pinch; hold.weight = 1; last.at.copy(hold.at); last.along.copy(hold.along);
-    });
-    [...new Set(chairs)].forEach((chair) => { const to = this.manifest.seats[chair]!; show.at(begin + chairs.indexOf(chair) * gap, () => this.glance(this.director().surfacePoint(to.x * 0.6, to.z * 0.6), 0.5)); });
+    const { dealer } = this; if (!dealer || !chairs.length) return; const deck = this.deckTop(), lead = Math.min(0.38, begin), dealing = chairs.length * gap, flick = Math.min(0.1, 4.2 * gap * gap), ways = chairs.map((chair) => { const to = this.manifest.seats[chair]!; return new Vector3(to.x - deck.x, 0, to.z - deck.z).normalize(); }), way = new Vector3(), take = this.natural(dealer, 'right', deck, 0.3);
+    this.guide(dealer, 'right', begin - lead, lead + dealing, (seconds, now, held) => {
+      const t = seconds - lead; way.set(0, 0, 0); let sum = 0; for (let i = 0; i < ways.length; i++) { const far = (t / gap - i - 0.5) / 1.5; if (Math.abs(far) > 3) continue; const k = Math.exp(-far * far * 0.5); way.addScaledVector(ways[i]!, k); sum += k; } if (sum > 1e-6) way.divideScalar(sum); else way.copy(ways[0]!);
+      // Out and back for every card, the fingers opening as it leaves; the wrist only leans the way the cards go.
+      const out = t < 0 ? 0 : Math.sin((Math.PI * t) / gap) ** 2; now.tip.copy(deck).addScaledVector(way, 0.02 + flick * out); now.tip.y -= 0.012 * out; now.along.copy(take).addScaledVector(way, 0.45).setY(-0.26); now.palm.set(0.22, -1, 0); now.touch = REACH - 0.02; now.curl = out > 0.45 ? HANDS.flat : HANDS.pinch; this.arrive(now, held, seconds, lead);
+    }, 0.65);
+    [...new Set(chairs)].forEach((chair) => { const to = this.manifest.seats[chair]!; this.director().show.at(begin + chairs.indexOf(chair) * gap, () => this.glance(this.director().surfacePoint(to.x * 0.6, to.z * 0.6), 0.5)); });
   }
-  private deckTop(): Vector3 { return new Vector3(LAYOUT.deck.x - 0.02, 0.862, LAYOUT.deck.z - 0.07); }
-  /** Bring cards off the deck to `spots`, the first carrying them all, turn them over there and draw the rest across. */
-  street(spots: { x: number; z: number }[], delay: number): void {
-    const { dealer } = this; if (!dealer) return; const first = spots[0]!, final = spots.at(-1)!, top = this.manifest.table.top, along = new Vector3((first.x + final.x) / 2 + 0.12, 0, first.z + 0.55).normalize(), near = (x: number, z: number, y = 0.05): Vector3 => new Vector3(x - along.x * REACH, top + y, z - along.z * REACH), lead = Math.min(0.34, delay);
-    this.hand(dealer, 'right', delay - lead, [[lead, this.deckTop(), HANDS.pinch], [STREET.bring, near(first.x, first.z), HANDS.pinch], [0.23, near(first.x + 0.03, first.z, 0.085), HANDS.hold], [STREET.spread - STREET.bring - 0.23, near(first.x + 0.02, first.z), HANDS.flat], ...(spots.length > 1 ? [[STREET.across, near(final.x - 0.03, final.z), HANDS.flat] as [number, Vector3, readonly number[]]] : [])], along.clone().setY(-0.25).normalize());
+  /** The near end of the deck in the dealer's hand, where the top card is taken. */
+  private deckTop(): Vector3 { return new Vector3(LAYOUT.deck.x - 0.035, 0.872, LAYOUT.deck.z + 0.005); }
+  /** Bring the flop off the deck to `spots`, the first carrying them all, turn it over there and draw the rest across. */
+  street(spots: Point[], delay: number): void {
+    const { dealer } = this; if (!dealer) return; const first = spots[0]!, final = spots.at(-1)!, { top } = this.manifest.table, near = (x: number, z: number, y = 0.016): Vector3 => new Vector3(x, top + y, z - 0.05), lead = Math.min(0.34, delay);
+    this.hand(dealer, 'right', delay - lead, [{ in: lead, tip: this.deckTop(), curl: HANDS.pinch }, { in: STREET.bring, tip: near(first.x, first.z), curl: HANDS.pinch }, { in: 0.23, tip: near(first.x + 0.03, first.z, 0.05), curl: HANDS.hold }, { in: STREET.spread - STREET.bring - 0.23, tip: near(first.x + 0.02, first.z), curl: HANDS.flat }, ...(spots.length > 1 ? [{ in: STREET.across, tip: near(final.x - 0.03, final.z), curl: HANDS.flat }] : [])]);
     this.everyone(new Vector3(first.x, top, first.z), 2.2);
   }
-  gather(delay: number): void {
-    const { dealer } = this; if (!dealer) return; const top = this.manifest.table.top + 0.052, along = new Vector3(0.45, -0.22, 0.86), z = LAYOUT.pot.z - CUPPED;
-    this.hand(dealer, 'right', delay, [[0.36, new Vector3(-0.38, top, z + 0.02), HANDS.cup], [0.5, new Vector3(-0.1, top, z), HANDS.cup]], along, new Vector3(0.75, -0.6, 0));
+  /** One card: burn the one above it, take it, and lay it face up in its place, all without stopping. `delay` is when the hand should have the first of them. */
+  snap(spot: Point, delay: number, burn: Point | undefined, two: boolean): void {
+    const { dealer } = this; if (!dealer) return; const { top } = this.manifest.table, deck = this.deckTop(), lead = Math.min(SNAP.take, delay), aside = burn ? SNAP.burn + SNAP.back : 0, natural = this.natural(dealer, 'right', new Vector3(spot.x, top, spot.z), 0.2), take = this.natural(dealer, 'right', deck, 0.24), put = burn && new Vector3(burn.x - 0.02, top + 0.016, burn.z - 0.02), half = (CARD.height * boardScale(two)) / 2, from = LAYOUT.deck;
+    this.guide(dealer, 'right', delay - lead, lead + aside + SNAP.bring + 0.1, (seconds, now, held) => {
+      const t = seconds - lead; now.touch = REACH - 0.02; now.curl = HANDS.pinch;
+      if (put && t < aside) { const p = t < SNAP.burn ? smooth(t / SNAP.burn) : 1 - smooth((t - SNAP.burn) / SNAP.back); now.tip.lerpVectors(deck, put, p).y += Math.sin(p * Math.PI) * 0.012; now.along.copy(take); now.palm.set(0.45, -0.9, 0); this.arrive(now, held, seconds, lead); return; }
+      // The hand has the end nearest the dealer, palm up under it, and turns palm down as the card comes over.
+      const x = Math.max(0, (t - aside) / SNAP.bring), { along, high, turned } = snapped(x), over = (1 - turned) * 1.9 * smooth(x / 0.2) + (1 - smooth(x / 0.2)) * 0.46, off = smooth((x - 0.96) / 0.2);
+      now.tip.set(from.x + (spot.x - from.x) * along, 0, from.z + (spot.z - from.z) * along - (0.02 + (half - 0.02) * along) - off * 0.03).setY((deck.y - top) * (1 - along) + high + top + 0.016 + off * 0.02); if (x < 0.12) now.tip.lerpVectors(deck, now.tip, smooth(x / 0.12));
+      now.along.lerpVectors(take, natural, along); now.palm.set(Math.sin(over), -Math.cos(over), 0); if (off > 0.4) now.curl = HANDS.flat; if (!put) this.arrive(now, held, seconds, lead);
+    }, 0.6);
+    this.everyone(new Vector3(spot.x, top, spot.z), 2.2);
+  }
+  /** Bring the bets in: whoever is out of the dealer's reach shoves theirs forward, and both of the dealer's hands sweep them to the middle. */
+  collect(plan: Collection, delay: number): void {
+    const { dealer } = this, { top } = this.manifest.table; if (!dealer) return;
+    for (const { chair, track, slide } of plan.nudges.values()) {
+      const guest = this.guest(chair); if (!guest) continue; const side = chair === 0 ? 'left' : 'right', length = NUDGE.reach + slide.push + 0.18; guest.busy = this.time + delay + length + 0.8;
+      this.guide(guest.body, side, delay, length, (seconds, now, held) => { const gone = Math.min(track.length, pushed(slide, seconds - NUDGE.reach, 0.02)), at = track.at(gone), way = track.heading(gone); now.tip.set(at.x - way.x * BEHIND, top + 0.026, at.z - way.z * BEHIND); now.along.copy(this.natural(guest.body, side, now.tip)); now.palm.copy(DOWN); now.touch = REACH - 0.02; now.curl = HANDS.push; this.arrive(now, held, seconds, NUDGE.reach * 0.95); });
+    }
+    for (const stroke of plan.strokes) this.sweep(stroke.side, delay, plan.begin, plan.begin + plan.length, (seconds) => { const gone = swept(plan, stroke, seconds); return { at: stroke.track.at(gone), way: stroke.track.heading(Math.min(stroke.track.length - 0.04, gone)) }; });
+    this.glance(new Vector3(0, top, 0), delay + 1.2);
+  }
+  /** Both hands draw the community cards back to the deck. */
+  clear(plan: Clearing, delay: number): void { for (const { side, track } of plan.strokes) this.sweep(side, delay, plan.begin, plan.begin + plan.length, (seconds) => { const gone = track.length * smooth((seconds - plan.begin) / plan.length); return { at: track.at(gone), way: track.heading(gone) }; }, true); }
+  /** One of the dealer's hands behind something, on its edge like a rake, moving the way that goes. The left keeps hold of the deck. */
+  private sweep(side: 'left' | 'right', delay: number, begin: number, length: number, where: (seconds: number) => { at: Point; way: Point }, flat = false): void {
+    const { dealer } = this; if (!dealer) return; const { top } = this.manifest.table, inwards = side === 'right' ? 1 : -1;
+    this.guide(dealer, side, delay, length, (seconds, now, held) => {
+      const { at, way } = where(seconds); now.tip.set(at.x - way.x * BEHIND, top + (flat ? 0.022 : 0.034), at.z - way.z * BEHIND); now.along.copy(this.natural(dealer, side, now.tip, 0.2)); now.palm.set(inwards * 0.8, flat ? -0.9 : -0.35, Math.min(0, way.z) * 0.5); now.touch = REACH - 0.03; now.curl = side === 'left' ? HANDS.deck : flat ? HANDS.flat : HANDS.cup; this.arrive(now, held, seconds, begin * 0.95, 0.05);
+    }, 0.6);
   }
   /** Break the pot down: the dealer's free hand goes back to the middle for each pile and draws it out to its place. */
-  cut(spots: { x: number; z: number }[], delay: number, begin: number, beat: number): void {
-    const { dealer } = this; if (!dealer) return; const top = this.manifest.table.top + 0.052, behind = LAYOUT.pot.z - CUPPED, middle = new Vector3(LAYOUT.pot.x, top, behind);
-    this.hand(dealer, 'right', delay, [[begin, middle, HANDS.cup], ...spots.flatMap(({ x }, index): [number, Vector3, readonly number[]][] => [[beat * 0.35, index ? middle.clone().lerp(new Vector3(spots[index - 1]!.x, top, behind), 0.25).setY(top + 0.02) : middle, HANDS.cup], [beat * 0.65, new Vector3(x, top, behind), HANDS.push]])], new Vector3(0.1, -0.25, 0.95));
+  cut(spots: Point[], delay: number, begin: number, beat: number): void {
+    const { dealer } = this; if (!dealer) return; const top = this.manifest.table.top + 0.03, behind = LAYOUT.pot.z - 0.03, middle = new Vector3(LAYOUT.pot.x, top, behind);
+    this.hand(dealer, 'right', delay, [{ in: begin, tip: middle, curl: HANDS.cup, touch: CUPPED }, ...spots.flatMap(({ x }, index): Stop[] => [{ in: beat * 0.35, tip: index ? middle.clone().lerp(new Vector3(spots[index - 1]!.x, top, behind), 0.25).setY(top + 0.02) : middle, curl: HANDS.cup, touch: CUPPED }, { in: beat * 0.65, tip: new Vector3(x, top, behind), curl: HANDS.push }])]);
     this.everyone(new Vector3(LAYOUT.pot.x, this.manifest.table.top, LAYOUT.pot.z), begin + beat * spots.length + 0.4);
   }
-  push(chair: number, delay: number, from: { x: number; z: number } = LAYOUT.pot): void {
-    const { dealer } = this; if (!dealer) return; const seat = this.manifest.seats[chair]!, top = this.manifest.table.top + 0.05, away = new Vector3(seat.x - from.x, 0, seat.z - from.z).normalize(), start = new Vector3(from.x, top, from.z - REACH + 0.02), end = start.clone().addScaledVector(away, 0.24); end.z = Math.min(end.z, -0.1);
-    this.hand(dealer, 'right', delay, [[0.32, start, HANDS.push], [0.55, end, HANDS.push]], away.clone().setY(-0.2).setZ(Math.max(0.3, away.z)).normalize()); this.everyone(new Vector3(seat.x, 1.2, seat.z), 1.6);
+  /** Shove a pile out to its winner: the hand is behind it until the stroke ends and the chips slide on. */
+  push(chair: number, delay: number, plan: Delivery): void {
+    const { dealer } = this; if (!dealer) return; const seat = this.manifest.seats[chair]!, { top } = this.manifest.table, { out, slide } = plan, side = 'right', lead = PUSH_LEAD;
+    this.guide(dealer, side, delay - lead, lead + slide.push + 0.22, (seconds, now, held) => {
+      const gone = pushed(slide, seconds - lead, 0.03), at = out.at(gone), way = out.heading(gone); now.tip.set(at.x - way.x * 0.065, top + 0.03, at.z - way.z * 0.065); now.along.copy(this.natural(dealer, side, now.tip)).addScaledVector(UP, 0.02); now.palm.set(way.x * 0.35, -1, way.z * 0.35); now.touch = REACH - 0.04; now.curl = HANDS.push; this.arrive(now, held, seconds, lead * 0.95, 0.05);
+    });
+    this.everyone(new Vector3(seat.x, 1.2, seat.z), 1.6);
   }
 
   allIn(chair: number, delay: number): void { this.director().show.at(delay, () => this.everyone(this.spot(chair, 0.2, 0, 0.45), 2.6)); }
@@ -310,7 +376,7 @@ export class Crowd implements Omit<Cast, 'regard'> {
       for (const half of this.halves) { const side = half.userData.side as number; half.visible = on; half.position.set(LAYOUT.deck.x * 0.3 + side * apart, top + 0.0085 + 0.012 * home * (side > 0 ? 1 : 0) + Math.sin(tilt) * CARD.height * 0.42, z); half.rotation.set(0, 0, -side * tilt); }
       ([[left, 1, 0], [right, -1, 1]] as const).forEach(([hold, side, index]) => {
         const base = index === 0 ? this.held : this.rest, at = new Vector3(LAYOUT.deck.x * 0.3 + side * (apart + 0.055), top + 0.062 + 0.012 * (1 - fall), z - 0.105), dir = new Vector3(-side * 0.42, -0.24, 0.88);
-        const was = from[index]!; if (!was.mine()) return; hold.at.lerpVectors(was.at, at, down).lerp(base.at, away); this.coast(hold, was, t * length); hold.along.lerpVectors(was.along, dir, down).lerp(base.along, away); hold.palm.lerpVectors(was.palm, new Vector3(-side * 0.35, -0.93, 0), down).lerp(base.palm, away); hold.curl = t > 0.1 && t < 0.88 ? HANDS.cup : index === 0 ? HANDS.deck : HANDS.rest; hold.weight = 1;
+        const was = from[index]!; if (!was.mine()) return; hold.at.lerpVectors(was.at, at, down).lerp(base.at, away); this.coast(hold, was, t * length); hold.along.lerpVectors(was.along, dir, down).lerp(base.along, away); hold.palm.lerpVectors(was.palm, new Vector3(-side * 0.35, -0.93, 0), down).lerp(base.palm, away); hold.touch = (was.touch + (0.1 - was.touch) * down) * (1 - away) + (base.touch ?? 0) * away; hold.curl = t > 0.1 && t < 0.88 ? HANDS.cup : index === 0 ? HANDS.deck : HANDS.rest; hold.weight = 1;
       });
     }, () => this.gatherDeck());
     show.at(delay + length * 0.18, () => this.cue(rounds === 2 ? 'shuffle' : 'riffle', 0, z)); this.glance(new Vector3(0, top, z), delay + length);
@@ -320,7 +386,7 @@ export class Crowd implements Omit<Cast, 'regard'> {
   private ease(dt: number): void {
     const k = 1 - Math.exp(-5 * dt); this.gatherDeck();
     for (const { body, state } of this.guests.values()) if (body && state === 'seated') for (const hold of [body.left, body.right]) hold.weight = hold.weight < 0.004 ? 0 : hold.weight * (1 - k);
-    if (this.dealer) for (const [hold, base, curl] of [[this.dealer.left, this.held, HANDS.deck], [this.dealer.right, this.rest, HANDS.rest]] as const) { hold.at.lerp(base.at, k); hold.along.lerp(base.along, k); hold.palm.lerp(base.palm, k); hold.curl = curl; hold.weight = 1; }
+    if (this.dealer) for (const [hold, base, curl] of [[this.dealer.left, this.held, HANDS.deck], [this.dealer.right, this.rest, HANDS.rest]] as const) { hold.at.lerp(base.at, k); hold.along.lerp(base.along, k); hold.palm.lerp(base.palm, k); hold.touch = (hold.touch ?? 0) + ((base.touch ?? 0) - (hold.touch ?? 0)) * k; hold.curl = curl; hold.weight = 1; }
   }
 
   /** Where every hand is right now, wrist first and then the fingertips, for tests: hands belong above the table. */
@@ -369,9 +435,10 @@ export class Crowd implements Omit<Cast, 'regard'> {
     }
     guest.walk = undefined; walk.then();
   }
-  /** Just over a seated player's head, wherever they have leaned to. */
-  crown(chair: number, into: Vector3): boolean { const guest = this.guest(chair); if (!guest || guest === this.you) return false; guest.body.headAt(into); into.y += 0.235; return true; }
   get count(): number { return [...this.guests.values()].filter((guest) => guest.body).length; }
   dispose(): void { this.disposed = true; for (const guest of this.guests.values()) guest.body?.root.removeFromParent(); this.guests.clear(); this.you?.body.root.removeFromParent(); this.dealer?.root.removeFromParent(); for (const half of this.halves) half.removeFromParent(); }
 }
+/** What a hand touches and how, for one moment. `in` is how much of the arm belongs to the gesture yet. */
+interface Touch { tip: Vector3; along: Vector3; palm: Vector3; touch: number; curl: readonly number[]; in: number }
+const touching = (): Touch => ({ tip: new Vector3(), along: new Vector3(), palm: new Vector3(), touch: 0, curl: HANDS.rest, in: 0 });
 function setTimeoutIn(timers: { at: number; run(): void }[], at: number, run: () => void): void { timers.push({ at, run }); }

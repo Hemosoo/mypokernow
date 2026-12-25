@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { riffle } from '../src/salon/game/riffle';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -294,14 +295,24 @@ test('run twice, only the cards that differ are dealt again, under the ones they
   assert.equal(happenings({ state: twice, view: viewOf(twice) }, { state: changed, view: viewOf(changed) }), 'reset', 'a different card in the same place is laid out afresh');
 });
 
-test('two rows of cards lie clear of each other, of the pot and of the bets', () => {
-  const half = (LAYOUT.boards.scale * 0.0889) / 2, top = boardSpot(0, 0, true), under = boardSpot(0, 1, true);
-  assert.ok(Math.abs(under.z - top.z) >= half * 2 - 1e-6 || Math.abs(under.z - top.z) > 0.15, `rows ${Math.abs(under.z - top.z)} apart, cards ${half * 2} long`);
-  for (let column = 0; column < 5; column++) { const a = boardSpot(column, 0, true), b = boardSpot(column, 1, true); assert.equal(a.x, b.x, 'columns line up'); if (column) assert.ok(a.x - boardSpot(column - 1, 0, true).x >= LAYOUT.boards.scale * 0.0635, 'and cards do not overlap'); }
+test('the board is large, its cards lie clear of one another, and of the pot, with one row or two', () => {
+  for (const two of [false, true]) {
+    const scale = two ? LAYOUT.boards.scale : LAYOUT.board.scale, wide = CARD.width * scale, tall = CARD.height * scale, rows = two ? [0, 1] : [0], ground = boardGround(two, 0);
+    for (const row of rows) for (let column = 1; column < 5; column++) assert.ok(boardSpot(column, row, two).x - boardSpot(column - 1, row, two).x >= wide, 'cards side by side do not overlap');
+    if (two) assert.ok(boardSpot(0, 1, true).z - boardSpot(0, 0, true).z >= tall - 1e-9, 'and neither do the rows');
+    assert.ok(boardSpot(0, 0, two).z - tall / 2 > LAYOUT.pot.z + 0.05, 'the pot keeps its place above them'); assert.ok(ground.left < ground.right && ground.top < ground.foot);
+  }
 });
 
 /* ---------- hands and folds ---------- */
-import { FOLD, FOLDS, followed, glideTime, nextFold, slid, strokeTime } from '../src/salon/game/folds';
+import { clearWay, flying, FOLDS, nextFold, pushing, throwing, TURNS, wielding } from '../src/salon/game/folds';
+import { boardGround, clearing, collection, delivery, handFor, pushed, route, shoved, swept } from '../src/salon/game/slide';
+import { boardScale, plateSpot, pointing, shownScale, shownSpot, SNAP, snapped, stackOf, type Spot } from '../src/salon/game/seating';
+import { CARD } from '../src/salon/props/cards';
+import { Countdown, type Bar } from '../src/salon/hud/clock';
+import { opening, settle, stack, type Seeker } from '../src/salon/hud/settle';
+import { eased, give, WRIST } from '../src/salon/people/body';
+import { Vector3 } from 'three';
 import { inwardOf, surfaceAt, clearanceAt } from '../src/salon/world/table';
 
 test('three folds, never the same one twice running, and every one of them comes up', () => {
@@ -309,17 +320,96 @@ test('three folds, never the same one twice running, and every one of them comes
   for (let i = 0; i < 3000; i++) { const style = nextFold(last, ((i * 0.618034) % 1)); assert.notEqual(style, last); seen.set(style, (seen.get(style) ?? 0) + 1); last = style; }
   assert.deepEqual([...seen.keys()].sort(), [...FOLDS].sort()); for (const count of seen.values()) assert.ok(count > 600);
   for (const roll of [0, 0.999999, 1]) assert.ok(FOLDS.includes(nextFold('push', roll)));
-  assert.ok(FOLD.spin.turns < 0 && FOLD.push.turns === 0 && FOLD.reverse.turns > 0, 'one spins, one does not, one spins the other way');
+  assert.ok(TURNS.spin < 0 && TURNS.push === 0 && TURNS.reverse > 0, 'one spins, one does not, one spins the other way');
+  for (let i = 0; i < 50; i++) assert.notEqual(nextFold(undefined, i / 50, false), 'push', 'nobody slides cards into something');
 });
 
-test('thrown cards leave with the hand, slow down smoothly and stop where the discards lie', () => {
-  for (const style of FOLDS) for (const distance of [0.35, 0.7, 1.4, 1.8]) {
-    const push = strokeTime(style, distance), end = push + glideTime(style, distance), dt = 1 / 240; let before = 0, fastest = 0, speed = 0;
-    assert.equal(slid(style, distance, -1), 0); assert.ok(Math.abs(slid(style, distance, end) - distance) < 1e-9, `${style} arrives`); assert.equal(slid(style, distance, end + 1), slid(style, distance, end));
-    for (let t = 0; t <= end; t += dt) { const at = slid(style, distance, t); assert.ok(at >= before - 1e-12, 'never backwards'); const next = (at - before) / dt; if (t > dt) assert.ok(Math.abs(next - speed) < Math.max(0.25, fastest * 0.12), `${style} has no jolt at ${t.toFixed(3)}`); speed = next; fastest = Math.max(fastest, next); before = at; if (t < push) assert.equal(followed(style, distance, t), at, 'the hand has hold of them until they go'); }
-    assert.ok(fastest < 2.55, `${style} is thrown, not shot, over ${distance} m: ${fastest.toFixed(2)} m/s`);
-    assert.ok(Math.abs(followed(style, distance, end + 2) - FOLD[style].stroke - FOLD[style].follow) < 1e-9, 'and the hand follows through only a little');
+test('a throw is picked up, drawn back and let go: the cards are in the hand until then, and only spin after', () => {
+  for (const distance of [0.35, 0.7, 1.1, 1.4, 1.8]) {
+    const plan = throwing(distance), dt = 1 / 240; let before = 0, highest = 0, back = 0, speed = 0, fastest = 0;
+    for (let t = 0; t <= plan.total + 0.2; t += dt) {
+      const cards = flying(plan, t), hand = wielding(plan, t); highest = Math.max(highest, cards.high); back = Math.min(back, cards.along); assert.ok(cards.high >= -1e-9, 'never through the cloth');
+      if (t <= plan.leave) { assert.equal(cards.turned, 0, 'nothing spins between two fingers'); assert.ok(Math.abs(cards.along - hand.along) < 1e-9 && Math.abs(cards.high - hand.high) < 1e-9, 'hand and cards are together'); }
+      const now = (cards.along - before) / dt; if (t > dt) assert.ok(Math.abs(now - speed) < Math.max(0.3, fastest * 0.14), `no jolt at ${t.toFixed(3)} over ${distance}`); speed = now; fastest = Math.max(fastest, now); before = cards.along;
+    }
+    const end = flying(plan, plan.total + 1); assert.ok(Math.abs(end.along - distance) < 1e-6 && end.high === 0 && Math.abs(end.turned - 1) < 1e-6, 'they stop where the discards lie, having done their turns');
+    assert.ok(back < -0.02 && highest > 0.06, 'lifted, and drawn back first'); assert.ok(fastest < 3.4, `thrown, not shot: ${fastest.toFixed(2)} m/s`);
   }
+});
+
+test('a push slides with the hand, slows down smoothly, and is chosen only where the way is clear', () => {
+  for (const distance of [0.35, 0.7, 1.4]) {
+    const slide = pushing(distance), dt = 1 / 240; let before = 0;
+    for (let t = 0; t <= slide.push + slide.glide + 0.2; t += dt) { const at = shoved(slide, t); assert.ok(at >= before - 1e-12, 'never backwards'); before = at; if (t < slide.push) assert.ok(Math.abs(pushed(slide, t) - at) < 1e-9, 'the hand has hold of them until they go'); }
+    assert.ok(Math.abs(before - distance) < 1e-6);
+  }
+  const from = { x: 0, z: 0.4 }, to = LAYOUT.muck; assert.equal(clearWay(from, to, 'one', []), false, 'not through the board'); assert.equal(clearWay(from, to, 'none', []), true); assert.equal(clearWay(from, to, 'none', [{ x: 0.2, z: -0.035, r: 0.06 }]), false, 'nor through somebody\'s cards');
+});
+
+test('the turn and the river come off the deck, over and down in one movement that never stops or jumps', () => {
+  let before = snapped(0), fastest = 0; assert.deepEqual([before.along, before.turned], [0, 0]);
+  for (let i = 1; i <= 120; i++) { const now = snapped(i / 120); assert.ok(now.along >= before.along && now.turned >= before.turned, 'only ever forward'); assert.ok(now.high >= -1e-9); fastest = Math.max(fastest, now.along - before.along); before = now; }
+  assert.ok(Math.abs(before.along - 1) < 1e-9 && Math.abs(before.turned - 1) < 1e-9 && before.high < 1e-3); assert.ok(fastest < 0.035, 'no leap between two frames');
+  const half = snapped(0.5); assert.ok(half.along > 0.3 && half.turned > 0.3 && half.turned < 1, 'it turns while it travels, not before and not after'); assert.ok(SNAP.bring < 0.9, 'swift');
+});
+
+/* ---------- chips under hands ---------- */
+const ring = (JSON.parse(readFileSync('public/salon/salon.json', 'utf8')) as { seats: Spot[] }).seats;
+test('every bet is gathered under one of the dealer\'s hands, round the board and not across it', () => {
+  const bets = ring.map((seat, chair) => ({ chair, x: seat.x * 0.62, z: seat.z * 0.27 }));
+  for (const board of ['none', 'one', 'two'] as const) {
+    const plan = collection(bets, board), met = plan.strokes.flatMap(({ marks }) => [...marks.keys()]).sort((a, b) => a - b); assert.deepEqual(met, bets.map(({ chair }) => chair), 'nobody\'s chips are left behind, none are taken twice');
+    const ground = board === 'none' ? undefined : boardGround(board === 'two', 0);
+    for (const stroke of plan.strokes) { let last = -1; for (let t = 0; t <= plan.begin + plan.length; t += 0.02) { const gone = swept(plan, stroke, t); assert.ok(gone >= last); last = gone; const { x, z } = stroke.track.at(gone); if (ground) assert.ok(!(x > ground.left && x < ground.right && z > ground.top && z < ground.foot), `a ${stroke.side} hand crosses the cards at ${x.toFixed(2)}, ${z.toFixed(2)}`); } const end = stroke.track.at(stroke.track.length); assert.ok(Math.hypot(end.x - LAYOUT.pot.x, end.z - LAYOUT.pot.z) < 0.25, 'they end at the pot'); }
+  }
+  assert.equal(handFor(3), 'right'); assert.equal(handFor(8), 'left', 'nobody reaches across themselves');
+});
+test('a pot goes round the board to its winner, who draws it in', () => {
+  const inside = ({ x, z }: { x: number; z: number }, two: boolean): boolean => { const { left, right, top, foot } = boardGround(two, 0); return x > left && x < right && z > top && z < foot; };
+  for (const two of [false, true]) for (const chair of ring.keys()) {
+    const seat = ring[chair]!, own = stackOf(chair), home = { x: seat.x - seat.nx * own.inward, z: seat.z - seat.nz * own.inward }, meet = { x: seat.x * 0.62, z: seat.z * 0.62 }; if (inside(home, two) || inside(meet, two)) continue;
+    const { out, draw } = delivery(chair, LAYOUT.pot, meet, home, two ? 'two' : 'one'); for (let i = 0; i <= 60; i++) assert.ok(!inside(out.at((out.length * i) / 60), two), `chips for chair ${chair} go over the cards`);
+    const end = draw.at(draw.length); assert.ok(Math.hypot(end.x - home.x, end.z - home.z) < 0.02, 'and end in their stack');
+  }
+  assert.ok(route({ x: 0, z: -0.235 }, { x: 0, z: 0.5 }, 'one').length > 2); for (const two of [false, true]) { const { strokes } = clearing(two); assert.deepEqual(strokes.map(({ side }) => side).sort(), ['left', 'right'], 'the board is taken in with both hands'); }
+});
+test('a wrist gives up to a point and never past it, whatever is asked', () => {
+  for (let i = 0; i < 400; i++) { const a = i * 0.7, b = (i % 37) / 37 * Math.PI, asked = new Vector3(Math.cos(b), Math.sin(b) * Math.cos(a), Math.sin(b) * Math.sin(a)), got = eased(asked, new Vector3()); assert.ok(Math.abs(got.length() - 1) < 1e-6); assert.ok(Math.acos(Math.min(1, got.x)) <= WRIST.in[1] + 1e-6); assert.ok(Math.abs(Math.asin(got.z)) <= WRIST.side[1] + 0.02, 'hardly any of it sideways'); }
+  assert.equal(give(0.2, 0.4, 0.7), 0.2); assert.ok(give(3, 0.4, 0.7) < 0.7);
+});
+
+/* ---------- what is written on the table ---------- */
+test('shown hands lie side by side and face you, whoever turned them over', () => {
+  for (const [chair, seat] of ring.entries()) for (const count of [2, 4, 5]) { const spots = Array.from({ length: count }, (_, index) => shownSpot(seat, chair, index, count)); spots.slice(1).forEach((spot, index) => { assert.ok(spot.x - spots[index]!.x >= CARD.width * shownScale(count) * 0.68 - 1e-9, 'every rank can be read'); assert.equal(spot.z, spots[index]!.z); }); }
+});
+test('the arrow points at whoever is to act, and neither it nor the figure lies on the board', () => {
+  for (const [chair, seat] of ring.entries()) for (const standing of [false, true]) {
+    const { x, z, turn, long, figure } = pointing(seat, chair, standing), tip = { x: x - Math.sin(turn) * long / 2, z: z - Math.cos(turn) * long / 2 }, ground = boardGround(false, 0); assert.ok(Math.hypot(tip.x - seat.x, tip.z - seat.z) < Math.hypot(x - seat.x, z - seat.z), `chair ${chair}: towards them`);
+    assert.ok(figure.x + figure.wide / 2 < ground.left || figure.x - figure.wide / 2 > ground.right || figure.z + figure.long / 2 < ground.top || figure.z - figure.long / 2 > ground.foot, `chair ${chair}: the seconds are clear of the cards`);
+  }
+});
+test('the countdown finds the seconds from PokerNow\'s bar, never counts up, and knows them at once on the next turn', () => {
+  const bar = (seat: string, ordinary: number, bank: number, gone: number): Bar => { const all = ordinary + bank; return { seat, normal: (Math.max(0, ordinary - gone) / all) * 100, bank: (Math.max(0, Math.min(bank, all - gone)) / all) * 100, red: all - gone < 5 }; };
+  for (const every of [0.1, 1]) {
+    const clock = new Countdown(); let shown = Infinity, first: number | undefined;
+    for (let t = 0; t < 49; t += 0.1) { const gone = Math.floor(t / every + 1e-6) * every, { seconds, state } = clock.read(bar('a', 20, 30, gone), 100 + t); if (seconds !== undefined) { first ??= t; assert.ok(seconds <= shown + 1e-9, 'only ever down'); shown = seconds; assert.ok(Math.abs(seconds - (50 - t)) < 1.6, `${seconds.toFixed(1)} said with ${(50 - t).toFixed(1)} left`); } assert.equal(state, 50 - t < 4.9 ? 'low' : 50 - t > 5.2 && t > 20 + every ? 'bank' : state); }
+    assert.ok(first! < 4, 'known within a few seconds'); const next = clock.read(bar('b', 20, 60, 0), 200); assert.ok(Math.abs(next.seconds! - 80) < 1.5, `another player, another bank: ${next.seconds}`);
+    clock.read(bar('b', 20, 60, 5), 205); const again = clock.read(bar('b', 20, 55, 0), 206); assert.ok(Math.abs(again.seconds! - 75) < 1.5, 'the same player\'s next turn is a new one');
+  }
+  const late = new Countdown(); assert.equal(late.read(bar('c', 20, 0, 12), 0).seconds, undefined, 'nothing is made up before it is known');
+});
+test('every plate gets a place of its own, stays in seat order, and does not move when hands are shown', () => {
+  const area = { left: 8, right: 992, top: 8, bottom: 552 }, menu = { left: 30, right: 83, top: 30, bottom: 178 }, chat = { left: 28, right: 429, top: 432, bottom: 550 }, plate = (side: -1 | 1, round: number, x: number, y: number): Seeker => ({ at: (t) => ({ x: x + (500 - x) * t * 0.4, y: y + (300 - y) * t * 0.3 }), left: 34, right: 34, up: 35, over: 14, spare: side < 0 ? { left: 0, right: 90 } : { left: 90, right: 0 }, seat: { side, round } });
+  const plates = [plate(-1, 0, 315, 239), plate(1, 0, 653, 238), plate(-1, 1, 126, 259), plate(1, 1, 872, 258), plate(-1, 2, -60, 340), plate(1, 2, 1100, 350), plate(-1, 3, -200, 470), plate(1, 3, 1200, 520)], ends = settle(plates, [menu, chat], [], area);
+  ends.forEach((at, index) => { const own = plates[index]!, box = { left: at.x - own.left, right: at.x + own.right, top: at.y - own.up, bottom: at.y }; assert.ok(box.left >= area.left && box.right <= area.right && box.bottom <= area.bottom, 'inside the window'); for (const wall of [menu, chat]) assert.ok(box.right <= wall.left || box.left >= wall.right || box.bottom <= wall.top || box.top >= wall.bottom, 'off the page\'s buttons'); ends.slice(index + 1).forEach((other) => assert.ok(Math.abs(other.x - at.x) >= 68 || Math.abs(other.y - at.y) >= 35, 'not on another')); });
+  for (const side of [0, 1]) { const ys = ends.filter((_, index) => index % 2 === side).map(({ y }) => y); assert.deepEqual([...ys].sort((a, b) => a - b), ys, 'names go down the window in the order people sit'); }
+  assert.deepEqual(settle(plates.map((own, index) => ({ ...own, was: ends[index]! })), [menu, chat], [], area), ends, 'worked out again, nothing moves');
+  for (const [chair, seat] of ring.entries()) { const edge = plateSpot(seat, chair); assert.ok(Math.hypot(edge.x - seat.x, edge.z - seat.z) < 0.2, 'it belongs on the edge in front of its owner'); }
+});
+test('plates of people behind you wait in order in a column that always fits', () => {
+  const room = opening([{ left: 0, right: 80, top: 30, bottom: 178 }, { left: 0, right: 400, top: 432, bottom: 550 }], 6, 554); assert.deepEqual(room, { top: 178, bottom: 432 });
+  for (const count of [1, 3, 6, 9]) { const column = Array.from({ length: count }, (_, index) => ({ y: [900, 200, 300, 250, 420, 100, 700, 330, 0][index]!, h: 50 })), { ys, scale } = stack(column, room.top, room.bottom); let above = room.top; for (const y of ys) { assert.ok(y - 50 * scale >= above - 1e-6 || scale === 0.55, 'one under another'); above = y; } assert.ok(ys.at(-1)! <= room.bottom + 1e-6); assert.ok(scale <= 1 && scale >= 0.55); }
+  assert.ok(boardScale(true) < boardScale(false));
 });
 
 test('the table is solid: cloth inside, a padded rail round it, nothing beyond', () => {

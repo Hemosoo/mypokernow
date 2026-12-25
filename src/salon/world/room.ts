@@ -1,9 +1,10 @@
 import {
   AdditiveBlending, BufferAttribute, BufferGeometry, Color, CubeCamera, DoubleSide, Group, HalfFloatType, InstancedMesh, Mesh, MeshStandardMaterial, Object3D,
-  PMREMGenerator, PlaneGeometry, PointLight, Points, Scene, ShaderMaterial, SpotLight, Vector3, WebGLCubeRenderTarget, type Texture, type WebGLRenderer,
+  PMREMGenerator, PlaneGeometry, PointLight, Points, Scene, ShaderMaterial, SpotLight, Vector3, WebGLCubeRenderTarget, type Light, type Texture, type WebGLRenderer,
 } from 'three';
 import { widen, type Assets, type SalonManifest } from '../engine/assets';
 import { baked, boxReflections, monochrome, shared, Surfaces, swap, type Shared } from './surfaces';
+import { CRISP } from '../props/cards';
 import { bottleGlass, flame, rainGlass } from './glass';
 
 const HEARTH = new Vector3(4.42, 0.05, -0.75);
@@ -37,7 +38,7 @@ export class Room {
   static async load(assets: Assets, manifest: SalonManifest, rich: boolean): Promise<Room> {
     const room = new Room(manifest, assets), surfaces = new Surfaces(assets, manifest, room.shared, rich);
     await Promise.all([room.still('shell', surfaces), room.still('props', surfaces), room.table(surfaces), room.fixtures(surfaces), room.seat(surfaces)]);
-    room.lamp(); room.hearth();
+    room.lamp(); room.hearth(); room.scene.traverse((part) => { if ((part as Light).isLight) part.layers.enable(CRISP); });
     return room;
   }
 

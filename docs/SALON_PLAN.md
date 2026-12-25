@@ -50,7 +50,7 @@ PokerNow DOM ──► PokerNowAdapter ──► TableState ──► Runtime
  ├─ world/     room, table, fire, rain, dust, light rig
  ├─ props/     cards, chips (instanced)
  ├─ people/    avatar rig, performances, IK, gaze; dealer; first-person hands
- ├─ hud/       plates that follow the seats, control dock (PokerNow's own elements)
+ ├─ hud/       plates laid on the table's edge (PokerNow's own elements), the countdown read from its bar
  └─ audio/     positional one-shots and room tone
 ```
 
@@ -95,6 +95,31 @@ Its owner has since played it on real tables. What they reported is fixed and co
 or measurements: double boards were not drawn, hands dipped into the table, the dealer's hands
 jumped between two shuffles, and cards turned over before the dealer's hand reached them.
 
+After version 0.3.3 they asked for more, and it is in: the board drawn at the window's own
+resolution over a room that may be drawn at less (`focus` in `engine/post.ts`); bets gathered,
+pots pushed and the board taken in under hands that have hold of them (`game/slide.ts`); folds
+that are picked up and thrown, or pushed where the way is clear (`game/folds.ts`); the turn and
+river burned, brought and turned in one movement (`SNAP`); hands turned over by their owners
+before anything says what they are; plates that lie on the table (`hud/settle.ts`); and the
+arrow and seconds on the cloth (`props/pointer.ts`, `hud/clock.ts`).
+
+### Where plates lie
+
+Each has a home on the table's edge behind its owner's chips. Those whose edge cannot be seen
+from your chair are brought in along the line to their seat until they can. Homes are worked
+out for the resting view only, and again only when somebody comes or goes or the window
+changes, so looking around moves them with the table and never past one another. Room for the
+cards somebody may show is kept from the start, on the side towards the middle.
+
+### What may be read, and when
+
+PokerNow writes a shown hand, what it makes and the chances all at once; the room reads the
+page up to 45 ms later and then takes two seconds to act it out. So every frame, before
+anything is painted, the plates compare what lies face up on the page with what the room has
+read (`unread` in `hud/plates.ts`), and nothing is written on a plate until its cards have been
+turned over on the table. If the room should ever fail to read something, the page is taken at
+its word after 0.9 seconds: information is late at most, never lost.
+
 ### How hands are checked
 
 A scripted hand is stepped at 60 frames a second and every wrist and fingertip is recorded.
@@ -104,14 +129,17 @@ at the furthest card on the board, usually nothing), and any sudden change of sp
 
 People reach by leaning from the hips, turning the reaching shoulder forward, and only then
 letting the arm give a little. The lean starts a moment ahead of the hand (`Grip.soon`), and
-cards moved by a hand share its timing (`STREET` in `game/seating.ts`, `game/folds.ts`,
-`game/riffle.ts`), so the two cannot drift apart.
+cards moved by a hand share its timing (`STREET` and `SNAP` in `game/seating.ts`, `game/slide.ts`, `game/folds.ts`,
+`game/riffle.ts`), so the two cannot drift apart. A wrist is held to what one can do
+(`WRIST` in `people/body.ts`), and the arm makes up the rest.
 
 ## Not done, or not known
 
 - **Measured frame rates on real graphics cards are still missing.** The balance of the sounds and
   PokerNow markup the replica does not know are unproven too.
 - **The second board's markup is inferred** from PokerNow's stylesheet, not copied from a live double-board hand.
+- **The countdown's seconds are worked out**, not read: PokerNow's bar has no figure. How often a live bar moves is not known here;
+  bars that move ten times a second and once a second are both tested.
 - PokerNow's full list of keyboard shortcuts could not be confirmed, so the Salon uses none of the letters:
   only the key left of 1, Home and Escape, and it never stops a key from reaching PokerNow.
 - A side pot is not kept apart from the main pot while the hand is played, because PokerNow shows one total. It is divided when the winners are named.
