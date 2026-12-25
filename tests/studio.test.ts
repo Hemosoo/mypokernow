@@ -260,7 +260,7 @@ test('Studio plays every effect through the engine, saves choices, and manages t
 
   // Uploaded assets can take longer than a frame. A preview waits for the exact resolved theme, then plays.
   await act(async()=>root.unmount());
-  const assetLibrary=createDefaultLibrary();assetLibrary.themes.find((theme:any)=>theme.id==='room-monte-carlo')!.card.back='image';assetLibrary.themes.find((theme:any)=>theme.id==='room-monte-carlo')!.card.backImage='asset:slow-image';
+  const assetLibrary=createDefaultLibrary();assetLibrary.themes.find((theme:any)=>theme.id==='room-monte-carlo')!.card.back='image';assetLibrary.themes.find((theme:any)=>theme.id==='room-monte-carlo')!.card.backImage='asset:slow-image';assetLibrary.themes.find((theme:any)=>theme.id==='room-monte-carlo')!.updatedAt='2026-12-01T00:00:00.000Z';
   localStorage.setItem(KEY,JSON.stringify(assetLibrary));
   descriptors.set('indexedDB',Object.getOwnPropertyDescriptor(globalThis,'indexedDB'));
   Object.defineProperty(globalThis,'indexedDB',{configurable:true,value:{open(){

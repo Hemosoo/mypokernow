@@ -4,7 +4,7 @@ import type { Theme } from '../../types';
 import { assignmentLabel } from '../catalog';
 import type { Studio } from '../studio-types';
 import { ThemePreview } from '../ThemePreview';
-import { ThemeThumb, themeClip, useHoverPlay } from '../ThemeThumb';
+import { playable, ThemeThumb, useHoverPlay } from '../ThemeThumb';
 import { builtInTheme } from '../../themes/defaults';
 import { Icon, moveFocus, useDismiss } from '../ui';
 
@@ -36,17 +36,17 @@ export function ThemesPage({ studio }: { studio: Studio }) {
 
     <CurrentTheme studio={studio} />
 
+    <section className="gallery-section" aria-labelledby="builtin-title">
+      <header className="gallery-head"><h3 id="builtin-title">Built-in</h3><span className="count">{builtIn.length}</span></header>
+      <div className="theme-grid">{builtIn.map((item) => <ThemeCard key={item.id} item={item} studio={studio} active={item.id === theme.id} />)}</div>
+    </section>
+
     <section className="gallery-section" aria-labelledby="own-title">
       <header className="gallery-head"><h3 id="own-title">Your themes</h3>
         <button type="button" className="text-button" onClick={studio.openImport}><Icon name="upload" size={14} />Import</button></header>
       {own.length ? <div className="theme-grid">{own.map((item) => <ThemeCard key={item.id} item={item} studio={studio} active={item.id === theme.id} />)}</div>
         : <div className="empty-row"><p>Themes you create, duplicate or import live here, so the built-ins stay as they are.</p>
           <button type="button" className="secondary-button small" onClick={() => studio.duplicateTheme(theme.id)}><Icon name="copy" size={14} />Duplicate {theme.name}</button></div>}
-    </section>
-
-    <section className="gallery-section" aria-labelledby="builtin-title">
-      <header className="gallery-head"><h3 id="builtin-title">Built-in</h3><span className="count">{builtIn.length}</span></header>
-      <div className="theme-grid">{builtIn.map((item) => <ThemeCard key={item.id} item={item} studio={studio} active={item.id === theme.id} />)}</div>
     </section>
   </div>;
 }
@@ -89,7 +89,7 @@ function ThemeCard({ item, studio, active }: { item: Theme; studio: Studio; acti
   const previewing = studio.previewing?.id === item.id;
   const changed = modified(item);
   const run = (action: () => void) => () => { setMenu(false); action(); };
-  const { playing, bind } = useHoverPlay(studio.motionAllowed && Boolean(themeClip(item)));
+  const { playing, bind } = useHoverPlay(studio.motionAllowed && playable(item));
   return <article className={`theme-card ${active ? 'active' : ''} ${previewing ? 'previewing' : ''} ${playing ? 'watching' : ''}`} {...bind}>
     <button type="button" className="theme-pick" aria-pressed={previewing} aria-label={active ? `${item.name}, in use` : `Preview ${item.name} on the table`}
       onClick={() => active ? studio.previewTheme(undefined) : studio.previewTheme(previewing ? undefined : item.id)} onDoubleClick={() => studio.applyTheme(item.id)}>

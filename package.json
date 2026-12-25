@@ -1,6 +1,6 @@
 {
   "name": "pokernow-customizer",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "private": true,
   "type": "module",
   "description": "Local presentation and cinematic card animation studio for PokerNow",

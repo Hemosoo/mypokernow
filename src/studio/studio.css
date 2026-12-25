@@ -492,12 +492,14 @@ body { background: var(--bg); color: var(--fg); font: var(--t-md)/1.45 var(--san
 .thumb-still, .thumb video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; user-select: none }
 .thumb video { opacity: 0; transition: opacity var(--d-3) var(--ease) }
 .thumb video.ready { opacity: 1 }
+.thumb-live { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; max-width: none; border: 0; transform-origin: 0 0; pointer-events: none; opacity: 0; transition: opacity var(--d-3) var(--ease) }
+.thumb-live.ready { opacity: 1 }
 .thumb-time { position: absolute; right: 6px; bottom: 7px; z-index: 2; padding: 1px 5px; border-radius: 4px; background: rgb(0 0 0 / .78); color: #fff; font: 600 11px/1.45 var(--sans); font-variant-numeric: tabular-nums; letter-spacing: .02em; pointer-events: none }
 .thumb-progress { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; height: 3px; background: rgb(255 255 255 / .28); pointer-events: none }
 .thumb-progress i { display: block; height: 100%; background: var(--accent); transition: width .26s linear }
 .current-palettes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px }
 .current-palettes > small { color: var(--fg-3); font-size: var(--t-xs) }
-@media (prefers-reduced-motion: reduce) { .thumb video, .thumb-progress i { transition: none } }
+@media (prefers-reduced-motion: reduce) { .thumb video, .thumb-live, .thumb-progress i { transition: none } }
 .tp-stage { position: absolute; left: 1%; right: 1%; top: 50%; aspect-ratio: 1889 / 892; transform: translateY(-54%) }
 .tp-table { position: absolute; inset: 0; width: 100%; height: 100% }
 .tp-board { position: absolute; left: 28%; top: 35%; width: 44.3%; display: flex; gap: 1.6% }
@@ -762,10 +764,10 @@ body { background: var(--bg); color: var(--fg); font: var(--t-md)/1.45 var(--san
 .welcome-choice b { font: 700 var(--t-xl)/1.2 var(--serif) }
 .welcome-choice small { color: var(--fg-2); font-size: var(--t-md); max-width: 34ch; line-height: 1.45 }
 .welcome-art { display: flex; justify-content: center; align-items: center; height: 120px; width: 100%; margin-bottom: var(--s-2) }
-.welcome-art.fan .tp { width: 150px; flex: none; margin: 0 -26px; box-shadow: var(--shadow-2); border-radius: var(--r-md); overflow: hidden }
-.welcome-art.fan .tp:nth-child(1) { transform: rotate(-8deg) translateY(6px) }
-.welcome-art.fan .tp:nth-child(2) { z-index: 1 }
-.welcome-art.fan .tp:nth-child(3) { transform: rotate(8deg) translateY(6px) }
+.welcome-art.fan > * { width: 150px; flex: none; margin: 0 -26px; box-shadow: var(--shadow-2); border-radius: var(--r-md); overflow: hidden }
+.welcome-art.fan > :nth-child(1) { transform: rotate(-8deg) translateY(6px) }
+.welcome-art.fan > :nth-child(2) { z-index: 1 }
+.welcome-art.fan > :nth-child(3) { transform: rotate(8deg) translateY(6px) }
 .welcome-art.studio-art { gap: var(--s-4); color: var(--accent) }
 .welcome-art.studio-art svg { padding: 12px; width: 56px; height: 56px; border-radius: var(--r-lg); background: var(--accent-soft) }
 .welcome-note { margin: 0; color: var(--fg-3); font-size: var(--t-sm) }

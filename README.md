@@ -35,7 +35,7 @@ The player under the table plays, pauses, replays and resets, plays any moment o
 
 Keys: **⌘K** or **/** search, **⌘Z** / **⇧⌘Z** undo and redo, **Space** play or pause, **1–4** play a moment, **[** and **]** try the previous or next effect, **H** a whole hand, **F** heart the effect on the table, **R** replay, **Esc** stop previewing a theme, **?** the full list.
 
-Theme thumbnails behave the same way everywhere (the simple view, Discover and the Themes gallery; `src/studio/ThemeThumb.tsx`). Their recordings (`public/media/theme-*.webm`), stills (`theme-*.webp`) and lengths (`themes.json`) come from `scripts/capture-themes.mjs`: every built-in theme, and Classic in each colourway, playing its flop and river on the replica table (`--posters` rebuilds only the stills and lengths). A theme someone changed has no recording, since it would show the wrong look, and keeps its drawn preview. Effect posters and clips in `public/media/` are recorded from the replica table by `scripts/capture-media.mjs` (Playwright and ffmpeg), which hands the frames to `scripts/frame-media.py` (numpy, Pillow) to crop each one to its own motion and pick its poster. Run it again after changing a preset; each room's own effects are recorded in that room. The comparison clips are `public/media/compare-*.webm`.
+Theme thumbnails behave the same way everywhere (the simple view, Discover and the Themes gallery; `src/studio/ThemeThumb.tsx`). Their recordings (`public/media/theme-*.webm`), stills (`theme-*.webp`) and lengths (`themes.json`) come from `scripts/capture-themes.mjs`: every built-in theme, and Classic in each colourway, playing its flop and river on the replica table (`--posters` rebuilds only the stills and lengths). A theme someone changed, made or imported has no recording, since it would show the wrong look: its still is drawn, its corner says *Live*, and hovering plays it on the replica table itself, in a frame that exists only while it is watched. Copies of The Salon use The Salon's recording, because that room brings its own cards and table. Effect posters and clips in `public/media/` are recorded from the replica table by `scripts/capture-media.mjs` (Playwright and ffmpeg), which hands the frames to `scripts/frame-media.py` (numpy, Pillow) to crop each one to its own motion and pick its poster. Run it again after changing a preset; each room's own effects are recorded in that room. The comparison clips are `public/media/compare-*.webm`.
 
 ### Record the comparison on PokerNow
 
@@ -78,20 +78,20 @@ Table settings include metal trim, inscription and emblem; Settings independentl
 
 ## Rooms
 
-Ten built-in themes:
+Ten built-in themes, in the order every list shows them (the most elaborate first; `HOUSE_ORDER` in `src/themes/defaults.ts`):
 
 | Theme | Look | Effects |
 | --- | --- | --- |
 | The Salon | Not a skin but a place: a private card room in first person and in 3D, with a dealer, players in the chairs and your own hands on the felt | The dealer shuffles, pitches, burns, turns and pushes the pot, cutting it into a pile for each winner when it is split; everyone bets, checks and folds by hand, and throws their cards away in one of three ways |
-| Classic | Green felt, a gold inlay and engraved serif cards. Four more palettes (**Obsidian**, **Claret**, **Midnight**, **Sakura**) are in the in-use panel while Classic is in use | Signature; each palette has its own pace |
-| Neon | Night-city felt with a lit grid, a neon tube around the rail, glowing cards on black, circuit backs, flickering pixels | Digital: Dealer's Storm, Crystal Spread, Fragment Assembly, Crystallization |
-| Arcade | Dithered blue pixel felt, a marquee of gold and magenta bulbs, pixel cards in plain red and black, pixel-coin backs, twinkling pixels | Stepped, 12 frames a second: Pixel Deal, Pixel Flop, Pixel Drop |
-| Rain District | Wet asphalt felt with sign light pooled in puddles, scuffed chrome rail with hazard marks, holographic glass cards, foil backs with the room's own sigil, rain | Projected: Dealer Flick, Hologram Flop, Hologram Boot |
-| Breach | Graphite felt with circuit traces, a data line around the rail, black dot-matrix cards with corner brackets, glyph-block backs, data packets | Encrypted: Packet Deal, Decrypt Flop, Decrypt |
+| Anime | Dusk-violet felt with a manga screentone, a hot-pink rail, the Cel Hero deck (anime title-card ranks, cel-shaded suits, a dusk band; sunset-ray backs), drifting petals | 3D cinematic: Afterimage Deal, Skyfall, Thunder Drop, Final Strike |
 | Puppy | Walnut and forest felt with paw prints, puppy deck, the 3D puppy | The puppy deals and reveals every street |
 | Cat Café | Teal felt with cat paws and yarn, warm wood, a strand of yarn round the rail, cat deck, the 3D grey tabby | The cat deals and reveals every street |
-| Anime | Dusk-violet felt with a manga screentone, a hot-pink rail, the Cel Hero deck (anime title-card ranks, cel-shaded suits, a dusk band; sunset-ray backs), drifting petals | 3D cinematic: Afterimage Deal, Skyfall, Thunder Drop, Final Strike |
 | Chrome | Matte carbon-fibre felt with an inlaid chrome ring around the board and a stitched black leather rail. The Couture deck: chrome frames and foil in the suit's own colour (red or black, or four colours), pale chrome indices and a giant gold italic numeral across the foil; silver foil backs with a four-suit medallion. While nobody acts, light drifts slowly over the table and the board's cards catch a foil glint | Dealer Flick, Crystal Spread, Spotlight, Crystallization |
+| Rain District | Wet asphalt felt with sign light pooled in puddles, scuffed chrome rail with hazard marks, holographic glass cards, foil backs with the room's own sigil, rain | Projected: Dealer Flick, Hologram Flop, Hologram Boot |
+| Breach | Graphite felt with circuit traces, a data line around the rail, black dot-matrix cards with corner brackets, glyph-block backs, data packets | Encrypted: Packet Deal, Decrypt Flop, Decrypt |
+| Neon | Night-city felt with a lit grid, a neon tube around the rail, glowing cards on black, circuit backs, flickering pixels | Digital: Dealer's Storm, Crystal Spread, Fragment Assembly, Crystallization |
+| Arcade | Dithered blue pixel felt, a marquee of gold and magenta bulbs, pixel cards in plain red and black, pixel-coin backs, twinkling pixels | Stepped, 12 frames a second: Pixel Deal, Pixel Flop, Pixel Drop |
+| Classic | Green felt, a gold inlay and engraved serif cards. Four more palettes (**Obsidian**, **Claret**, **Midnight**, **Sakura**) are in the in-use panel while Classic is in use | Signature; each palette has its own pace |
 
 ### The Salon: first-person 3D
 
@@ -132,7 +132,9 @@ Each shot is rendered with bloom, depth of field and a film grade (colour grade,
 
 The main screen and the theme gallery show Classic alone. Its other palettes are a row of swatches in the studio's in-use panel while Classic is in use; one click dresses Classic in that palette.
 
-Libraries gain new rooms once, after every theme the owner made (version 8 adds Anime, version 9 moves an untouched Anime room onto its Cel Hero deck, version 10 adds Chrome, version 11 adds The Salon, and version 12 moves The Salon to the top of the list); nothing is replaced, a room deleted later stays deleted, and a library already holding 100 themes keeps all of them. Version 7 folds Obsidian, Rouge, Riviera and Sakura (separate rooms until then) into Classic: copies exactly as shipped go, and if one was in use, Classic takes over wearing that colourway so the table looks the same. Version 7 kept copies the owner had changed; version 10 removes those leftovers too (themes the owner made or duplicated have their own ids and are never touched), and an edited Classic keeps its edits. An untouched Cat Café gets the new grey tabby.
+Whenever a library loads, the built-in themes are put in that order with the owner's own after them, and a built-in nobody has changed becomes today's version of itself, so its look matches its recording.
+
+Libraries gain new rooms once (version 8 adds Anime, version 9 moves an untouched Anime room onto its Cel Hero deck, version 10 adds Chrome, version 11 adds The Salon, and version 12 tidies its description); nothing its owner changed is replaced, a room deleted later stays deleted, and a library already holding 100 themes keeps all of them. Version 7 folds Obsidian, Rouge, Riviera and Sakura (separate rooms until then) into Classic: copies exactly as shipped go, and if one was in use, Classic takes over wearing that colourway so the table looks the same. Version 7 kept copies the owner had changed; version 10 removes those leftovers too (themes the owner made or duplicated have their own ids and are never touched), and an edited Classic keeps its edits. An untouched Cat Café gets the new grey tabby.
 
 ## Wins
 

@@ -3,11 +3,8 @@ import { aiPrompt } from '../themes/ai';
 import { builtInTheme, isBuiltIn } from '../themes/defaults';
 import type { StudioMode, Theme } from '../types';
 import type { Studio } from './studio-types';
-import { ThemePreview } from './ThemePreview';
-import { ThemeThumb, themeClip, useHoverPlay } from './ThemeThumb';
+import { playable, ThemeThumb, useHoverPlay } from './ThemeThumb';
 import { Icon } from './ui';
-
-export { themeClip };
 
 /**
  * The studio has two ways in. "Just pick a theme" is a single page of ready-made
@@ -19,7 +16,7 @@ export { themeClip };
 const Brand = () => <span className="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 3c1.4 2.5 7 6.2 7 10a4 4 0 0 1-6.3 3.3c.3 1.6 1 2.8 2.3 3.7H9c1.3-.9 2-2.1 2.3-3.7A4 4 0 0 1 5 13c0-3.8 5.6-7.5 7-10Z" fill="currentColor" /></svg></span>;
 
 export function Welcome({ studio, onChoose }: { studio: Studio; onChoose: (mode: StudioMode) => void }) {
-  const fan = useMemo(() => ['room-neon', 'room-cat', 'room-arcade'].map((id) => studio.library.themes.find((theme) => theme.id === id)).filter((theme): theme is Theme => Boolean(theme)), [studio.library.themes]);
+  const fan = useMemo(() => ['room-anime', 'room-salon', 'room-puppy'].map((id) => studio.library.themes.find((theme) => theme.id === id)).filter((theme): theme is Theme => Boolean(theme)), [studio.library.themes]);
   const first = useRef<HTMLButtonElement>(null);
   useEffect(() => { first.current?.focus(); }, []);
   return <div className="welcome" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
@@ -28,7 +25,7 @@ export function Welcome({ studio, onChoose }: { studio: Studio; onChoose: (mode:
       <h1 id="welcome-title">How would you like to start?</h1>
       <div className="welcome-choices">
         <button ref={first} type="button" className="welcome-choice" onClick={() => onChoose('simple')}>
-          <span className="welcome-art fan">{fan.map((theme) => <ThemePreview key={theme.id} theme={theme} detail="table" />)}</span>
+          <span className="welcome-art fan">{fan.map((theme) => <ThemeThumb key={theme.id} theme={theme} playing={false} motion={false} />)}</span>
           <b>Just pick a theme</b>
           <small>Ready-made tables, one click each. Import one a friend or an AI made.</small>
         </button>
@@ -80,15 +77,15 @@ export function SimpleHome({ studio }: { studio: Studio }) {
 function SimpleCard({ item, studio, active, own }: { item: Theme; studio: Studio; active: boolean; own: boolean }) {
   // Built-ins describe themselves from the code, so a saved copy never shows an old description.
   const note = (isBuiltIn(item.id) ? builtInTheme(item.id)?.description : item.description) || (own ? 'Your theme' : '');
-  const clip = studio.motionAllowed ? themeClip(item) : undefined;
+  const plays = studio.motionAllowed && playable(item);
   // Hover (or focus) plays the theme for real, like a video thumbnail; the Watch button does the same on a touch screen.
-  const { playing, bind, toggle, stop } = useHoverPlay(Boolean(clip));
+  const { playing, bind, toggle, stop } = useHoverPlay(plays);
   return <article className={`simple-card ${active ? 'active' : ''} ${playing ? 'watching' : ''}`} {...bind}>
     <button type="button" className="simple-pick" onClick={() => studio.applyTheme(item.id)} aria-pressed={active} aria-label={active ? `${item.name}, in use` : `Use ${item.name}`}>
       <ThemeThumb theme={item} playing={playing} motion={studio.motionAllowed} />
       {active && <span className="theme-flag"><Icon name="check" size={12} />In use</span>}
     </button>
-    {clip && <button type="button" className={`simple-watch ${playing ? 'on' : ''}`} aria-pressed={playing} aria-label={playing ? `Stop the ${item.name} preview` : `Watch ${item.name} play`}
+    {plays && <button type="button" className={`simple-watch ${playing ? 'on' : ''}`} aria-pressed={playing} aria-label={playing ? `Stop the ${item.name} preview` : `Watch ${item.name} play`}
       onClick={() => (playing ? stop() : toggle())}><Icon name={playing ? 'pause' : 'play'} size={13} />{playing ? 'Playing' : 'Watch'}</button>}
     <div className="simple-info">
       <b>{item.name}{own && <span className="tag">Yours</span>}</b>
