@@ -51,12 +51,15 @@ ${ROOT} .card-container.sneak .card::before{background-image:var(--pnc-back);bac
 /* Two boards: PokerNow lays the second over the first and lifts what it covers. Our decks carry the suit under the rank, so a covered card is always lifted that far. */
 ${[1, 2, 3, 4, 5].map((column) => `${ROOT} .table:has(.table-cards.run-2 .card-container:nth-child(${column}):not(.not-visible)) .table-cards.run-1 .card-container:nth-child(${column})`).join(',')}{margin-top:-1rem;transition:margin-top .5s}
 ${ROOT} .table-cards .card-container.semi-hide{opacity:1}
-${ROOT} .table-cards .card-container.semi-hide .card,${ROOT} .table-cards .card-container.semi-hide .front{filter:brightness(.5) saturate(.6);transition:filter .5s ease}
+${ROOT} .table-cards .card-container.semi-hide .card,${ROOT} .table-cards .card-container.semi-hide .front{filter:brightness(.58) saturate(.7);transition:filter .5s ease}
+/* A hand is both of its cards. PokerNow all but hides the one the winner's five do without, and then nobody can tell what was held: here it stays as readable as the other, a shade quieter, and the ones that count wear the edge. */
+${ROOT} .table-player-cards .card-container.hide{opacity:1 !important}
+${ROOT} .table-player-cards .card-container.hide .card{filter:brightness(.84);transition:filter .5s ease}
 ${ROOT} .card-container.up .card{box-shadow:0 0 0 .07rem ${trim.high},0 0 1.1rem ${rgba(glow, 0.7)},0 .5rem 1.1rem rgba(0,0,0,.5)}
 ${ROOT} .card-container.up .card::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(112deg,transparent 38%,rgba(255,255,255,.55) 50%,transparent 62%);background-size:260% 100%;background-position:140% 0;animation:pnc-foil 1.1s var(--pnc-ease) .12s 1 both;pointer-events:none;z-index:4}
 ${ROOT} .you-player .table-player-cards .card-container{transition:translate .28s var(--pnc-ease),scale .28s var(--pnc-ease),top .5s var(--pnc-ease)}
 ${ROOT} .you-player .table-player-cards:not(.hide):hover .card-container{translate:0 -.26rem;scale:1.05}
-${ROOT} .table-player-cards.hide .card,${ROOT} .table-player-cards.hide .front{filter:brightness(.42) saturate(.7)}
+${ROOT} .table-player-cards.hide .card,${ROOT} .table-player-cards.hide .front{filter:brightness(.6) saturate(.75)}
 ${ROOT} .table-player-cards.hide-cards{transition:opacity .22s ease-out,top .3s ease-out}`;
   if (theme.card.face !== 'native') {
     // PokerNow's own rank and suit text stays in the page for assistive tools; only its ink is hidden.
@@ -109,7 +112,7 @@ ${ROOT}{
 @keyframes pnc-sheen{0%{transform:translateX(-130%) skewX(-18deg)}100%{transform:translateX(130%) skewX(-18deg)}}
 @keyframes pnc-foil{0%{background-position:140% 0}100%{background-position:-40% 0}}
 @keyframes pnc-pop{0%{transform:scale(.4);opacity:0}100%{transform:scale(1);opacity:1}}
-@keyframes pnc-rise{0%{transform:translateY(.9rem) scale(.96);opacity:0}100%{transform:none;opacity:1}}
+@keyframes pnc-rise{0%{transform:translateY(.9rem) scale(.96);opacity:0}}
 @keyframes pnc-urgent{0%{filter:brightness(1)}100%{filter:brightness(1.6)}}
 @keyframes pnc-settle{0%{transform:translateY(-.3rem) scale(.9);opacity:0}100%{transform:none;opacity:1}}
 
@@ -217,14 +220,15 @@ ${ROOT} .game-decisions-ctn .action-buttons .action-button:not(:disabled):hover{
 ${ROOT} .game-decisions-ctn .action-buttons .action-button:not(:disabled):active{transform:translateY(.05rem) scale(.985);filter:brightness(.94);transition-duration:.06s}
 ${ROOT} .game-decisions-ctn .action-buttons .action-button:focus-visible{outline:.1rem solid var(--pnc-trim-hi);outline-offset:.14rem}
 ${ROOT} .game-decisions-ctn .action-buttons .action-button.highlighted{background:linear-gradient(180deg,rgba(var(--b),.92),rgba(var(--b),.7));color:#0d0d10;box-shadow:inset 0 .06rem 0 rgba(255,255,255,.45),0 0 0 .08rem rgba(var(--b),1),0 0 1.8rem rgba(var(--b),.45),0 .6rem 1.3rem rgba(0,0,0,.45)}
-${ROOT} .game-decisions-ctn .action-buttons .action-button:disabled{opacity:.3}
+${ROOT} .game-decisions-ctn .action-buttons .action-button:disabled{opacity:.26;filter:saturate(.15);cursor:default;box-shadow:inset 0 0 0 .06rem rgba(var(--b),.35)}
 /* Sizing a raise, PokerNow fits Raise and Back into a fixed strip beside its bet panel (10rem wide, 5.4rem upright). Share it, never widen it. */
 ${ROOT} .raise-controller-form .action-buttons{gap:.3rem}
 ${ROOT} .raise-controller-form .action-buttons .action-button{flex:1 1 0;min-width:0;padding:0 .3rem;letter-spacing:.08em;overflow:hidden;text-overflow:clip}
 ${ROOT}.portrait .raise-controller-form .action-buttons{gap:.15rem}
 ${ROOT}.portrait .raise-controller-form .action-buttons .action-button{padding:0;font-size:.5rem;letter-spacing:.02em}
 ${ROOT} .game-decisions-ctn .action-buttons .action-button.with-tip::before{top:.3rem;right:.34rem;width:auto;min-width:.46rem;padding:.08rem .18rem;font:600 .36rem/1 var(--pnc-sans);letter-spacing:.04em;text-transform:uppercase;color:rgba(var(--b),1);background:rgba(0,0,0,.5);border:.03rem solid rgba(var(--b),.4);border-radius:.18rem}
-${ROOT} .game-decisions-ctn:not(.low) .action-buttons .action-button{animation:pnc-rise .5s var(--pnc-spring) both}
+/* Only the way in is animated: a button ends up looking the way it is, so one PokerNow has switched off (Check, facing a bet) stays dim. */
+${ROOT} .game-decisions-ctn:not(.low) .action-buttons .action-button{animation:pnc-rise .5s var(--pnc-spring) backwards}
 ${ROOT} .game-decisions-ctn:not(.low) .action-buttons .action-button:nth-child(2){animation-delay:.05s}
 ${ROOT} .game-decisions-ctn:not(.low) .action-buttons .action-button:nth-child(3){animation-delay:.1s}
 ${ROOT} .game-decisions-ctn:not(.low) .action-buttons .action-button:nth-child(n+4){animation-delay:.15s}

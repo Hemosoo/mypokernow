@@ -134,9 +134,9 @@ test('a whole hand reads in the order it happened', () => {
   const turned = { ...flop, community: [{ rank: 'A', suit: 'spades' }, { rank: 'K', suit: 'hearts' }, { rank: '7', suit: 'clubs' }] } as TableState;
   assert.deepEqual(types(step(flop, turned)), [], 'cards finishing their turn are not new cards');
   const show = table([you({ hand: mine }), seat(4, { hand: [{ rank: 'K', suit: 'diamonds' }, { rank: 'Q', suit: 'spades' }] })], { button: 6, pot: 40, community: turned.community });
-  assert.deepEqual(types(step({ ...turned, seats: turned.seats.slice(0, 2) }, show)), ['show']);
+  assert.deepEqual(types(step({ ...turned, seats: turned.seats.slice(0, 2) }, show)), ['show', 'show'], 'with nobody left to bet, yours go down with everybody else\'s');
   const won = table([you({ hand: mine, winner: true, stack: 1040 }), seat(4, { hand: show.seats[1]!.hand })], { button: 6, pot: 0, community: turned.community });
-  const award = step(show, won); assert.deepEqual(types(award), ['award']); assert.equal((award[0] as { amount: number }).amount, 40);
+  const award = step(show, won); assert.deepEqual(types(award), ['show', 'award'], 'a hand is on the table before it is paid'); assert.equal((award[1] as { amount: number }).amount, 40);
   const next = table([you({ bet: 20 }), seat(4, { bet: 10 })], { button: 1 });
   assert.deepEqual(types(step(won, next)), ['clear', 'button', 'bet', 'bet'], 'the old hand is gone before anything of the new one');
 });
@@ -251,6 +251,9 @@ test('a split pot is shared by what the page says, and evenly when it says nothi
   assert.deepEqual(shares(10, [claim(), claim(), claim()], 0.01), [3.34, 3.33, 3.33], 'a game played in cents');
   assert.deepEqual(shares(300, [claim(200)]), [300], 'one winner takes it all, whatever the badge counts');
   assert.deepEqual(shares(0, [claim(), claim()]), [0, 0]);
+  assert.deepEqual(shares(7, [claim(0), claim(7)]), [0, 7], 'a badge that says nothing was won is believed');
+  assert.deepEqual(shares(300, [claim(0, 100), claim(100, 100)]), [100, 200], 'profit only, and none for one of them');
+  assert.deepEqual(shares(100, [claim(undefined, 50), claim(100, 50)]), [0, 0].map(() => 50), 'a badge that has not come up yet is not a nought');
   assert.equal(stated(900, [claim(450)]), undefined, 'half the pot is not the whole story');
   assert.deepEqual(stated(900, [claim(450), claim(450)]), [450, 450]);
 });
@@ -380,7 +383,7 @@ test('a wrist gives up to a point and never past it, whatever is asked', () => {
 
 /* ---------- what is written on the table ---------- */
 test('shown hands lie side by side and face you, whoever turned them over', () => {
-  for (const [chair, seat] of ring.entries()) for (const count of [2, 4, 5]) { const spots = Array.from({ length: count }, (_, index) => shownSpot(seat, chair, index, count)); spots.slice(1).forEach((spot, index) => { assert.ok(spot.x - spots[index]!.x >= CARD.width * shownScale(count) * 0.68 - 1e-9, 'every rank can be read'); assert.equal(spot.z, spots[index]!.z); }); }
+  for (const [chair, seat] of ring.entries()) for (const count of [2, 4, 5]) { const spots = Array.from({ length: count }, (_, index) => shownSpot(seat, chair, index, count)); spots.slice(1).forEach((spot, index) => { assert.ok(spot.x - spots[index]!.x >= CARD.width * shownScale(count, chair) * (count < 3 ? 1 : 0.68) - 1e-9, 'every rank can be read'); assert.equal(spot.z, spots[index]!.z); }); }
 });
 test('the arrow points at whoever is to act, and neither it nor the figure lies on the board', () => {
   for (const [chair, seat] of ring.entries()) for (const standing of [false, true]) {
@@ -397,6 +400,29 @@ test('the countdown finds the seconds from PokerNow\'s bar, never counts up, and
     clock.read(bar('b', 20, 60, 5), 205); const again = clock.read(bar('b', 20, 55, 0), 206); assert.ok(Math.abs(again.seconds! - 75) < 1.5, 'the same player\'s next turn is a new one');
   }
   const late = new Countdown(); assert.equal(late.read(bar('c', 20, 0, 12), 0).seconds, undefined, 'nothing is made up before it is known');
+});
+test('extra time shows on the countdown the moment it is given, whichever part of the bar it is added to', () => {
+  // The page redraws the bar ten times a second, each part as a share of all the time the turn now has.
+  for (const [ordinary, bank, extra, added, asked] of [[15, 0, 15, 'bank', 4], [15, 0, 30, 'bank', 11], [20, 10, 30, 'bank', 6], [30, 0, 30, 'normal', 12], [20, 30, 30, 'bank', 26], [10, 0, 60, 'bank', 8.5], [15, 15, 15, 'normal', 9]] as const) for (const known of [true, false]) {
+    const clock = new Countdown(), run = (from: number, until: number, seat: string, begin: number, pressed = Infinity, check?: (left: number, seconds: number | undefined, t: number) => void): void => {
+      for (let t = from; t < until; t += 1 / 30) {
+        const at = Math.floor(t * 10) / 10, more = at >= pressed ? extra : 0, n = ordinary + (added === 'normal' ? more : 0), b = bank + (added === 'bank' ? more : 0), all = n + b;
+        const normal = Math.max(0, n - at), spare = Math.max(0, Math.min(b, all - at)), { seconds } = clock.read({ seat, normal: (normal / all) * 100, bank: (spare / all) * 100, red: false }, begin + t); check?.(normal + spare, seconds, t);
+      }
+    };
+    if (known) run(0, 5, 'x', 0);
+    const what = `${ordinary}+${bank}, ${extra} more to the ${added} part after ${asked} s, ${known ? 'at a table already timed' : 'the first turn seen'}`; let said = 0;
+    run(0, asked + 9 < ordinary + bank + extra ? asked + 9 : ordinary + bank + extra - 0.2, 'y', 100, asked, (left, seconds, t) => { if (t < asked ? !known && t < 4 : !known && t < asked + 2.5) return; assert.ok(seconds !== undefined && Math.abs(seconds - left) < 1.3, `${what}: ${seconds?.toFixed(1)} said with ${left.toFixed(1)} left, ${t.toFixed(1)} s in`); if (t > asked + 0.2) said++; }); assert.ok(said > 100, what);
+  }
+});
+test('every turn starts its own countdown, even when the same player is last on one street and first on the next', () => {
+  const clock = new Countdown(), bar = (gone: number): Bar => ({ seat: 'a', normal: Math.max(0, 1 - gone / 20) * 100, bank: 0, red: false }); for (let t = 0; t < 6; t += 0.1) clock.read(bar(t), t, 'a/flop');
+  // Checked after a blink: the bar had hardly moved.
+  assert.ok(clock.read(bar(0.2), 6, 'a/turn').seconds! > 19); assert.ok(clock.read(bar(0.1), 6.6, 'a/river').seconds! > 19, 'the board says that this is another turn');
+  for (let t = 0; t < 8; t += 0.1) clock.read(bar(t), 7 + t, 'a/river'); assert.ok(Math.abs(clock.read(bar(8), 15, 'a/river').seconds! - 12) < 0.6);
+  clock.rest(); assert.ok(clock.read(bar(0), 15.1, 'a/river').seconds! > 19, 'and so does the bar having gone in between');
+  // While the game is paused the bar stands still, and so does the figure.
+  for (let t = 0; t < 5; t += 0.1) clock.read(bar(t), 20 + t, 'a/next'); const before = clock.read(bar(5), 25, 'a/next').seconds!; let after = 0; for (let t = 25; t < 60; t += 0.1) after = clock.read(bar(5), t, 'a/next').seconds!; assert.ok(Math.abs(before - after) < 1.3); for (let t = 0; t < 4; t += 0.1) after = clock.read(bar(5 + t), 60 + t, 'a/next').seconds!; assert.ok(Math.abs(after - 11) < 0.8, `${after}`);
 });
 test('every plate gets a place of its own, stays in seat order, and does not move when hands are shown', () => {
   const area = { left: 8, right: 992, top: 8, bottom: 552 }, menu = { left: 30, right: 83, top: 30, bottom: 178 }, chat = { left: 28, right: 429, top: 432, bottom: 550 }, plate = (side: -1 | 1, round: number, x: number, y: number): Seeker => ({ at: (t) => ({ x: x + (500 - x) * t * 0.4, y: y + (300 - y) * t * 0.3 }), left: 34, right: 34, up: 35, over: 14, spare: side < 0 ? { left: 0, right: 90 } : { left: 90, right: 0 }, seat: { side, round } });

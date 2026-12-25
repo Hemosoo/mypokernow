@@ -1,14 +1,17 @@
 import { CylinderGeometry, Group, Mesh, MeshStandardMaterial, CanvasTexture, Quaternion, SRGBColorSpace, Vector3, type Scene } from 'three';
 import type { CardIdentity } from '../../types';
-import type { TableState } from '../../adapter/pokernow/table-state';
+import type { Mark, TableState } from '../../adapter/pokernow/table-state';
+import type { TableAction } from '../../stage/actions';
+import { Follower } from '../../stage/follow';
 import type { SalonManifest, Station } from '../engine/assets';
 import { Card, CARD, CardStock, lying } from '../props/cards';
 import { ChipField, piles, type ChipPose } from '../props/chips';
 import type { Sound } from '../audio/foley';
 import { VALUES } from './chips';
-import { BET, BET_AFTER, PUSH_LEAD, SHOW } from './beats';
+import { BACK, BET, BET_AFTER, PUSH_LEAD, SHOW, TAP } from './beats';
 import { clearWay, flying, GRAB, nextFold, pushing, throwing, TURNS, type FoldStyle } from './folds';
-import { betAside, betOf, boardScale, boardSpot, cardsOf, LAYOUT, reach, shownScale, shownSpot, SNAP, snapped, stackOf, STREET } from './seating';
+import { MAT, Mats } from '../props/mats';
+import { betAside, betOf, boardScale, boardSpot, cardsOf, CHAIRS, LAYOUT, shownArea, reach, shownScale, shownSpot, SNAP, snapped, stackOf, STREET } from './seating';
 import { arrives, clearing, collection, delivery, NUDGE, shoved, swept, type Clearing, type Collection, type Delivery, type Point } from './slide';
 import { out, Show, smooth } from './show';
 import { divide, shares, stated, type Claim } from './split';
@@ -31,6 +34,8 @@ export interface Cast {
   push(chair: number, delay: number, plan: Delivery): void;
   win(chair: number, delay: number, plan: Delivery): void;
   bet(chair: number, delay: number, big: boolean): void;
+  /** Take back chips that nobody called. */
+  back(chair: number, delay: number): void;
   /** Take the cards lying at `from` and send them to `to`, in one of three ways. */
   fold(chair: number, delay: number, style: FoldStyle, from: Point, to: Point): void;
   /** Turn your cards over, from where they lie to where everyone can read them. */
@@ -48,6 +53,11 @@ export interface DirectorHooks { cast?: Partial<Cast>; cue?(name: Cue, x: number
 /** A win on its way to being paid, and what the table looked like when it was called. */
 interface Due { chairs: number[]; pot: number; view: View; before: View; staked: Map<number, number>; hand: number; /** What each winner is to end up with, once it has been worked out. */ owed: Map<number, number> }
 
+/** The table as it was, with what nobody called already back where it belongs: so that a refund is not mistaken for a win. */
+const squared = (view: View, actions: TableAction[]): View => {
+  const back = new Map(actions.flatMap((action) => (action.type === 'refund' ? [[action.position, action.amount] as const] : []))); if (!back.size) return view;
+  return { ...view, sitters: new Map([...view.sitters].map(([chair, sitter]) => [chair, { ...sitter, stack: sitter.stack + (back.get(sitter.position) ?? 0) }])) };
+};
 const hash = (n: number): number => { const s = Math.sin(n * 91.7 + 11.3) * 24634.6345; return s - Math.floor(s); };
 const wander = (n: number, by: number): number => (hash(n) - 0.5) * 2 * by;
 
@@ -61,6 +71,7 @@ export class Director {
   readonly show = new Show();
   readonly stock: CardStock;
   readonly chips: ChipField;
+  private readonly mats: Mats;
   private readonly cloth = new Group();
   private readonly holes = new Map<number, Card[]>();
   private board: Card[] = [];
@@ -70,6 +81,14 @@ export class Director {
   private two = false;
   /** Your own cards are gone from the cloth once you fold, though the page still shows you what they were. */
   private threw = false;
+  /** Your own cards that lie open for everybody. */
+  private readonly exposed = new Set<number>();
+  /** And those about to be: put down, if you were looking at them, and turned over. */
+  private readonly laying = new Set<number>();
+  private readonly follower = new Follower();
+  /** Show time until which each player's hands are busy with what they last did, and until which hands are still being turned over and read. */
+  private readonly busy = new Map<number, number>();
+  private reading = 0;
   private lastFold: FoldStyle | undefined;
   /** Show time until which the dealer's hands are spoken for: whatever needs them next waits its turn. */
   private occupied = 0;
@@ -83,6 +102,9 @@ export class Director {
   /** Amounts each pile was last laid out for, so nothing is rebuilt without need. */
   private readonly amounts = new Map<string, number>();
   private quiet = 0;
+  private away = false;
+  /** How often the table had to be put right because what was played did not end where the page is, because two readings did not follow from each other, and because it fell too far behind. */
+  readonly slips = { wrong: 0, lost: 0, late: 0, /** Piles that had to be set right although everything had been played. */ piles: [] as string[] };
   private due: Due | undefined;
   private earlier: View | undefined;
   /** Counts hands, so a pile still travelling when the next one starts is not mistaken for part of it. */
@@ -100,36 +122,44 @@ export class Director {
 
   constructor(document: Document, scene: Scene, manifest: SalonManifest, anisotropy: number, private readonly hooks: DirectorHooks = {}) {
     this.seats = manifest.seats; this.top = manifest.table.top + 0.0012;
-    this.stock = new CardStock(document, anisotropy); this.chips = new ChipField(document, scene, this.top, anisotropy); scene.add(this.cloth);
+    this.stock = new CardStock(document, anisotropy); this.chips = new ChipField(document, scene, this.top, anisotropy); scene.add(this.cloth); this.mats = new Mats(document, this.cloth, this.top, anisotropy);
     this.puck = this.makePuck(document); this.puck.visible = false; scene.add(this.puck);
   }
 
   get view(): View | undefined { return this.last?.view; }
-  /** Your own cards; none while you are only watching. */
-  hero(): Card[] { return this.last?.view.spectator ? [] : this.holes.get(0) ?? []; }
+  /** Whether your own cards are about to be turned over for everybody. */
+  get showing(): boolean { return this.laying.size > 0; }
+  /** Your own cards, for as long as they are yours alone; none while you are only watching, or once they are open on the table. */
+  hero(): Card[] { return this.last?.view.spectator || this.exposed.size ? [] : this.holes.get(0) ?? []; }
+  /** Which hand and which street this is: it changes whenever a turn cannot be the same turn any more. */
+  get moment(): string { return `${this.follower.hands}/${this.last?.view.board.length ?? 0}`; }
   /** What everybody has to be able to read, for the picture to keep sharp. */
-  readable(): Mesh[] { return this.everyCard().filter((card) => card.sharp).map((card) => card.mesh); }
+  readable(): Mesh[] { return [...this.mats.readable(), ...this.everyCard().filter((card) => card.sharp).map((card) => card.mesh)]; }
   boardCards(): Card[] { return [...this.board, ...this.second.values()]; }
   seat(chair: number): Station { return this.seats[chair]!; }
   surface(): number { return this.top; }
   surfacePoint(x: number, z: number): Vector3 { return new Vector3(x, this.top, z); }
 
+  /** Nobody has been watching for a while: whatever happened meanwhile is not played back. The next reading is laid out as it is. */
+  lookAway(): void { this.follower.forget(); this.away = true; }
   /** A new reading of the page; undefined when there is no table to read. */
   read(state: TableState | undefined): void {
     if (!state) return;
-    const next = { state, view: viewOf(state) }, before = this.last;
-    this.last = next; this.earlier = before?.view;
+    const next = { state, view: viewOf(state, this.last?.view.viewpoint) }, before = this.away ? undefined : this.last, actions = this.follower.read(state); this.away = false;
+    // The chips of somebody who has folded lie there until the street is swept, even where the page stops writing them down.
+    for (const sitter of next.view.sitters.values()) sitter.bet = Math.max(sitter.bet, this.follower.inFront(sitter.position));
+    this.last = next; this.earlier = before && squared(before.view, actions);
     if (this.stock.fourColour !== next.view.fourColour) { this.stock.fourColour = next.view.fourColour; for (const card of this.everyCard()) card.repaint(); }
     if (!next.view.sitters.get(0)?.folded) this.threw = false;
     if (!before) { this.layout(); return; }
-    const events = happenings(before, next);
-    if (events === 'reset') { this.layout(); return; }
+    const events = happenings(before, next, actions);
+    if (events === 'reset') { this.slips.lost++; this.layout(); return; }
     // How long the dealer may take over the deck: a proper wash between hands, one riffle when the next is already being dealt, none when you are being waited for.
     this.mix = !events.some((event) => event.type === 'deal') ? 1.9 : [...next.view.sitters.values()].some((sitter) => sitter.you && sitter.deciding) ? 0 : 0.95;
     let delay = 0;
     for (const event of events) delay = this.play(event, next.view, delay);
     this.reveal(next.view);
-    if (this.show.late) this.layout();
+    if (this.show.late) { this.slips.late++; this.layout(); }
   }
 
   private everyCard(): Card[] { return [...[...this.holes.values()].flat(), ...this.board, ...this.second.values(), ...this.loose]; }
@@ -155,6 +185,8 @@ export class Director {
     return [[from.x - w, from.z - h], [to.x + w, from.z - h], [from.x - w, to.z + h], [to.x + w, to.z + h]].map(([x, z]) => new Vector3(x, this.top, z));
   }
   /** And of your own cards. */
+  /** The corners of the mat a hand of this size lies on once it is open. */
+  shownGround(chair: number, count: number): Vector3[] { const { x, z, wide, high } = shownArea(this.seat(chair), chair, count, CARD), side = wide / 2 + MAT.margin, far = high / 2 + MAT.margin; return [[-side, -far], [side, -far], [-side, far + MAT.strip], [side, far + MAT.strip]].map(([dx, dz]) => new Vector3(x + dx!, this.top, z + dz!)); }
   handArea(): Vector3[] { const at = reach(this.seat(0), cardsOf(0)); return this.last?.view.spectator ? [] : [[-0.1, -0.07], [0.14, -0.07], [-0.1, 0.07], [0.14, 0.07]].map(([x, z]) => new Vector3(at.x + x!, this.top, at.z + z!)); }
 
   /** Points the page's own labels can be pinned to. */
@@ -166,22 +198,27 @@ export class Director {
   /* ---- the table exactly as it is, at once ---- */
   layout(): void {
     const view = this.last?.view;
-    this.show.cut(); this.due = undefined; for (const card of this.everyCard()) card.remove(); this.holes.clear(); this.board = []; this.second.clear(); this.loose.clear(); this.chips.clear(); this.amounts.clear(); this.turnOver(); this.occupied = this.staking = 0;
+    this.show.cut(); this.due = undefined; for (const card of this.everyCard()) card.remove(); this.holes.clear(); this.board = []; this.second.clear(); this.loose.clear(); this.uncovering.clear(); this.chips.clear(); this.amounts.clear(); this.turnOver(); this.occupied = this.staking = this.reading = 0; this.busy.clear(); if (this.last) this.expose(this.last);
     if (!view) return; this.two = view.second.size > 0; this.threw = Boolean(view.sitters.get(0)?.you && view.sitters.get(0)!.folded);
     for (const sitter of view.sitters.values()) { this.dealAtOnce(sitter); this.stand(`stack:${sitter.chair}`, sitter.stack, sitter.chair); this.stand(`bet:${sitter.chair}`, sitter.bet, sitter.chair); }
     const lay = (identity: CardIdentity | undefined, index: number, row: number): Card => { const card = new Card(this.stock, this.cloth), at = boardSpot(index, row, this.two); card.open(); card.show(identity); card.turned = true; card.size(boardScale(this.two)); card.place(lying(at.x, at.z, 0, 1, this.top)); return card; };
     this.board = view.board.map((identity, index) => lay(identity, index, 0)); for (const [column, identity] of view.second) this.second.set(column, lay(identity, column, 1));
     this.stand('pot', view.pot); this.placePuck(view.button);
   }
-  private turnOver(): void { this.hand++; this.settled = undefined; this.staked.clear(); this.won.clear(); }
+  private turnOver(): void { this.hand++; this.settled = undefined; this.staked.clear(); this.won.clear(); this.exposed.clear(); this.laying.clear(); }
+  /** Coming back to a table where hands are already open: yours is too, if it is still in and the others' are. */
+  private expose({ state, view }: { state: TableState; view: View }): void {
+    const you = view.spectator ? undefined : view.sitters.get(0); if (!you) return; const open = !you.folded && you.hand.length > 0 && [...view.sitters.values()].some((sitter) => !sitter.you && !sitter.folded && sitter.hand.some(Boolean)) && (you.winner || ![...view.sitters.values()].some((sitter) => sitter.winner) || !state.showing);
+    you.hand.forEach((_, index) => { if (open || state.showing?.[index]) this.exposed.add(index); });
+  }
   /** How many cards should be lying in front of somebody. */
-  private holding(sitter: Sitter): number { return sitter.folded && (!sitter.you || this.threw) ? 0 : sitter.hand.length; }
+  private holding(sitter: Sitter): number { return sitter.folded && (sitter.you ? this.threw && !this.exposed.size : !sitter.hand.some(Boolean)) ? 0 : sitter.hand.length; }
   private dealAtOnce(sitter: Sitter): void {
     if (!this.holding(sitter)) return;
-    const open = !sitter.you && sitter.hand.some(Boolean);
-    this.holes.set(sitter.chair, sitter.hand.map((identity, index) => { const card = new Card(this.stock, this.cloth); if (open) card.open(); card.show(identity); card.turned = open; this.rest(card, sitter.chair, index, sitter.hand.length, open); return card; }));
+    const open = sitter.hand.map((identity, index) => (sitter.you ? this.exposed.has(index) : Boolean(identity))), shown = open.some(Boolean);
+    this.holes.set(sitter.chair, sitter.hand.map((identity, index) => { const card = new Card(this.stock, this.cloth); if (open[index]) card.open(); card.show(identity); card.turned = open[index]!; this.rest(card, sitter.chair, index, sitter.hand.length, shown); return card; }));
   }
-  private rest(card: Card, chair: number, index: number, count: number, open: boolean): void { const y = this.top + index * CARD.thickness * 1.6; if (open) { const at = shownSpot(this.seat(chair), chair, index, count); card.size(shownScale(count)); card.place(lying(at.x, at.z, 0, 1, y)); } else { const at = this.holeAt(chair, index, count); card.place(lying(at.x, at.z, at.turn, 0, y)); } }
+  private rest(card: Card, chair: number, index: number, count: number, open: boolean): void { const y = this.top + index * CARD.thickness * 1.6; if (open) { const at = shownSpot(this.seat(chair), chair, index, count); card.size(shownScale(count, chair)); card.place(lying(at.x, at.z, 0, card.turned ? 1 : 0, y + MAT.high)); } else { const at = this.holeAt(chair, index, count); card.place(lying(at.x, at.z, at.turn, 0, y)); } }
 
   /** Lay out a named pile for an amount, only when the amount is new. */
   private stand(name: string, amount: number, chair = 0): void {
@@ -195,28 +232,66 @@ export class Director {
 
   /* ---- things happening ---- */
   private play(event: Happening, view: View, delay: number): number {
-    const { cast, cue } = this.hooks, show = this.show;
+    const { cast } = this.hooks, show = this.show;
     switch (event.type) {
       case 'join': cast?.join?.(event.chair); this.stand(`stack:${event.chair}`, view.sitters.get(event.chair)?.stack ?? 0, event.chair); return delay;
-      case 'leave': cast?.leave?.(event.chair); this.muck(event.chair, delay); this.stand(`stack:${event.chair}`, 0); this.stand(`bet:${event.chair}`, 0); return delay;
+      // What they had bet stays in until the street is over.
+      case 'leave': cast?.leave?.(event.chair); this.muck(event.chair, delay); this.stand(`stack:${event.chair}`, 0); return delay;
       case 'button': show.at(delay, () => this.slidePuck(event.chair)); return delay;
-      case 'check': cast?.check?.(event.chair, delay); { const at = this.seat(event.chair); for (const [tap, loud] of [[0.42, 1], [0.625, 0.7]] as const) show.at(delay + tap, () => cue?.('tap', at.x, at.z, loud)); } return delay + 0.12;
-      case 'fold': show.at(delay, () => this.fold(event.chair)); return delay + 0.15;
-      case 'bet': this.bet(event.chair, event.added, event.total, view, delay); return delay + 0.1;
-      case 'collect': return this.dealer(delay, (at) => this.collect(event.bets, view, Math.max(at, this.staking - show.now)));
+      case 'check': return this.check(event.chair, event.sure, view, delay);
+      case 'fold': { const at = this.free(event.chair, delay); this.hold(event.chair, at, 0.9); show.at(at, () => this.fold(event.chair)); return delay + 0.15; }
+      case 'bet': { const at = this.free(event.chair, delay); this.hold(event.chair, at, BET_AFTER + BET + 0.18); this.bet(event.chair, event.added, event.total, view, at); return delay + 0.1; }
+      case 'ante': return this.ante(event.bets, delay);
+      case 'refund': return this.refund(event.chair, event.amount, event.left, delay);
+      case 'collect': return this.dealer(delay, (at) => this.collect(event.bets, view, at), true);
       case 'deal': if (this.settled) this.turnOver(); return this.dealer(delay, (at) => this.deal(event.chairs, event.each, view, at));
-      case 'board': return this.dealer(delay, (at) => this.street(Array.from({ length: event.to - event.from }, (_, index) => event.from + index), 0, view, at));
-      case 'second': return this.dealer(delay, (at) => this.street(event.columns, 1, view, at));
-      case 'show': this.showdown(event.chair, delay); return delay + 0.15;
-      case 'award': return this.dealer(delay, (at) => this.award(event.chairs, event.amount, view, at));
-      case 'clear': return this.dealer(delay, (at) => this.clear(at));
+      case 'board': return this.dealer(delay, (at) => this.street(Array.from({ length: event.to - event.from }, (_, index) => event.from + index), 0, view, at), true);
+      case 'second': return this.dealer(delay, (at) => this.street(event.columns, 1, view, at), true);
+      case 'show': return this.showdown(event.chair, event.cards, view, delay);
+      case 'award': return this.dealer(delay, (at) => this.award(event.chairs, event.amount, view, at), true);
+      case 'clear': return this.dealer(delay, (at) => this.clear(at), true);
       case 'all-in': cast?.allIn?.(event.chair, delay); return delay;
       case 'turn': return delay;
     }
   }
 
   /** Something only the dealer can do: it starts when their hands are free, and they are not free again until it is done. */
-  private dealer(delay: number, act: (at: number) => number): number { const done = act(Math.max(delay, this.occupied - this.show.now)); this.occupied = this.show.now + done; return done; }
+  private dealer(delay: number, act: (at: number) => number, patient = false): number { const { now } = this.show, done = act(Math.max(delay, this.occupied - now, ...(patient ? [this.staking - now, this.reading - now] : []))); this.occupied = now + done; return done; }
+  /** When somebody's hands are free for what they do next, and keeping them for it. A dealer who is patient also waits for the last of these. */
+  private free(chair: number, delay: number): number { return Math.max(delay, (this.busy.get(chair) ?? 0) - this.show.now); }
+  private hold(chair: number, at: number, length: number): void { const until = this.show.now + at + length; this.busy.set(chair, until); this.staking = Math.max(this.staking, until - 0.18); }
+
+  /** Two taps on the cloth. While the page has only stopped their clock, it waits a blink, in case it is about to show a bet or a fold instead. */
+  private check(chair: number, sure: boolean, view: View, delay: number): number {
+    const { cast, cue } = this.hooks, at = this.free(chair, delay + (sure ? 0 : 0.16)), then = view.sitters.get(chair)!; this.hold(chair, at, TAP.length);
+    this.show.at(at, () => {
+      const now = this.last?.view.sitters.get(chair); if (!sure && (!now || now.folded || now.bet > then.bet || now.stack < then.stack || this.last?.state.paused)) return;
+      cast?.check?.(chair, 0); const { x, z } = this.seat(chair); for (const [tap, loud] of TAP.taps) this.show.at(tap, () => cue?.('tap', x, z, loud));
+    });
+    return delay + 0.12;
+  }
+  /** Antes are tossed straight in, by everybody at once. */
+  private ante(bets: { chair: number; amount: number }[], delay: number): number {
+    const { cast, cue } = this.hooks, to = this.potAt(); let last = delay;
+    bets.forEach(({ chair, amount }, index) => {
+      const at = this.free(chair, delay + index * 0.05), from = this.stackAt(chair); cast?.bet?.(chair, at, false); this.hold(chair, at, 0.94); this.staked.set(chair, (this.staked.get(chair) ?? 0) + amount); last = Math.max(last, at);
+      this.show.at(at + BET_AFTER, () => {
+        const seated = this.last?.view.sitters.get(chair); if (seated) this.stand(`stack:${chair}`, this.worth(seated), chair);
+        const chips = this.chips.arrange(piles(amount, 8, false), from, 8, 2), flight = this.chips.launch({ chips, progress: 0, move: (t, chip, i, into) => { const p = out(t), a = (i + index) * 2.4; into.x = chip.x + (to.x + Math.cos(a) * 0.05 - chip.x) * p; into.z = chip.z + (to.z + Math.sin(a) * 0.03 - chip.z) * p; into.y = chip.y; into.spin = chip.spin + p * 2; } });
+        this.show.add(0, 0.62, (t) => { flight.progress = t; }, () => { this.chips.land(flight); if (index === bets.length - 1) this.stand('pot', this.last?.view.pot ?? 0); cue?.('chip', to.x, to.z, 0.6); });
+      });
+    });
+    this.staking = Math.max(this.staking, this.show.now + last + BET_AFTER + 0.62); return delay + 0.4;
+  }
+  /** What nobody called goes back: the pile is cut, and its owner draws the rest in again. */
+  private refund(chair: number, amount: number, left: number, delay: number): number {
+    const { cast, cue } = this.hooks, at = Math.max(this.free(chair, delay), this.staking - this.show.now), from = this.betAt(chair), to = this.stackAt(chair); cast?.back?.(chair, at); this.hold(chair, at, BACK.reach + BACK.draw + 0.18);
+    this.show.at(at + BACK.reach, () => {
+      this.stand(`bet:${chair}`, left, chair); const chips = this.chips.arrange(piles(amount, 26, false), from, 9, 4), flight = this.chips.launch({ chips, progress: 0, move: (t, chip, index, into) => { const p = smooth(t); into.x = chip.x + (to.x - from.x) * p; into.z = chip.z + (to.z - from.z) * p; into.y = chip.y; into.spin = chip.spin + p * 0.3 * ((index % 3) - 1); } }); cue?.('chips', from.x, from.z, 0.5);
+      this.show.add(0, BACK.draw, (t) => { flight.progress = t; }, () => { this.chips.land(flight); const seated = this.last?.view.sitters.get(chair); if (seated) this.stand(`stack:${chair}`, this.worth(seated), chair); cue?.('chip', to.x, to.z); });
+    });
+    return at + BACK.reach + BACK.draw * 0.6;
+  }
 
   private carry(card: Card, from: { x: number; z: number; turn: number; flip: number; y?: number }, to: { x: number; z: number; turn: number; flip: number; y?: number }, delay: number, length: number, lift: number, spins: number, done?: () => void, ease = out): void {
     const pose = { position: card.mesh.position.clone(), rotation: card.mesh.quaternion.clone() };
@@ -253,8 +328,15 @@ export class Director {
   private street(columns: number[], row: number, view: View, delay: number): number {
     const { cast, cue } = this.hooks, room = this.arrange(this.two || view.second.size > 0, delay), stale = row ? columns.flatMap((column) => this.second.get(column) ?? []) : this.board.splice(columns[0]!), scale = boardScale(this.two), { two } = this;
     for (const card of stale) card.remove();
+    // What would have come, once somebody has won: only for the curious, so it is dealt out quickly.
+    const idle = Boolean(this.due || this.settled);
     const made = columns.map((column) => { const card = new Card(this.stock, this.cloth); card.mesh.visible = false; card.open(); card.show(row ? view.second.get(column) : view.board[column]); if (row) this.second.set(column, card); else this.board[column] = card; return card; }), spots = columns.map((column) => boardSpot(column, row, two));
     const burnt = (start: number, length: number, ease = out): Point => { const burn = new Card(this.stock, this.cloth), to = { x: LAYOUT.burn.x + wander(this.seed++, 0.004), z: LAYOUT.burn.z }; burn.mesh.visible = false; this.loose.add(burn); this.carry(burn, { ...LAYOUT.deck, turn: 0, flip: 0, y: this.top + 0.05 }, { ...to, turn: wander(this.seed, 0.1), flip: 0, y: this.top + columns[0]! * 0.0008 }, start, length, 0.008, 0, undefined, ease); return to; };
+    if (idle) {
+      cast?.snap?.(spots[0]!, delay + room, undefined, two); const at = delay + room + SNAP.take;
+      made.forEach((card, i) => { const home = spots[i]!, start = at + i * 0.09; this.show.add(start, SNAP.bring, (t) => card.size(1.05 + (scale - 1.05) * smooth(t))); this.carry(card, { ...LAYOUT.deck, turn: 0.25, flip: 0, y: this.top + 0.055 }, { ...home, turn: wander(this.seed + i, 0.012), flip: 1 }, start, SNAP.bring, 0.03, 0, () => { card.turned = true; }); this.show.at(start + SNAP.bring * 0.7, () => cue?.('flip', home.x, home.z, 0.6)); });
+      return at + made.length * 0.09 + SNAP.bring;
+    }
     if (made.length < 3) {
       let at = delay + room + SNAP.take;
       made.forEach((card, i) => {
@@ -349,8 +431,10 @@ export class Director {
     } else amounts = shares(pot, claimsOf(chairs, before), whole ? 1 : 0.01);
     chairs.forEach((chair, index) => { due.owed.set(chair, amounts[index]!); first?.owed.set(chair, amounts[index]!); });
     if (!first && due.hand === this.hand && rest === 0) this.settled = due;
-    if (chairs.length === 1 && !late && rest === 0) this.push(chairs[0]!, due, 'pot', LAYOUT.pot, PUSH_LEAD);
-    else this.split(chairs, amounts, rest, due, late);
+    // Nobody rakes in nothing: whoever the page says won no chips at all is not pushed any.
+    const some = amounts.some((amount) => amount > 0), paid = some ? chairs.filter((_, index) => amounts[index]! > 0) : chairs, parts = some ? amounts.filter((amount) => amount > 0) : amounts;
+    if (paid.length === 1 && !late && rest === 0) this.push(paid[0]!, due, 'pot', LAYOUT.pot, PUSH_LEAD);
+    else this.split(paid, parts, rest, due, late);
   }
 
   /** Cut the pot into a pile for each winner, where everyone can see it, and only then push them out. */
@@ -406,19 +490,35 @@ export class Director {
     return sitter.stack + (won?.stack === sitter.stack ? won.amount : 0);
   }
 
-  /** Somebody turns their cards over. Nothing on them can be read until they have. */
-  private showdown(chair: number, delay: number): void {
-    const cards = this.holes.get(chair) ?? [], count = cards.length; if (!count) return; const middle = (at: (index: number) => Point): Point => { const all = cards.map((_, index) => at(index)); return { x: all.reduce((sum, { x }) => sum + x, 0) / count, z: all.reduce((sum, { z }) => sum + z, 0) / count }; };
-    const from = middle((index) => this.holeAt(chair, index, count)), to = middle((index) => shownSpot(this.seat(chair), chair, index, count)), scale = shownScale(count); this.hooks.cast?.show?.(chair, delay, from, to);
+  /**
+   * Somebody turns their cards over, all of them or some. Nothing on them can be read until they
+   * have. Hands are turned one after another, once the board is out, and nothing is paid until
+   * everybody has had a moment to read them.
+   */
+  private showdown(chair: number, which: number[], view: View, delay: number): number {
+    const sitter = view.sitters.get(chair); if (!sitter) return delay; let cards = this.holes.get(chair) ?? [], back = false; const own = chair === 0 && sitter.you;
+    if (own) { which = which.filter((index) => !this.exposed.has(index) && !this.laying.has(index)); for (const index of which) this.laying.add(index); }
+    // A hand that had already been thrown away is fetched back out of the discards.
+    if (cards.length !== sitter.hand.length) { for (const card of cards) card.remove(); back = true; cards = sitter.hand.map((identity) => { const card = new Card(this.stock, this.cloth); card.show(identity); card.mesh.visible = false; card.place(lying(LAYOUT.muck.x, LAYOUT.muck.z, 0, 0, this.top)); return card; }); this.holes.set(chair, cards); }
+    const count = cards.length, turning = which.filter((index) => cards[index] && !cards[index]!.turned); if (!turning.length) return delay;
+    // Yours may still be up in your hands.
+    const { now } = this.show, up = own && cards.some((card) => card.mesh.position.y > this.top + 0.03) ? 0.3 : 0, at = Math.max(this.free(chair, delay), this.occupied - now, this.staking - now, up), y = (index: number): number => this.top + MAT.high + index * CARD.thickness * 1.6, whole = SHOW.grab + SHOW.turn, middle = (at: (index: number) => Point): Point => { const all = cards.map((_, index) => at(index)); return { x: all.reduce((sum, { x }) => sum + x, 0) / count, z: all.reduce((sum, { z }) => sum + z, 0) / count }; };
+    const ends = cards.map((_, index) => shownSpot(this.seat(chair), chair, index, count)), scale = shownScale(count, chair); this.hooks.cast?.show?.(chair, at, back ? middle((index) => ends[index]!) : middle((index) => this.holeAt(chair, index, count)), middle((index) => ends[index]!)); this.hold(chair, at, whole + 0.14); this.reading = Math.max(this.reading, now + at + whole + SHOW.read);
+    const { hand } = this; if (own) this.show.at(at + SHOW.grab, () => { if (this.hand === hand) for (const index of which) { this.exposed.add(index); this.laying.delete(index); } });
     cards.forEach((card, index) => {
-      if (card.turned) return; const start = this.holeAt(chair, index, count), end = shownSpot(this.seat(chair), chair, index, count), y = this.top + index * CARD.thickness * 1.6, around = Math.atan2(Math.sin(-start.turn), Math.cos(-start.turn));
-      this.show.at(delay, () => card.open()); this.show.add(delay + SHOW.grab, SHOW.turn, (t) => card.size(1 + (scale - 1) * smooth(t)));
-      this.carry(card, { ...start, flip: 2, y }, { x: end.x, z: end.z, turn: start.turn + around, flip: 1, y }, delay + SHOW.grab, SHOW.turn, 0.045, 0, () => { card.turned = true; }, smooth);
+      const over = turning.includes(index), end = ends[index]!, face = over || card.turned, start = this.holeAt(chair, index, count); let from: { x: number; y: number; z: number; turned: Quaternion; size: number; laid: boolean } | undefined; if (over) this.show.at(at, () => card.open());
+      this.show.add(at + SHOW.grab, SHOW.turn, (t) => {
+        from ??= { x: card.mesh.position.x, y: card.mesh.position.y, z: card.mesh.position.z, turned: card.mesh.quaternion.clone(), size: card.scale, laid: card.mesh.position.y < this.top + 0.02 && !back }; const p = smooth(t); card.mesh.visible = true; card.curl.y *= 1 - p; card.size(from.size + (scale - from.size) * p);
+        // From the cloth it is rolled over its long side; from your hand, or from the discards, it is laid down open.
+        const pose = lying(end.x, end.z, 0, face ? 1 : 0, y(index)); if (over && from.laid) lying(end.x, end.z, start.turn * (1 - p) + 0, 2 - p, y(index), pose); else pose.rotation.slerpQuaternions(from.turned, pose.rotation.clone(), p);
+        pose.position.x = from.x + (end.x - from.x) * p; pose.position.z = from.z + (end.z - from.z) * p; pose.position.y = from.y + (pose.position.y - from.y) * p + Math.sin(Math.PI * Math.min(1, t * 1.08)) * (over ? 0.045 : 0.006); card.place(pose);
+      }, () => { card.turned = face; card.curl.y = 0; card.glow = face ? 0.16 : 0; });
     });
-    this.show.at(delay + SHOW.grab + SHOW.turn * 0.75, () => this.hooks.cue?.('flip', this.seat(chair).x, this.seat(chair).z));
+    this.show.at(at + SHOW.grab * 0.6, () => { this.uncovering.add(chair); }); this.show.at(at + whole + 0.02, () => { this.uncovering.delete(chair); });
+    this.show.at(at + SHOW.grab + SHOW.turn * 0.75, () => this.hooks.cue?.('flip', this.seat(chair).x, this.seat(chair).z)); return at + SHOW.stagger;
   }
   /** Whether everybody at the table has seen this player's cards. */
-  opened(chair: number): boolean { const cards = this.holes.get(chair); return !cards?.length || cards.every((card) => card.turned) || this.show.idle; }
+  opened(chair: number): boolean { const cards = this.holes.get(chair), hand = this.last?.view.sitters.get(chair)?.hand; return !cards?.length || cards.every((card, index) => card.turned || !hand?.[index]) || this.show.idle; }
   /** Whether the cards in the middle are the ones the page is already talking about. */
   told(): boolean { const view = this.last?.view; return !view || this.show.idle || (this.boardCards().length === view.board.length + view.second.size && this.boardCards().every((card) => card.turned) && [...this.holes.keys()].every((chair) => chair === 0 || !view.sitters.get(chair)?.hand.some(Boolean) || this.opened(chair))); }
 
@@ -490,8 +590,27 @@ export class Director {
   update(dt: number): void {
     this.show.tick(dt);
     if (this.show.idle) { this.quiet += dt; if (this.quiet > 0.35) { this.quiet = 0; this.settle(); } } else this.quiet = 0;
-    this.chips.update();
+    this.chips.update(); this.present(dt);
   }
+
+  /** Hands that lie open lie on a mat of their own; and once everybody has seen what there is to see, the five cards that win are picked out. */
+  private present(dt: number): void {
+    const view = this.last?.view; if (!view) return; const told = this.told();
+    for (let chair = 0; chair < CHAIRS; chair++) {
+      const cards = this.holes.get(chair), sitter = view.sitters.get(chair), open = sitter && cards?.length && this.open(chair);
+      this.mats.lay(chair, open ? { ...shownArea(this.seat(chair), chair, cards.length, CARD), name: sitter.you ? 'YOU' : sitter.name } : undefined);
+      cards?.forEach((card, index) => { if (card.turned && !this.uncovering.has(chair)) card.mark(told && sitter?.marks[index] === 'best', false, dt, cards.length < 3 ? 0.0016 : 0); });
+    }
+    const pick = (card: Card | undefined, mark: Mark): void => { if (card?.turned) card.mark(told && mark === 'best', told && mark === 'spare', dt); };
+    this.board.forEach((card, index) => pick(card, view.marks[0]?.[index])); for (const [column, card] of this.second) pick(card, view.marks[1]?.[column]);
+    for (const card of this.loose) card.plain(dt); this.mats.update(dt);
+  }
+  /** The chairs whose cards lie on a mat. */
+  get shownHands(): number[] { return this.mats.laid; }
+  /** Whether this player's cards lie open for everyone, or are just being turned over. */
+  open(chair: number): boolean { return this.uncovering.has(chair) || Boolean(this.holes.get(chair)?.some((card) => card.turned)); }
+  /** Players whose cards are being turned over at this moment. */
+  private readonly uncovering = new Set<number>();
 
   /** With nothing moving, everything on the cloth must match the page. Put right whatever does not. */
   private settle(): void {
@@ -499,13 +618,17 @@ export class Director {
     let wrong = this.board.length !== view.board.length || this.second.size !== view.second.size || [...view.second.keys()].some((column) => !this.second.has(column));
     for (const sitter of view.sitters.values()) if ((this.holes.get(sitter.chair)?.length ?? 0) !== this.holding(sitter)) wrong = true;
     for (const chair of this.holes.keys()) if (!view.sitters.has(chair)) wrong = true;
-    if (wrong) { this.layout(); return; }
-    for (const sitter of view.sitters.values()) { this.stand(`stack:${sitter.chair}`, this.worth(sitter), sitter.chair); this.stand(`bet:${sitter.chair}`, sitter.bet, sitter.chair); }
-    this.stand('pot', this.settled ? 0 : view.pot);
+    // Anything the page shows open has to be lying open.
+    for (const [chair, cards] of this.holes) { const hand = view.sitters.get(chair)?.hand; if (cards.some((card, index) => !card.turned && (chair === 0 && !view.spectator ? this.exposed.has(index) : hand?.[index]))) wrong = true; }
+    if (![...view.sitters.values()].some((sitter) => sitter.bet > 0)) for (let chair = 0; chair < CHAIRS; chair++) if (!view.sitters.has(chair)) this.stand(`bet:${chair}`, 0);
+    if (wrong) { this.slips.wrong++; this.layout(); return; }
+    const right = (name: string, amount: number, chair = 0): void => { const there = this.amounts.get(name) ?? 0; if (Math.abs(there - amount) > 0.02) { this.slips.piles.push(`${name}: ${there}, not ${amount}`); if (this.slips.piles.length > 20) this.slips.piles.shift(); } this.stand(name, amount, chair); };
+    for (const sitter of view.sitters.values()) { right(`stack:${sitter.chair}`, this.worth(sitter), sitter.chair); right(`bet:${sitter.chair}`, sitter.bet, sitter.chair); }
+    right('pot', this.settled ? 0 : view.pot);
   }
 
   /** What the chips lying on the cloth add up to, pile by pile. */
   counted(): Record<string, number> { return Object.fromEntries(this.chips.names().map((name) => [name, Math.round(this.chips.get(name).reduce((sum, chip) => sum + VALUES[chip.kind]!, 0) * 100) / 100])); }
 
-  dispose(): void { this.show.cut(); this.stock.dispose(); this.chips.dispose(); this.puck.geometry.dispose(); for (const material of this.puck.material as MeshStandardMaterial[]) { material.map?.dispose(); material.dispose(); } this.cloth.removeFromParent(); this.puck.removeFromParent(); }
+  dispose(): void { this.show.cut(); this.stock.dispose(); this.mats.dispose(); this.chips.dispose(); this.puck.geometry.dispose(); for (const material of this.puck.material as MeshStandardMaterial[]) { material.map?.dispose(); material.dispose(); } this.cloth.removeFromParent(); this.puck.removeFromParent(); }
 }

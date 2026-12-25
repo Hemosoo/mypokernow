@@ -22,6 +22,8 @@ export interface Anchors {
   edge(chair: number, t: number): Vector3; bet(chair: number): Vector3; pot(): Vector3;
   /** The corners of the ground the community cards take up, whether they are out yet or not, and of the cards you hold. */
   board(): Vector3[]; hand(): Vector3[];
+  /** The corners of the ground a player's cards cover once they lie open. */
+  shown(chair: number, count: number): Vector3[];
   /** Whether everyone at the table has seen this player's cards by now, and whether the board is as far as the page says. */
   opened(chair: number): boolean; told(): boolean;
 }
@@ -120,7 +122,7 @@ export class Plates {
    */
   private arrange(view: View, rest: PerspectiveCamera, width: number, height: number): void {
     const here = Array.from({ length: 10 }, (_, chair) => chair).filter((chair) => (view.sitters.has(chair) || view.open.includes(chair)) && !(chair === 0 && !view.spectator)), round = (value: number): number => Math.round(value / 6), size = (chair: number): Size => this.sizes.get(positionOf(chair, view.viewpoint)) ?? BLANK;
-    const plan = JSON.stringify([width, height, view.viewpoint, view.spectator, view.second.size > 0, round(rest.position.y * 100), here.map((chair) => { const { half, h, most } = size(chair); return [chair, round(half), round(h), round(most)]; }), this.controls.map((box) => [box.left, box.top, box.right, box.bottom].map(round)), round(this.span.left), round(this.span.right)]); if (plan === this.plan) return; this.plan = plan;
+    const plan = JSON.stringify([width, height, this.dealt, view.viewpoint, view.spectator, view.second.size > 0, round(rest.position.y * 100), here.map((chair) => { const { half, h, most } = size(chair); return [chair, round(half), round(h), round(most)]; }), this.controls.map((box) => [box.left, box.top, box.right, box.bottom].map(round)), round(this.span.left), round(this.span.right)]); if (plan === this.plan) return; this.plan = plan;
     const look = (at: Vector3): { x: number; y: number; depth: number; behind: boolean } => this.project(at, rest, width, height), around = (corners: Vector3[], spare = 0): Box[] => { const seen = corners.map(look); if (!seen.length || seen.some((at) => at.behind)) return []; const xs = seen.map(({ x }) => x), ys = seen.map(({ y }) => y); return [{ left: Math.min(...xs) - spare, right: Math.max(...xs) + spare, top: Math.min(...ys) - spare, bottom: Math.max(...ys) + spare }]; };
     const light: Box[] = [], taken: Box[] = [...this.controls, ...around(this.anchors.board()), ...around(this.anchors.hand(), 4)]; if (!view.spectator) { const [x, y] = this.mine(height); taken.push({ left: x - this.own.w / 2, right: x + this.own.w / 2, top: y - this.own.h, bottom: y }); }
     // Room for a bet in front of everyone, whether there is one yet or not: a plate must not have to move for it.
@@ -129,7 +131,7 @@ export class Plates {
     // Those you see best choose first: across the table, then round to your sides.
     const order = here.map((chair) => ({ chair, near: look(this.anchors.edge(chair, 0)) })).sort((a, b) => Number(a.near.behind) - Number(b.near.behind) || Math.abs(a.near.x - width / 2) - Math.abs(b.near.x - width / 2));
     const seekers = order.map(({ chair, near }) => { const { half, h, most, line } = size(chair), inward: 1 | -1 = (near.behind ? this.anchors.edge(chair, 0).x < 0 : near.x < width / 2) ? 1 : -1, depth = look(this.anchors.edge(chair, 0.5)).depth, scale = Math.min(1.12, Math.max(0.8, 2 / Math.max(0.6, depth))); return { scale, inward, left: half * scale, right: half * scale, up: h * scale, over: line * scale, spare: { left: inward < 0 ? most * scale : 0, right: inward > 0 ? most * scale : 0 }, seat: { side: inward > 0 ? -1 as const : 1 as const, round: chair === 0 ? 5 : inward > 0 ? 5 - chair : chair - 6 }, was: this.homes.get(chair)?.seen, at: (t: number) => { const at = look(this.anchors.edge(chair, t)); return at.behind ? undefined : { x: at.x, y: at.y }; } }; });
-    const places = settle(seekers, taken, light, { left: this.span.left + 8, right: (this.span.right || width) - 8, top: 8, bottom: height - 8 }), kept = new Set(here);
+    const places = settle(seekers, taken, light, { left: this.span.left + 8, right: (this.span.right || width) - 8, top: 8, bottom: height - 8 }, 5, here.filter((chair) => view.sitters.has(chair)).flatMap((chair) => around(this.anchors.shown(chair, this.dealt)))), kept = new Set(here);
     order.forEach(({ chair }, index) => { const seen = places[index]!, { scale, inward } = seekers[index]!, to = this.onTable(seen, rest, width, height), before = this.homes.get(chair); this.homes.set(chair, { at: before?.at ?? to.clone(), to, seen, scale, inward }); this.tell(positionOf(chair, view.viewpoint), '--pnc-in', String(inward)); });
     for (const chair of this.homes.keys()) if (!kept.has(chair)) { this.homes.delete(chair); this.docks.delete(chair); this.nudges.delete(chair); this.shifts.delete(chair); }
   }

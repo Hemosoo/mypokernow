@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, CanvasTexture, Euler, Group, LinearMipmapLinearFilter, Matrix4, Mesh, MeshStandardMaterial, Quaternion, SRGBColorSpace, Vector3, type Scene, type Texture } from 'three';
+import { BufferAttribute, BufferGeometry, CanvasTexture, Euler, Group, LinearMipmapLinearFilter, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Quaternion, Shape, ShapeGeometry, SRGBColorSpace, Vector3, type Scene, type Texture } from 'three';
 import type { CardIdentity } from '../../types';
 import { swap } from '../world/surfaces';
 import { FACE, paintBack, paintFace } from './faces';
@@ -31,6 +31,11 @@ function sheet(): BufferGeometry {
   return geometry;
 }
 
+/** The outline of a card, `r` round at the corners. */
+function rounded(w: number, h: number, r: number): Shape {
+  const x = w / 2, y = h / 2, shape = new Shape(); shape.moveTo(-x + r, -y); shape.lineTo(x - r, -y); shape.absarc(x - r, -y + r, r, -Math.PI / 2, 0, false); shape.lineTo(x, y - r); shape.absarc(x - r, y - r, r, 0, Math.PI / 2, false); shape.lineTo(-x + r, y); shape.absarc(-x + r, y - r, r, Math.PI / 2, Math.PI, false); shape.lineTo(-x, -y + r); shape.absarc(-x + r, -y + r, r, Math.PI, Math.PI * 1.5, false); return shape;
+}
+
 /** Curl the card around a horizontal line: x = how far up from the bottom the fold sits (0–1), y = angle at the free end. */
 const BEND = /* glsl */`
 uniform vec2 uCurl;
@@ -60,12 +65,12 @@ export class CardStock {
     return texture;
   }
   private material(map: Texture, fine = false): MeshStandardMaterial {
-    const material = new MeshStandardMaterial({ map, color: 0xc4c4c4, roughness: 0.46, metalness: 0, envMapIntensity: 0.7, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: 0 }), curl = { value: { x: 0, y: 0 } }, glow = { value: 0 }, matte = { value: fine ? 0.06 : 1 }, sharp = { value: fine ? -0.75 : 0 };
-    material.userData.glow = glow;
+    const material = new MeshStandardMaterial({ map, color: 0xc4c4c4, roughness: 0.46, metalness: 0, envMapIntensity: 0.7, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: 0 }), curl = { value: { x: 0, y: 0 } }, glow = { value: 0 }, matte = { value: fine ? 0.06 : 1 }, sharp = { value: fine ? -0.75 : 0 }, shade = { value: 1 };
+    material.userData.glow = glow; material.userData.shade = shade;
     material.userData.curl = curl;
     material.onBeforeCompile = (shader) => {
-      shader.uniforms.uCurl = curl; shader.uniforms.uGlow = glow; shader.uniforms.uMatte = matte; shader.uniforms.uSharp = sharp;
-      shader.fragmentShader = swap(swap(swap(shader.fragmentShader, '#include <common>', '#include <common>\nuniform float uGlow; uniform float uMatte; uniform float uSharp;').replace('#include <map_fragment>', 'diffuseColor *= texture2D( map, vMapUv, uSharp );'), '#include <emissivemap_fragment>', 'totalEmissiveRadiance = texture2D( emissiveMap, vEmissiveMapUv ).rgb * uGlow;'),
+      shader.uniforms.uCurl = curl; shader.uniforms.uGlow = glow; shader.uniforms.uMatte = matte; shader.uniforms.uSharp = sharp; shader.uniforms.uShade = shade;
+      shader.fragmentShader = swap(swap(swap(shader.fragmentShader, '#include <common>', '#include <common>\nuniform float uGlow; uniform float uMatte; uniform float uSharp; uniform float uShade;').replace('#include <map_fragment>', 'diffuseColor *= texture2D( map, vMapUv, uSharp ); diffuseColor.rgb *= uShade;'), '#include <emissivemap_fragment>', 'totalEmissiveRadiance = texture2D( emissiveMap, vEmissiveMapUv ).rgb * uGlow * uShade;'),
         '#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= uMatte; material.specularColorBlended *= uMatte; material.specularF90 *= uMatte;');
       shader.vertexShader = swap(swap(swap(shader.vertexShader, '#include <common>', `#include <common>\n${BEND}`), '#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvec3 salonP = position; salonCurl( salonP, objectNormal );'), '#include <begin_vertex>', 'vec3 transformed = salonP;');
     };
@@ -85,7 +90,10 @@ export class CardStock {
     return found.material;
   }
   get backing(): MeshStandardMaterial { return this.back; }
-  dispose(): void { this.geometry.dispose(); for (const material of [this.back, this.blank]) { material.map?.dispose(); material.dispose(); } for (const { material, texture } of this.faces.values()) { texture.dispose(); material.dispose(); } this.faces.clear(); }
+  /** The gold edge of a card that wins: a card-shaped sheet, a little larger, under it. */
+  readonly rim = new ShapeGeometry(rounded(CARD.width, CARD.height, 0.0042), 6);
+  readonly gold = new MeshBasicMaterial({ color: 0xffc34d });
+  dispose(): void { this.geometry.dispose(); this.rim.dispose(); this.gold.dispose(); for (const material of [this.back, this.blank]) { material.map?.dispose(); material.dispose(); } for (const { material, texture } of this.faces.values()) { texture.dispose(); material.dispose(); } this.faces.clear(); }
 }
 
 export interface Pose { position: Vector3; rotation: Quaternion }
@@ -101,9 +109,14 @@ export class Card {
   private fine = false;
   /** Light bounced up into a card you are lifting to look at. */
   glow = 0;
+  /** 1 as printed; less for community cards that the winning hand does without. */
+  private shade = 1;
+  /** Set apart as one of the five that win, 0–1: slid up out of the row and edged in gold, the way a dealer shows them. */
+  private best = 0;
+  private edge: Mesh | undefined;
   constructor(private readonly stock: CardStock, scene: Scene | Group) {
     this.mesh = new Mesh(stock.geometry, [stock.face(undefined), stock.backing]); this.mesh.castShadow = this.mesh.receiveShadow = true;
-    this.mesh.onBeforeRender = (_renderer, _scene, _camera, _geometry, material) => { if (!material.userData.curl) return; const { curl, glow } = (material as MeshStandardMaterial).userData as { curl: { value: { x: number; y: number } }; glow: { value: number } }; if (curl.value.x !== this.curl.x || curl.value.y !== this.curl.y || glow.value !== this.glow) { curl.value.x = this.curl.x; curl.value.y = this.curl.y; glow.value = this.glow; (material as MeshStandardMaterial & { uniformsNeedUpdate: boolean }).uniformsNeedUpdate = true; } };
+    this.mesh.onBeforeRender = (_renderer, _scene, _camera, _geometry, material) => { if (!material.userData.curl) return; const { curl, glow, shade } = (material as MeshStandardMaterial).userData as { curl: { value: { x: number; y: number } }; glow: { value: number }; shade: { value: number } }; if (curl.value.x !== this.curl.x || curl.value.y !== this.curl.y || glow.value !== this.glow || shade.value !== this.shade) { curl.value.x = this.curl.x; curl.value.y = this.curl.y; glow.value = this.glow; shade.value = this.shade; (material as MeshStandardMaterial & { uniformsNeedUpdate: boolean }).uniformsNeedUpdate = true; } };
     scene.add(this.mesh);
   }
   show(identity: CardIdentity | undefined): void { if (identity === this.identity) return; this.identity = identity; this.repaint(); }
@@ -121,6 +134,19 @@ export class Card {
     this.raised = true; const turn = Math.min(1, Math.max(0, amount * 1.08)), up = amount * amount * (3 - 2 * amount);
     this.mesh.position.lerpVectors(this.home.position, held.position, up); this.mesh.position.y += Math.sin(turn * Math.PI) * 0.022; this.mesh.quaternion.slerpQuaternions(this.home.rotation, held.rotation, turn);
     this.curl.x = 0.2; this.curl.y = -Math.sin(turn * Math.PI) * 0.75 - amount * 0.1; this.glow = amount * 0.3;
+  }
+  /** Pick this card out, or tone it down, over the next moments. Only for a card that is lying still. `high`: how far it comes up; hardly at all in a fan, where it would hide the corner of the next card. */
+  mark(best: boolean, spare: boolean, dt: number, high = 0.0016): void {
+    const ease = 1 - Math.exp(-9 * dt), to = best ? 1 : 0; this.shade += ((spare ? 0.5 : 1) - this.shade) * ease; if (Math.abs(this.shade - 1) < 0.004 && !spare) this.shade = 1; if (!best && this.best === 0) return;
+    this.best += (to - this.best) * ease; if (Math.abs(to - this.best) < 0.004) this.best = to; const large = this.scale;
+    if (!this.edge) { this.edge = new Mesh(this.stock.rim, this.stock.gold); this.edge.layers.enable(CRISP); this.mesh.add(this.edge); } this.edge.visible = this.best > 0.02;
+    this.edge.position.z = -CARD.thickness * 0.9; this.edge.scale.set(1 + this.best * 0.012 / (CARD.width * large), 1 + this.best * 0.012 / (CARD.height * large), 1);
+    this.mesh.position.set(this.home.position.x, this.home.position.y + this.best * high, this.home.position.z - this.best * 0.013 * large);
+  }
+  /** An ordinary card again, wherever it is on its way to. */
+  plain(dt: number): void {
+    if (this.shade === 1 && this.best === 0) return; const ease = 1 - Math.exp(-9 * dt); this.shade += (1 - this.shade) * ease; if (this.shade > 0.996) this.shade = 1; this.best -= this.best * ease; if (this.best < 0.01) this.best = 0;
+    if (this.edge) { this.edge.visible = this.best > 0.02; this.edge.scale.set(1 + this.best * 0.012 / (CARD.width * this.scale), 1 + this.best * 0.012 / (CARD.height * this.scale), 1); }
   }
   /** Community cards are printed larger still: everyone has to read them. */
   size(scale: number): void { this.mesh.scale.set(scale, scale, 1); }

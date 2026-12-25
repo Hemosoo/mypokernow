@@ -5,7 +5,7 @@ import { castFor } from '../game/casting';
 import type { Cast, Director } from '../game/director';
 import type { Sound } from '../audio/foley';
 import { betAside, betOf, boardScale, cardsOf, LAYOUT, reach, SNAP, snapped, stackOf, STREET } from '../game/seating';
-import { BET, PUSH_LEAD, SHOW } from '../game/beats';
+import { BACK, BET, PUSH_LEAD, SHOW } from '../game/beats';
 import { GRAB, pushing, throwing, wielding, type FoldStyle } from '../game/folds';
 import { arrives, NUDGE, pushed, swept, type Clearing, type Collection, type Delivery, type Point } from '../game/slide';
 import { smooth } from '../game/show';
@@ -171,13 +171,15 @@ export class Crowd implements Cast {
     // Fingers behind the cards, thumbs in front, wrists low and to the sides: all measured from the cards, which tilt to face your eyes.
     const wide = this.fan;
     const facing = this.facing.subVectors(this.eye, HOLD).setX(0).normalize(), up = this.above.set(0, facing.z, -facing.y), frame = (x: number, u: number, f: number): Vector3 => new Vector3(x, 0, 0).addScaledVector(up, u).addScaledVector(facing, f);
-    for (let [hold, side, restAt] of [[left, -1, new Vector3(-0.115, top + 0.052 + breathe, z - 0.30)], [right, 1, new Vector3(0.265, top + 0.052 - breathe, z - 0.31)]] as const) {
+    for (let [hold, side, restAt] of [[left, -1, new Vector3(-0.115 - this.aside * 0.075, top + 0.052 + breathe, z - 0.30 + this.aside * 0.105)], [right, 1, new Vector3(0.265, top + 0.052 - breathe, z - 0.31 + this.aside * 0.06)]] as const) {
       set(hold, restAt, new Vector3(-side * 0.32, -0.17, -0.93), new Vector3(-side * 0.15, -0.98, 0), frame(side * (0.157 + wide), -0.05, -0.082).add(HOLD), frame(-side * 0.84, 0.5, -0.28), frame(-side * 0.1, 0, 1));
       hold.curl = p > 0.5 ? HANDS.cards : HANDS.rest; if (this.time > you.busy) { const own = side < 0 ? you.body.left : you.body.right; own.at.copy(hold.at); own.along.copy(hold.along); own.palm.copy(hold.palm); own.curl = hold.curl; own.touch = 0; own.weight = 1; hold = own; } else hold = side < 0 ? you.body.left : you.body.right; (hold.thumb ??= new Vector3()).copy(frame(side * (0.052 + wide), -0.012, 0.014)).add(HOLD); hold.press = Math.max(0, p * 1.6 - 0.6);
     }
   }
   /** Where your hands belong at this moment, whether or not they are busy with something else. */
   private readonly mine = { left: grip(), right: grip() };
+  /** 0–1: how far your hands have been drawn back, so that they do not lie on cards you have shown. */
+  private aside = 0;
   /** 0–1: how far you have your cards lifted. */
   peek(amount: number, eye: Vector3, count = 2): void { this.peeking = amount; this.eye.copy(eye); if (count) this.fan = (fanned(count) * (count - 1) - fanned(2)) / 2; }
   /** How much further apart your hands are than round two cards. */
@@ -255,6 +257,11 @@ export class Crowd implements Cast {
     const shoveOut = (side: 'left' | 'right', from: number, to: number): void => { const put = this.spot(chair, betOf(chair) - BEHIND, to, 0.03); this.hand(guest.body, side, delay, [{ in: 0.34, tip: this.spot(chair, deep - BEHIND, from, 0.034), curl: HANDS.push }, { in: BET, tip: put, curl: HANDS.push }, { in: 0.18, tip: this.spot(chair, betOf(chair) - BEHIND - 0.03, to, 0.07), curl: HANDS.flat }]); };
     // Your chips are at your left hand.
     shoveOut(chair === 0 ? 'left' : 'right', aside, betAside(chair)); if (big && chair !== 0) shoveOut('left', LAYOUT.stackRight - 0.16, -0.11);
+  }
+  /** Reach over your own bet, put a hand down behind what nobody called, and draw it in. */
+  back(chair: number, delay: number): void {
+    const guest = this.guest(chair); if (!guest) return; const { inward: deep, right: aside } = stackOf(chair), home = inward(this.manifest.seats[chair]!).negate().setY(-0.6).normalize(); guest.busy = this.time + delay + BACK.reach + BACK.draw + 0.9;
+    this.hand(guest.body, chair === 0 ? 'left' : 'right', delay, [{ in: BACK.reach * 0.72, tip: this.spot(chair, betOf(chair) + 0.045, betAside(chair), 0.06), curl: HANDS.cup, palm: home, touch: CUPPED }, { in: BACK.reach * 0.28, tip: this.spot(chair, betOf(chair) + 0.045, betAside(chair), 0.022), curl: HANDS.cup, palm: home, touch: CUPPED }, { in: BACK.draw, tip: this.spot(chair, deep + 0.045, aside, 0.024), curl: HANDS.cup, palm: home, touch: CUPPED }]);
   }
   /** Two taps of the fingertips on the open cloth between your cards and your chips. */
   check(chair: number, delay: number): void {
@@ -422,7 +429,7 @@ export class Crowd implements Cast {
       body.update(dt);
     }
     if (this.director().show.idle) this.ease(dt);
-    const { you } = this; if (you) { const here = Boolean(view && !view.spectator); if (here !== Boolean(you.body.root.parent)) { if (here) this.scene.add(you.body.root); else you.body.root.removeFromParent(); } if (here) { this.pose(you, this.peeking); you.body.update(dt); } }
+    const { you } = this; if (you) { const here = Boolean(view && !view.spectator); if (here !== Boolean(you.body.root.parent)) { if (here) this.scene.add(you.body.root); else you.body.root.removeFromParent(); } if (here) { this.aside += ((this.director().open(0) ? 1 : 0) - this.aside) * (1 - Math.exp(-6 * dt)); this.pose(you, this.peeking); you.body.update(dt); } }
     const { dealer } = this; if (dealer) { if (this.time > this.dealerGlance) { dealer.gaze = acting !== undefined ? this.face(acting, camera) : new Vector3(0, 0.76, 0.05); this.dealerGlance = this.time + 1 + Math.random() * 2.5; } dealer.update(dt); }
   }
   private stepWalk(guest: Guest, dt: number): void {

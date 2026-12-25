@@ -19,15 +19,19 @@ const STEPS = Array.from({ length: 13 * 35 }, (_, n) => { const x = ((n % 13) - 
 const FAR_IN = 70;
 /** What it costs to lie where somebody's cards may come, and to be out of order. */
 const CROWDED = 45, MUDDLED = 110;
+/** What it costs to cover, wholly, a hand that may come to lie open on the table. */
+const OVER = 130;
+const share = (box: Box, of: Box): number => (Math.max(0, Math.min(box.right, of.right) - Math.max(box.left, of.left)) * Math.max(0, Math.min(box.bottom, of.bottom) - Math.max(box.top, of.top))) / Math.max(1, (of.right - of.left) * (of.bottom - of.top));
 
 /**
  * Give every plate a place of its own on the table, as you see it when you look straight
  * ahead: as near to its player's chips as can be, all of it in the window, over nothing that
  * has to be seen or pressed, and none over another. Done once and then left alone; turning
  * your head moves the table, and the plates go with it. In the order given. `light` are
- * things only a plate itself must not cover: shown cards may lie over a bet for a moment. Pure.
+ * things only a plate itself must not cover: shown cards may lie over a bet for a moment. `hands` are where
+ * people's cards lie once they are open: covered only if there is no better place near by. Pure.
  */
-export function settle(plates: readonly Seeker[], taken: readonly Box[], light: readonly Box[], area: Box, gap = 5): { x: number; y: number }[] {
+export function settle(plates: readonly Seeker[], taken: readonly Box[], light: readonly Box[], area: Box, gap = 5, hands: readonly Box[] = []): { x: number; y: number }[] {
   const solid = [...taken], airy = [...taken], placed: { side: number; round: number; y: number }[] = [], hits = (box: Box, among: readonly Box[]): boolean => among.some((other) => box.left < other.right + gap && box.right > other.left - gap && box.top < other.bottom + gap && box.bottom > other.top - gap);
   const muddle = (seat: Seeker['seat'], y: number): number => { let cost = 0; if (seat) for (const other of placed) if (other.side === seat.side && other.round !== seat.round) { const wrong = other.round < seat.round ? other.y - y : y - other.y; if (wrong > 2) cost += MUDDLED + wrong; } return cost; };
   return plates.map(({ at, left, right, up, was, spare, over = 0, seat }) => {
@@ -37,7 +41,7 @@ export function settle(plates: readonly Seeker[], taken: readonly Box[], light: 
       for (const step of STEPS) {
         if (inward + step.far >= least) break; const x = base.x + step.x, y = base.y + step.y, put = box(x, y);
         if (put.left < area.left || put.right > area.right || put.top < area.top || put.bottom > area.bottom || hits(put, solid) || hits(put, light)) continue;
-        const cost = inward + step.far + muddle(seat, y) + (was ? Math.min(40, Math.hypot(x - was.x, y - was.y) * 0.3) : 0); if (cost >= least) continue; const total = cost + (hits(whole(x, y), airy) ? CROWDED : 0); if (total < least) { best = { x, y }; least = total; }
+        const cost = inward + step.far + muddle(seat, y) + (was ? Math.min(40, Math.hypot(x - was.x, y - was.y) * 0.3) : 0); if (cost >= least) continue; const all = whole(x, y), total = cost + (hits(all, airy) ? CROWDED : 0) + hands.reduce((sum, hand) => sum + share(all, hand), 0) * OVER; if (total < least) { best = { x, y }; least = total; }
       }
     }
     // A window with no room for everybody: at least inside it.
