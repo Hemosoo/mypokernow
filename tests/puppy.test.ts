@@ -61,7 +61,7 @@ test('library v4 adds the Puppy room once, keeps the owner\'s themes and choice,
   v3.themes = v3.themes.filter((theme) => theme.id !== 'room-puppy');
   v3.settings.activeThemeId = 'room-neon';
   const upgraded = validateLibrary(v3);
-  assert.equal(upgraded.version, 12);
+  assert.equal(upgraded.version, 13);
   assert.equal(upgraded.themes.filter((theme) => theme.id === 'room-puppy').length, 1);
   assert.equal(upgraded.settings.activeThemeId, 'room-neon', 'the active theme is not switched');
   // A theme missing `motif` (saved before this release) reads as classic.

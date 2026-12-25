@@ -818,6 +818,20 @@ body { background: var(--bg); color: var(--fg); font: var(--t-md)/1.45 var(--san
 .simple-switch { white-space: nowrap }
 @media (max-width: 940px) { .simple-switch { display: none } }
 
+/* ───────────────────────────────── reports */
+.report-dialog label { font-size: var(--t-lg); font-weight: 600 }
+.report-dialog .import-part { gap: var(--s-3) }
+.report-dialog textarea { min-height: 120px; font: 400 var(--t-md, 14px)/1.5 var(--sans) }
+.report-dialog a:not(.primary-button) { color: var(--accent); text-underline-offset: 2px }
+.report-include { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4) }
+.report-hint { display: flex; gap: var(--s-2); padding: 10px 12px; border-radius: var(--r-md); background: var(--accent-soft); color: var(--fg) !important }
+.report-hint svg { flex: none; margin-top: 2px; color: var(--accent) }
+.report-hint b { font-weight: 600 }
+a.primary-button, a.secondary-button { text-decoration: none }
+.crash { text-align: left; gap: var(--s-4) }
+.crash .prompt { max-height: 160px; overflow: auto; margin: 0; padding: 10px 12px; border-radius: var(--r-md); background: var(--bg-deep); color: var(--fg-2); font: 12px/1.5 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; white-space: pre-wrap }
+@media (max-width: 700px) { .wide-only { display: none } }
+
 /* Simple view: a theme plays for real while you hover it */
 .simple-watch { position: absolute; right: 10px; top: 10px; z-index: 2; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: var(--r-pill); background: rgb(10 12 11 / .72); color: var(--fg); font-size: var(--t-xs); font-weight: 600; backdrop-filter: blur(6px); opacity: .85; transition: opacity var(--d-1) }
 .simple-card:hover .simple-watch, .simple-watch:focus-visible, .simple-watch.on { opacity: 1 }

@@ -16,7 +16,7 @@ test('Shuffle prefers hearted effects that suit the street and never summons the
  assert.deepEqual([...pick(['flop.grand','reveal.slam'])],['flop.grand']);
  assert.deepEqual([...pick(['flop.grand','flop.cascade'])].sort(),['flop.cascade','flop.grand']);
  assert.ok(![...pick(['flop.puppy'])].includes('flop.puppy'),'A hearted puppy effect is chosen deliberately, never by Shuffle');
- assert.ok(pick([]).size>2,'With no hearted effect, Shuffle uses every compatible effect');
+ assert.ok(pick([]).size>2,'With no hearted effect, Shuffle uses every effect that suits any table');
  assert.deepEqual(validateLibrary({...createDefaultLibrary(),settings:{...createDefaultLibrary().settings,favorites:undefined}}).settings.favorites,[],'Older libraries gain an empty favourites list');
 });
 
@@ -30,6 +30,8 @@ test('Studio plays every effect through the engine, saves choices, and manages t
  }
  // jsdom has no media playback; the comparison only needs play and pause to exist.
  dom.window.HTMLMediaElement.prototype.play=function(){return Promise.resolve();};dom.window.HTMLMediaElement.prototype.pause=function(){};
+ // Nor canvas drawing: like a browser without 3D graphics, it gives nothing to draw on.
+ dom.window.HTMLCanvasElement.prototype.getContext=()=>null;
  dom.window.HTMLElement.prototype.getBoundingClientRect=function(){const board=this.getAttribute('data-board'),hole=this.getAttribute('data-hole');const x=board?300+Number(board)*70:hole?150+Number(hole[0])*90:100;return {x,y:220,left:x,top:220,width:this.classList.contains('table-felt')?700:55,height:this.classList.contains('table-felt')?250:77,right:x+55,bottom:297,toJSON:()=>({})};};
  const runs:string[]=[];const play=AnimationCoordinator.prototype.play;
  AnimationCoordinator.prototype.play=function(event,theme,options){runs.push(options?.presetId??theme.animations[event.type==='HOLE_CARDS_APPEARED'?'deal':event.type==='FLOP_REVEALED'?'flop':event.type==='TURN_REVEALED'?'turn':'river'].preset);const handle=play.call(this,event,theme,options);setTimeout(()=>handle.finish(),20);return handle;};
@@ -75,7 +77,7 @@ test('Studio plays every effect through the engine, saves choices, and manages t
   }
   // Trying never changes what is equipped; equipping does.
   await save();
-  assert.equal(stored().themes.find((theme:any)=>theme.id==='room-monte-carlo')!.animations.flop.preset,'flop.grand');
+  assert.equal(stored().themes.find((theme:any)=>theme.id==='room-monte-carlo')!.animations.flop.preset,'random','Classic surprises on the flop');
   await clickText('.event-tab .event-name','Deal');
   await click(tryLabel('deal.puppy'));
   assert.equal(runs.at(-1),'deal.puppy');
@@ -87,8 +89,11 @@ test('Studio plays every effect through the engine, saves choices, and manages t
 
   // Shuffle on the turn, replayed, and saved.
   await clickText('.event-tab .event-name','Turn');
-  await click('[aria-label="Shuffle the turn"]');
-  assert.equal(document.querySelector('[aria-label="Shuffle the turn"]')?.getAttribute('aria-checked'),'true');
+  const shuffled=()=>document.querySelector('[aria-label="Shuffle the turn"]')?.getAttribute('aria-checked');
+  assert.equal(shuffled(),'true','Classic starts on Shuffle');assert.match(document.querySelector('.effects-page, .panel')!.textContent!,/suit this theme/);
+  await click('[aria-label="Shuffle the turn"]');assert.equal(shuffled(),'false');
+  await save();assert.equal(stored().themes.find((theme:any)=>theme.id==='room-monte-carlo')!.animations.turn.preset,'reveal.spotlight','Switched off, it settles on the house effect');
+  await click('[aria-label="Shuffle the turn"]');assert.equal(shuffled(),'true');
   await click('[aria-label="Replay animation"]');
   assert.equal(runs.at(-1),'random','Replay must use the current shuffle assignment');
   await save();assert.equal(stored().themes.find((theme:any)=>theme.id==='room-monte-carlo')!.animations.turn.preset,'random');
@@ -109,10 +114,11 @@ test('Studio plays every effect through the engine, saves choices, and manages t
   // Keyboard: a number plays that street; ] tries the next effect.
   const before=runs.length;
   await key({key:'2'});
-  assert.equal(runs.length,before+1);assert.equal(runs.at(-1),'flop.grand');
+  assert.equal(runs.length,before+1);assert.equal(runs.at(-1),'random');
   await key({key:']'});
   const flopOrder=flopEffects.map(p=>p.id);
-  assert.equal(runs.at(-1),flopOrder[(flopOrder.indexOf('flop.grand')+1)%flopOrder.length]);
+  assert.equal(runs.at(-1),flopOrder[0],'From Shuffle, ] starts at the first effect');
+  await key({key:']'});assert.equal(runs.at(-1),flopOrder[1]);
 
   // Search: ⌘K, type, Enter applies a theme; undo and redo walk it back and forth.
   await act(async()=>{await wait(600);});
@@ -200,6 +206,28 @@ test('Studio plays every effect through the engine, saves choices, and manages t
   assert.match(document.querySelector('.win-panel')!.textContent!,/You won.*names your hand/);
   await nav('Companion');
 
+  // Reports: written here, shown in full, and opened as a filled-in form. Keys typed there play nothing.
+  await nav('Report');
+  const dialog=()=>document.querySelector('.report-dialog')!;const area=()=>dialog().querySelector('textarea')!;
+  const write=async(value:string)=>{await act(async()=>{Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype,'value')!.set!.call(area(),value);area().dispatchEvent(new dom.window.Event('input',{bubbles:true}));});};
+  await act(async()=>{await wait(80);});
+  assert.equal(document.activeElement,area(),'Ready to type');
+  assert.ok(dialog().querySelector<HTMLButtonElement>('button.primary-button')!.disabled,'Nothing to send yet');
+  assert.match(dialog().textContent!,/Try this first.*toolbar icon/);
+  const played=runs.length;await key({key:'2'},document.querySelector('.report-dialog h2')!);assert.equal(runs.length,played,'Shortcuts wait while a window is open');
+  await write('The river card stays blank');
+  const sent=()=>Object.fromEntries(new URL(dialog().querySelector<HTMLAnchorElement>('a.primary-button')!.href).searchParams);
+  assert.equal(sent().template,'problem.yml');assert.equal(sent().what,'The river card stays blank');
+  assert.equal(sent().details,dialog().querySelector('pre')!.textContent,'What is sent is what is shown');assert.match(sent().details!,/^Version .*browser preview[^]*Theme: their own, with a puppy/);
+  await click('[aria-label="Include technical details"]');assert.ok(!('details' in sent()),'Details are left out when switched off');
+  await click('[aria-label="Close"]');assert.ok(!dialog());
+  await nav('Report');assert.equal(area().value,'The river card stays blank','Closing by accident loses nothing');
+  await clickText('[role="radio"]','I have an idea');assert.deepEqual(Object.keys(sent()),['template','title','what']);assert.equal(sent().template,'idea.yml');
+  dialog().querySelector('a.primary-button')!.addEventListener('click',event=>event.preventDefault());
+  await click('.report-dialog a.primary-button');assert.match(dialog().textContent!,/Nothing is sent until you do/);
+  await clickText('.report-dialog .primary-button','Done');assert.ok(!dialog());
+  await nav('Report');assert.equal(area().value,'','A sent report is finished with');await key({key:'Escape'});assert.ok(!dialog());
+
   // Settings.
   await nav('Settings');await clickText('.connection button','Check PokerNow connection');
   assert.match(document.querySelector('.connection-results')!.textContent!, /Browser preview only.*Chrome toolbar/);
@@ -256,7 +284,7 @@ test('Studio plays every effect through the engine, saves choices, and manages t
   root=createRoot(document.getElementById('root')!);await act(async()=>{root.render(createElement(App));});await save();
   assert.ok(document.querySelector('.recovery-banner'));assert.equal(localStorage.getItem(KEY),broken,'Invalid data was overwritten without recovery');
   await click('.recovery-banner .primary-button');await save();
-  assert.ok(!document.querySelector('.recovery-banner'));assert.equal(stored().version,12);
+  assert.ok(!document.querySelector('.recovery-banner'));assert.equal(stored().version,13);
 
   // Uploaded assets can take longer than a frame. A preview waits for the exact resolved theme, then plays.
   await act(async()=>root.unmount());

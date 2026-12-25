@@ -3,7 +3,8 @@ import { showpiecePresets } from '../presets/showpiece';
 import { puppyPresets } from '../presets/puppy';
 import { roomPresets } from '../presets/rooms';
 import { animePresets } from '../presets/anime';
-import type { Street } from '../../types';
+import type { Street, Theme } from '../../types';
+import { suits } from './suits';
 import type { AnimationPreset } from '../core/types';
 import { dealerFlick } from '../presets/deal/dealer-flick';
 import { orbitDeal } from '../presets/deal/orbit';
@@ -19,12 +20,11 @@ const byId = new Map(presets.map(preset => [preset.id, preset]));
 export const getPreset = (id: string): AnimationPreset | undefined => byId.get(id);
 export const presetsForStreet = (street: Street): AnimationPreset[] => presets.filter(preset => preset.supportedEvents.includes(street));
 
-/** Resolve once per event; random mode never mixes incompatible streets. */
-export function resolvePreset(id: string, street: Street, random: () => number = Math.random, favorites: readonly string[] = []): AnimationPreset | undefined {
+/** Resolve once per event. Random picks among effects for that street that suit the theme, and among the hearted ones if any of those do. */
+export function resolvePreset(id: string, street: Street, random: () => number = Math.random, favorites: readonly string[] = [], theme?: Pick<Theme, 'table' | 'companion'>): AnimationPreset | undefined {
   const compatible = presetsForStreet(street);
-  // A surprise never summons the puppy: that is chosen deliberately, per street.
   if (id === 'random') {
-    const pool = compatible.filter((preset) => !preset.companion);
+    const pool = compatible.filter((preset) => suits(preset, theme));
     const hearted = pool.filter((preset) => favorites.includes(preset.id));
     const from = hearted.length ? hearted : pool;
     return from[Math.floor(random() * from.length)];
@@ -41,4 +41,5 @@ export function registerPreset(preset: AnimationPreset): void {
   presets.push(preset);
 }
 
+export { suits };
 export type { AnimationPreset, ParameterSchema } from '../core/types';

@@ -13,7 +13,7 @@ export const PAGES: { id: Page; label: string; icon: IconName; blurb: string }[]
   { id: 'settings', label: 'Settings', icon: 'settings', blurb: 'PokerNow, motion, performance and data' },
 ];
 
-export function Rail({ page, onGo, onShortcuts }: { page: Page; onGo: (page: Page) => void; onShortcuts: () => void }) {
+export function Rail({ page, onGo, onShortcuts, onReport }: { page: Page; onGo: (page: Page) => void; onShortcuts: () => void; onReport: () => void }) {
   const item = (entry: typeof PAGES[number]) => <button type="button" key={entry.id} className={`rail-item ${page === entry.id ? 'on' : ''}`}
     aria-current={page === entry.id ? 'page' : undefined} onClick={() => onGo(entry.id)} title={entry.blurb}>
     <Icon name={entry.icon} size={20} /><span>{entry.label}</span></button>;
@@ -22,6 +22,7 @@ export function Rail({ page, onGo, onShortcuts }: { page: Page; onGo: (page: Pag
     <div className="rail-end">
       {item(PAGES.find((entry) => entry.id === 'settings')!)}
       <button type="button" className="rail-item quiet" onClick={onShortcuts} title="Keyboard shortcuts (?)"><Icon name="keyboard" size={20} /><span>Keys</span></button>
+      <button type="button" className="rail-item quiet" onClick={onReport} title="Report a problem or suggest an idea"><Icon name="flag" size={20} /><span>Report</span></button>
     </div>
   </nav>;
 }

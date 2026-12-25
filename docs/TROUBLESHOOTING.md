@@ -1,5 +1,7 @@
 # Customization does not appear
 
+Still stuck after this page? **Report a problem** in the studio writes the details for you.
+
 Version 0.1.1 fixes confirmed application failures; it does not certify current live PokerNow markup.
 
 ## Reload the updated extension
@@ -24,7 +26,7 @@ The `npm run dev` page is a browser preview. Its header says **Browser preview Â
 | Uploaded image could not load | Colors and other effects continue with a built-in back. Re-upload the image in the extension studio. |
 | Saved settings could not be loaded | Use the explicit Restore local defaults recovery action in the studio. Invalid saved data is not overwritten automatically. |
 
-Diagnostics contain status and counts of rendered table/seat/board/card nodes. They omit card identities, player names, game IDs and game URLs. They are shown only in the studio; there is no in-game settings overlay.
+Diagnostics contain status and counts of rendered table/seat/board/card nodes. They omit card identities, player names, game IDs and game URLs. They are shown in the studio, and added to a report only when its author sends one (see *Reports* in the README).
 
 ## Confirmed fixes in 0.1.1
 

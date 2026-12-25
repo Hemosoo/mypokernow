@@ -2,12 +2,12 @@ import type { AnimationAssignment, EffectSettings, Library, Street, Theme } from
 
 const timestamp = '2026-11-11T00:00:00.000Z';
 
-/** The house choreography: quick where the game is quick, slow where it matters. */
+/** The house choreography, for tables without effects of their own: one deal, and a surprise that suits the table on every street after it. */
 export const signatureAnimations = (): Record<Street, AnimationAssignment> => ({
   deal: { preset: 'deal.storm', parameters: {} },
-  flop: { preset: 'flop.grand', parameters: {} },
-  turn: { preset: 'reveal.spotlight', parameters: {} },
-  river: { preset: 'reveal.showdown', parameters: {} },
+  flop: { preset: 'random', parameters: {} },
+  turn: { preset: 'random', parameters: {} },
+  river: { preset: 'random', parameters: {} },
 });
 
 export const defaultEffects = (): EffectSettings => ({ chips: true, celebrations: true, moments: true, ambience: true, winSize: 'balanced', othersWins: true });
@@ -19,7 +19,7 @@ interface RoomSpec {
   face: Theme['card']['face']; paper: string; red: string; black: string; edge: string;
   emblem: Theme['table']['emblem']; glow: string;
   motif?: Theme['table']['motif'];
-  /** Each room has its own pace; absent means the house choreography. */
+  /** A room with effects of its own always plays them; the others are dealt their own way and then surprise. */
   animations?: [deal: string, flop: string, turn: string, river: string];
   radius?: number;
 }
@@ -39,7 +39,7 @@ function room(spec: RoomSpec): Theme {
 
 /**
  * Classic comes in five colourways. Each is a whole look (felt, rail, trim, deck,
- * back, emblem and pace), so choosing one changes the table completely, but they
+ * back, emblem and deal), so choosing one changes the table completely, but they
  * share one theme: they were separate rooms once, and too alike to stand apart.
  */
 export interface Colourway { id: string; name: string; note: string; look: Pick<Theme, 'card' | 'table' | 'board' | 'animations'> }
@@ -48,25 +48,38 @@ const classic = (id: string, name: string, note: string, spec: Omit<RoomSpec, 'i
   return { id, name, note, look: { card, table, board, animations } };
 };
 export const CLASSIC_COLOURWAYS: Colourway[] = [
-  classic('emerald', 'Emerald', 'Green felt, a gold inlay and engraved serif cards; the signature effects.', { felt: '#0e5a41', rail: '#1c1613', trim: '#d4b274', room: '#0a0e0c',
+  classic('emerald', 'Emerald', 'Green felt, a gold inlay and engraved serif cards.', { felt: '#0e5a41', rail: '#1c1613', trim: '#d4b274', room: '#0a0e0c',
     back: '#0c3a2c', backStyle: 'crosshatch', face: 'classic', paper: '#fbf7ec', red: '#b8242f', black: '#16181b', edge: '#e6dcc4', emblem: 'spade', glow: '#f2d08a' }),
-  classic('obsidian', 'Obsidian', 'Charcoal felt, brushed silver and flat modern cards; restrained effects.', { felt: '#20252b', rail: '#0d0e10', trim: '#cfd5dd', room: '#060708',
+  classic('obsidian', 'Obsidian', 'Charcoal felt, brushed silver and flat modern cards.', { felt: '#20252b', rail: '#0d0e10', trim: '#cfd5dd', room: '#060708',
     back: '#101216', backStyle: 'solid', face: 'modern', paper: '#f7f7f5', red: '#c92b3c', black: '#111316', edge: '#d9dce0', emblem: 'crown', glow: '#e9eef5',
-    animations: ['deal.dealer-flick', 'flop.triple-spread', 'reveal.turnover', 'reveal.turnover'], radius: 4 }),
-  classic('claret', 'Claret', 'Deep red felt, warm gold and a laurel emblem; theatrical effects.', { felt: '#6a1626', rail: '#201210', trim: '#e2bd7c', room: '#0c0607',
+    animations: ['deal.dealer-flick', 'random', 'random', 'random'], radius: 4 }),
+  classic('claret', 'Claret', 'Deep red felt, warm gold and a laurel emblem.', { felt: '#6a1626', rail: '#201210', trim: '#e2bd7c', room: '#0c0607',
     back: '#4b0f1b', backStyle: 'crosshatch', face: 'classic', paper: '#fcf6ea', red: '#a81c2a', black: '#191415', edge: '#ead9bd', emblem: 'laurel', glow: '#ffd995',
-    animations: ['deal.orbit', 'flop.triple-orbit', 'reveal.slam', 'reveal.showdown'] }),
-  classic('midnight', 'Midnight', 'Midnight-blue felt and a rose-gold inlay; fluid effects.', { felt: '#133a60', rail: '#10171f', trim: '#dea97f', room: '#05080d',
+    animations: ['deal.orbit', 'random', 'random', 'random'] }),
+  classic('midnight', 'Midnight', 'Midnight-blue felt and a rose-gold inlay.', { felt: '#133a60', rail: '#10171f', trim: '#dea97f', room: '#05080d',
     back: '#0e2d4d', backStyle: 'diamonds', face: 'modern', paper: '#f8f7f3', red: '#c2303d', black: '#101821', edge: '#dcdfe4', emblem: 'spade', glow: '#ffcfa6',
-    animations: ['deal.pitch', 'flop.cascade', 'reveal.squeeze', 'reveal.spotlight'], radius: 9 }),
-  classic('sakura', 'Sakura', 'Dusk-blue felt, cherry wood, falling petals and gentle reveals.', { felt: '#2d3c5a', rail: '#2b1a1c', trim: '#e9b2bf', room: '#110c12',
+    animations: ['deal.pitch', 'random', 'random', 'random'], radius: 9 }),
+  classic('sakura', 'Sakura', 'Dusk-blue felt, cherry wood and falling petals.', { felt: '#2d3c5a', rail: '#2b1a1c', trim: '#e9b2bf', room: '#110c12',
     back: '#8e3a55', backStyle: 'petals', face: 'sakura', paper: '#fcf5ef', red: '#c23c5c', black: '#2a2a3e', edge: '#ecd8d3', emblem: 'blossom', glow: '#ffd0dc',
-    motif: 'sakura', animations: ['deal.pitch', 'flop.cascade', 'reveal.turnover', 'reveal.squeeze'], radius: 10 }),
+    motif: 'sakura', animations: ['deal.pitch', 'random', 'random', 'random'], radius: 10 }),
 ];
 const lookKey = (theme: Pick<Theme, 'card' | 'table' | 'board' | 'animations'>): string => JSON.stringify([theme.card, theme.table, theme.board, theme.animations]);
 /** Which Classic colourway a theme is wearing, if it is wearing one exactly. */
 export const colourwayOf = (theme: Pick<Theme, 'card' | 'table' | 'board' | 'animations'>): Colourway | undefined =>
   CLASSIC_COLOURWAYS.find((colourway) => lookKey(colourway.look) === lookKey(theme));
+/**
+ * What Neon, Chrome and Classic in each colourway played on the flop, turn and river until library
+ * version 13, when they began to surprise. A saved copy still on these is told apart from a choice.
+ */
+export const FIXED_UNTIL_V13: Record<string, [flop: string, turn: string, river: string]> = {
+  'room-neon': ['flop.crystal-spread', 'reveal.fragment-assembly', 'reveal.crystallization'], 'room-chrome': ['flop.crystal-spread', 'reveal.spotlight', 'reveal.crystallization'],
+  emerald: ['flop.grand', 'reveal.spotlight', 'reveal.showdown'], obsidian: ['flop.triple-spread', 'reveal.turnover', 'reveal.turnover'], claret: ['flop.triple-orbit', 'reveal.slam', 'reveal.showdown'],
+  midnight: ['flop.cascade', 'reveal.squeeze', 'reveal.spotlight'], sakura: ['flop.cascade', 'reveal.turnover', 'reveal.squeeze'],
+};
+/** Which colourway's table a saved Classic has, told by its felt and rail, whatever else about it was changed. */
+export const wornColourway = (table: unknown): Colourway | undefined => CLASSIC_COLOURWAYS.find(({ look }) => {
+  const worn = table as Partial<Theme['table']> | undefined; return worn?.feltColor === look.table.feltColor && worn.railColor === look.table.railColor;
+});
 /** A theme dressed in a colourway; everything else about it stays. */
 export const withColourway = (theme: Theme, colourway: Colourway): Theme => ({ ...theme, ...structuredClone(colourway.look) });
 
@@ -76,12 +89,12 @@ export const withColourway = (theme: Theme, colourway: Colourway): Theme => ({ .
  * their own felt, deck, chips, ambience and effects.
  */
 export const builtInThemes: Theme[] = [
-  { ...room({ id: 'room-monte-carlo', name: 'Classic', description: 'Green felt, a gold inlay and engraved serif cards; the signature effects.',
+  { ...room({ id: 'room-monte-carlo', name: 'Classic', description: 'Green felt, a gold inlay and engraved serif cards. A different reveal every hand.',
     felt: '#0e5a41', rail: '#1c1613', trim: '#d4b274', room: '#0a0e0c', back: '#0c3a2c', backStyle: 'crosshatch', face: 'classic', paper: '#fbf7ec', red: '#b8242f',
     black: '#16181b', edge: '#e6dcc4', emblem: 'spade', glow: '#f2d08a' }), ...structuredClone(CLASSIC_COLOURWAYS[0]!.look) },
-  room({ id: 'room-neon', name: 'Neon', description: 'Night-city felt with a lit grid, glowing cards and digital reveals.', felt: '#121a3a', rail: '#07070d', trim: '#43e3ff', room: '#05040c',
+  room({ id: 'room-neon', name: 'Neon', description: 'Night-city felt with a lit grid and glowing cards. A different reveal every hand.', felt: '#121a3a', rail: '#07070d', trim: '#43e3ff', room: '#05040c',
     back: '#140d2e', backStyle: 'circuit', face: 'neon', paper: '#0c0e18', red: '#ff4f9a', black: '#63e6ff', edge: '#313a66', emblem: 'bolt', glow: '#8af4ff',
-    motif: 'neon', animations: ['deal.storm', 'flop.crystal-spread', 'reveal.fragment-assembly', 'reveal.crystallization'], radius: 6 }),
+    motif: 'neon', animations: ['deal.storm', 'random', 'random', 'random'], radius: 6 }),
   room({ id: 'room-arcade', name: 'Arcade', description: 'Pixel cards, a dithered blue felt and stepped, sprite-style moves.', felt: '#1a3fae', rail: '#2a1a4a', trim: '#ffcc1a', room: '#06060f',
     back: '#2337c9', backStyle: 'pixel', face: 'pixel', paper: '#ffffff', red: '#e4202e', black: '#141414', edge: '#141414', emblem: 'coin', glow: '#ffe36b',
     motif: 'arcade', animations: ['deal.pixel', 'flop.pixel', 'reveal.pixel', 'reveal.pixel'], radius: 0 }),
@@ -141,7 +154,7 @@ builtInThemes.push(animeTheme);
  */
 export const chromeTheme: Theme = room({ id: 'room-chrome', name: 'Chrome', description: 'Suit-coloured chrome cards with gold italic numerals, on carbon fibre with light drifting across it.',
   felt: '#17181c', rail: '#141518', trim: '#c8cdd8', room: '#08090b', back: '#2a2d34', backStyle: 'chrome', face: 'couture', paper: '#0b0c11', red: '#d0122a', black: '#111318',
-  edge: '#05060a', emblem: 'none', glow: '#e9edf5', motif: 'chrome', animations: ['deal.dealer-flick', 'flop.crystal-spread', 'reveal.spotlight', 'reveal.crystallization'], radius: 5 });
+  edge: '#05060a', emblem: 'none', glow: '#e9edf5', motif: 'chrome', animations: ['deal.dealer-flick', 'random', 'random', 'random'], radius: 5 });
 builtInThemes.push(chromeTheme);
 /**
  * The Salon: not a skin but a place (src/salon). You sit at the table in a private
@@ -204,7 +217,7 @@ export function createDefaultTheme(): Theme { return structuredClone(builtInThem
 /** The theme that takes over when the one in use has gone: Classic, else any flat theme, else whatever is left. */
 export const fallbackTheme = (themes: readonly Theme[]): Theme | undefined => themes.find((theme) => theme.id === DEFAULT_THEME_ID) ?? themes.find((theme) => !theme.scene) ?? themes[0];
 export function createDefaultLibrary(): Library {
-  return { version: 12, settings: { enabled: true, reducedMotion: false, speed: 1, activeThemeId: DEFAULT_THEME_ID, effects: defaultEffects(), favorites: [], recent: [] }, themes: structuredClone(builtInThemes) };
+  return { version: 13, settings: { enabled: true, reducedMotion: false, speed: 1, activeThemeId: DEFAULT_THEME_ID, effects: defaultEffects(), favorites: [], recent: [] }, themes: structuredClone(builtInThemes) };
 }
 
 /** Identifiers and timestamp of the three themes shipped before the rooms existed. */

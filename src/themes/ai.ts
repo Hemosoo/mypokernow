@@ -46,11 +46,13 @@ Reply with ONE JSON object and nothing else. Use exactly these fields:
   "board": { "color": "#rrggbb", "highlight": "#rrggbb", "spacing": 0 to 32, "shadow": 0 to 1 },
   "animations": {
     "deal": { "preset": one of ${effectsFor('deal')} },
-    "flop": { "preset": one of ${effectsFor('flop')} },
-    "turn": { "preset": one of ${effectsFor('turn')} },
-    "river": { "preset": one of ${effectsFor('river')} }
+    "flop": { "preset": "random" or one of ${effectsFor('flop')} },
+    "turn": { "preset": "random" or one of ${effectsFor('turn')} },
+    "river": { "preset": "random" or one of ${effectsFor('river')} }
   }
 }
+
+"random" plays a different effect each hand, chosen from those that suit the motif. Prefer it unless the theme calls for one in particular.
 
 Rules: every colour is a 6-digit hex code. Keep text on cards readable: the paper and the ink colours need strong contrast,
 and red and black suits must look clearly different. Pick colours that belong together. "puppy" and "cat" faces and motifs
@@ -92,7 +94,7 @@ export function completeTheme(value: unknown): Theme {
   const animations = Object.fromEntries(STREETS.map((street) => {
     const id = isObject(given[street]) ? (given[street] as Loose).preset : given[street];
     const preset = typeof id === 'string' ? presets.find((item) => item.id === id && item.supportedEvents.includes(street)) : undefined;
-    return [street, preset ? { preset: preset.id, parameters: {} } : house[street]];
+    return [street, id === 'random' ? { preset: 'random', parameters: {} } : preset ? { preset: preset.id, parameters: {} } : house[street]];
   }));
   const theme = {
     version: 2, id: `theme-${crypto.randomUUID()}`, createdAt: now, updatedAt: now,

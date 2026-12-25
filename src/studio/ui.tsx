@@ -4,7 +4,7 @@ import type { Theme } from '../types';
 export type IconName = 'spark' | 'cards' | 'felt' | 'board' | 'paw' | 'library' | 'settings' | 'play' | 'pause' | 'replay' | 'reset'
   | 'check' | 'plus' | 'upload' | 'download' | 'copy' | 'trash' | 'chevron' | 'down' | 'search' | 'heart' | 'heart-fill' | 'shuffle'
   | 'eye' | 'close' | 'slow' | 'keyboard' | 'hand' | 'external' | 'power' | 'home' | 'compass' | 'brush' | 'undo' | 'redo'
-  | 'expand' | 'panel' | 'more' | 'pencil' | 'dice' | 'room' | 'clock' | 'bolt' | 'sliders' | 'back';
+  | 'expand' | 'panel' | 'more' | 'pencil' | 'dice' | 'room' | 'clock' | 'bolt' | 'sliders' | 'back' | 'flag';
 
 const PATHS: Record<IconName, ReactNode> = {
   spark: <><path d="m12 3 2.3 6.7L21 12l-6.7 2.3L12 21l-2.3-6.7L3 12l6.7-2.3L12 3Z" /></>,
@@ -51,6 +51,7 @@ const PATHS: Record<IconName, ReactNode> = {
   pencil: <><path d="M15.5 4.5 19.5 8.5 8.5 19.5H4.5v-4l11-11Z" /></>,
   dice: <><rect x="4" y="4" width="16" height="16" rx="3" /><circle cx="9" cy="9" r="1.2" fill="currentColor" /><circle cx="15" cy="15" r="1.2" fill="currentColor" /><circle cx="15" cy="9" r="1.2" fill="currentColor" /><circle cx="9" cy="15" r="1.2" fill="currentColor" /></>,
   room: <><path d="M3 20V8l9-5 9 5v12" /><path d="M3 20h18M8 20v-6h8v6" /></>,
+  flag: <path d="M5.5 21V4h12.5l-2.8 4.5L18 13H5.5" />,
   bolt: <path d="M13 3 5 13.5h6L10 21l8-10.5h-6L13 3Z" />,
 };
 

@@ -21,6 +21,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if(host!=='pokernow.com'&&host!=='www.pokernow.com')return;
     void recordRuntimeStatus(request.status,sender.tab.id).then(()=>sendResponse({ok:true}),()=>sendResponse({ok:false}));return true;
   }
+  // Asked for from the Salon's own menu at the table.
+  if(request.type==='pnc.report.open'&&sender.tab)void chrome.tabs.create({url:chrome.runtime.getURL('index.html#report')});
   if(request.type==='pnc.runtime.inspect') {
     void inspectConnectedTabs().then(sendResponse,()=>sendResponse({statuses:[]}));return true;
   }

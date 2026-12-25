@@ -94,6 +94,6 @@ export interface Settings {enabled: boolean; reducedMotion: boolean; speed: numb
   /** How the studio opens: just picking themes, or the full workspace. Absent until the owner chooses. */
   mode?: StudioMode}
 export type StudioMode = 'simple' | 'studio';
-export interface Library {version: 12; settings: Settings; themes: Theme[]}
+export interface Library {version: 13; settings: Settings; themes: Theme[]}
 export const streetForEvent = (type: VisualEventType): Street | undefined => ({HOLE_CARDS_APPEARED: 'deal', FLOP_REVEALED: 'flop', TURN_REVEALED: 'turn', RIVER_REVEALED: 'river'} as Partial<Record<VisualEventType, Street>>)[type];
 export const eventForStreet: Record<Street, VisualEventType> = {deal: 'HOLE_CARDS_APPEARED', flop: 'FLOP_REVEALED', turn: 'TURN_REVEALED', river: 'RIVER_REVEALED'};

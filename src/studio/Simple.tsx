@@ -50,6 +50,7 @@ export function SimpleHome({ studio }: { studio: Studio }) {
     <header className="simple-bar">
       <span className="welcome-brand"><Brand />PokerNow Customizer</span>
       <div className="simple-tools">
+        <button type="button" className="ghost-button" onClick={() => studio.openReport('problem')} aria-label="Report a problem"><Icon name="flag" size={15} /><span className="wide-only">Report a problem</span></button>
         <button type="button" className="ghost-button" onClick={() => studio.setting('mode', 'studio')}><Icon name="brush" size={15} />Customize</button>
         <button type="button" className={`power ${enabled && extensionContext ? 'live' : ''} ${enabled ? 'on' : 'off'}`} role="switch" aria-checked={enabled} aria-label="Enable customization on PokerNow"
           onClick={() => studio.setting('enabled', !enabled)}>

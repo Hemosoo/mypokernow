@@ -25,7 +25,7 @@ const library = (id) => { const value = createDefaultLibrary(); value.settings.a
 const KEY = 'pokernow-customizer.library.v1';
 
 const files = { '/page.js': ['text/javascript', await readFile(`${out}/page.js`)], '/page.css': ['text/css', await readFile(`${out}/page.css`)] };
-const outside = [];
+const outside = [], reports = [];
 /** A clean browser with the extension installed, and every request to pokernow.com answered here. */
 async function browser(graphics) {
 const profile = await mkdtemp(path.join(tmpdir(), 'pnc-extension-'));
@@ -35,6 +35,7 @@ const context = await chromium.launchPersistentContext(profile, {
 });
 await context.route(/^https?:/, (route) => {
   const url = new URL(route.request().url());
+  if (url.href.startsWith('https://github.com/Hemosoo/mypokernow/issues/new?')) { reports.push(url); return route.fulfill({ contentType: 'text/html', body: '<title>The form</title>' }); }
   if (!/(^|\.)pokernow\.com$/.test(url.hostname)) { outside.push(url.href); return route.abort(); }
   const file = files[url.pathname];
   if (file) return route.fulfill({ contentType: file[0], body: file[1] });
@@ -53,6 +54,19 @@ return { context, worker, store: (id) => worker.evaluate(async ([key, value]) =>
     await store('room-salon'); const page = await context.newPage(); await page.goto('https://www.pokernow.com/games/test');
     await page.waitForSelector('[data-pnc-notice]', { state: 'attached', timeout: 20000 }); await page.screenshot({ path: 'artifacts/extension-flat.png' });
     assert.deepEqual(await page.evaluate(() => ({ scene: document.documentElement.hasAttribute('data-pnc-scene'), skin: document.documentElement.getAttribute('data-pnc-skin'), clicks: getComputedStyle(document.querySelector('[data-pnc-notice]')).pointerEvents })), { scene: false, skin: 'on', clicks: 'none' });
+    // An error of ours that nothing catches, thrown where the content script lives; and the same from the page, which is not ours to keep.
+    const protocol = await context.newCDPSession(page), worlds = []; protocol.on('Runtime.executionContextCreated', ({ context: world }) => worlds.push(world)); await protocol.send('Runtime.enable');
+    const own = worlds.find((world) => world.origin.startsWith('chrome-extension://')); assert.ok(own, 'the content script has its own world');
+    for (const [contextId, name] of [[own.id, `${own.origin}/content.js`], [worlds.find((world) => world.auxData?.isDefault).id, 'https://www.pokernow.com/page.js']])
+      await protocol.send('Runtime.evaluate', { contextId, expression: `setTimeout(() => { throw new Error('thrown at ${name.includes('pokernow') ? 'the site' : 'our own'}'); }); Promise.reject(new Error('rejected at ${name.includes('pokernow') ? 'the site' : 'our own'}')); 0\n//# sourceURL=${name}` });
+    await page.waitForTimeout(1200);
+    // The report says all of it, to someone who opens the studio at its report window.
+    const studio = await context.newPage(); await studio.goto(`${own.origin}/index.html#report`); await studio.click('text=See exactly what is included', { timeout: 10000 });
+    await studio.waitForFunction(() => document.querySelector('.report-dialog pre')?.textContent.includes('Graphics'), null, { timeout: 10000 });
+    const details = await studio.textContent('.report-dialog pre'); console.log(details);
+    assert.match(details, /Theme: The Salon/); assert.match(details, /PokerNow tab: ready; tables 1, seats 6/); assert.match(details, /no 3D graphics in this browser/); assert.match(details, /The Salon could not open\. .*WebGL/);
+    assert.match(details, /Not caught Error: thrown at our own/); assert.match(details, /Not caught Error: rejected at our own/); assert.doesNotMatch(details, /the site|games\/test/); await studio.close();
+    console.log('What went wrong is in the report, and only what is ours.');
     await store('room-monte-carlo'); await page.waitForSelector('[data-pnc-notice]', { state: 'detached', timeout: 8000 });
     console.log('Without 3D graphics the flat table stays and says why.');
   } finally { await close(); }
@@ -112,6 +126,20 @@ try {
   await page.waitForTimeout(300); await scene('salon');
   assert.deepEqual(await page.evaluate(() => ['salon', 'salon-menu'].map((name) => document.querySelectorAll(`[data-pnc-overlay="${name}"]`).length)), [1, 1], 'one room, one menu');
   console.log('A change of graphics is saved and reopens the room.');
+
+  // From the room's own menu to a filled-in form: the studio opens at the report, and only the last button leaves for GitHub.
+  const bar = await page.locator('[data-pnc-salon-control]').first().boundingBox();
+  await page.mouse.move(bar.x + bar.width / 2, bar.y + 10); await page.mouse.click(bar.x + bar.width / 2 + 20, bar.y + 17); await page.waitForTimeout(200);
+  const panel = await page.locator('[data-pnc-salon-control]').first().boundingBox(); assert.ok(panel.height > 200, 'the panel is open'); await page.screenshot({ path: 'artifacts/extension-salon-menu.png' });
+  const [studio] = await Promise.all([context.waitForEvent('page', { timeout: 10000 }), page.mouse.click(panel.x + panel.width / 2, panel.y + panel.height - 27)]);
+  await studio.waitForSelector('.report-dialog textarea'); assert.match(studio.url(), /^chrome-extension:\/\/[a-z]+\/index\.html$/);
+  await studio.waitForFunction(() => document.querySelector('.report-dialog pre')?.textContent.includes('Graphics'));
+  assert.equal(await studio.locator('.report-hint').count(), 0, 'a table that works needs no advice');
+  await studio.fill('.report-dialog textarea', 'The dealer waves at nobody'); await studio.screenshot({ path: 'artifacts/extension-report.png' }); assert.equal(reports.length, 0, 'nothing leaves before the button');
+  const [form] = await Promise.all([context.waitForEvent('page', { timeout: 10000 }), studio.click('.report-dialog a.primary-button')]); await form.waitForLoadState();
+  const report = Object.fromEntries(reports[0].searchParams); assert.equal(reports.length, 1); assert.equal(report.what, 'The dealer waves at nobody'); assert.match(report.details, /Theme: The Salon[^]*The Salon: graphics medium, sound muted[^]*PokerNow tab: ready; tables 1/);
+  assert.match(await studio.textContent('.report-dialog'), /Nothing is sent until you do/); await form.close(); await studio.close(); await page.bringToFront();
+  console.log('The room\'s menu opens a report, filled in, that is sent only from GitHub.');
 
   // Another theme, live: the room leaves nothing behind and the flat table is back.
   await store('room-classic'); await page.waitForFunction(() => !document.documentElement.hasAttribute('data-pnc-scene'), null, { timeout: 15000 }); await page.waitForTimeout(400);

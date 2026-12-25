@@ -86,6 +86,11 @@ a{color:inherit}
 .numbers-signal{font-weight:700;padding:0 .3rem 0 .35rem;font-size:.5rem;color:#fff;height:1.1rem;line-height:1.1rem;border-radius:.6rem}
 .numbers-signal.green{background:#49a16e}
 .numbers-signal.red{background:#ab4343}
+.emoji-container{position:absolute;z-index:3;top:1.5rem;right:-.8rem;width:1.8rem;height:2rem}
+.emoji-mood{cursor:pointer;width:1.8rem;height:2rem;font-size:1.4rem;line-height:2rem;text-align:center}
+.emoji-select-button{position:absolute;top:0;left:0;width:1.8rem;height:1.8rem;border:0;border-radius:50%;font-size:.2rem;color:transparent;cursor:pointer;background:radial-gradient(circle,#8a8a8a 58%,transparent 60%)}
+.win-odds-container{position:absolute;z-index:5;top:-.25rem;left:3.7rem;display:flex;justify-content:center}
+.win-odds{width:1.9rem;margin:0;padding:0;border-radius:.82rem;font-size:.6rem;line-height:.95rem;text-align:center;font-weight:700;color:#fff;background:#3f7f5f}
 .semi-hide{opacity:.6}
 
 /* A card is a two-sided flipper: .front is the printed back, .card is the face. */

@@ -1,4 +1,5 @@
 import type { RuntimeInspection } from '../storage/diagnostics';
+import type { ReportKind } from '../support/report';
 import type { CompanionAction, Library, Street, Theme } from '../types';
 
 /** The studio's destinations. Settings sits apart from the creative ones. */
@@ -79,4 +80,6 @@ export interface Studio {
   checkConnection: () => void;
   resetEverything: () => void;
   openShortcuts: () => void;
+  /** Open the report window, for a problem or an idea. */
+  openReport: (kind: ReportKind) => void;
 }

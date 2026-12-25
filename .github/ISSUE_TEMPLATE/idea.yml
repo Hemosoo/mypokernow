@@ -1,0 +1,12 @@
+# The studio fills this form in by its file name and field ids: see src/support/report.ts.
+name: An idea
+description: A theme, an effect or a change you would like
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What would you like?
+      description: Pictures and links to things you like are welcome. This page is public.
+    validations:
+      required: true

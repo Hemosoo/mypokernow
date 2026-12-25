@@ -1,3 +1,4 @@
+import { noteProblem } from '../../support/problems';
 import { artOptions, cardDataUrl } from '../../rendering/cards';
 import { streetForEvent, type Rank, type Suit, type Theme, type VisualCard, type VisualEvent } from '../../types';
 import { resolvePreset } from '../registry';
@@ -101,7 +102,7 @@ async function prepareArtwork(cards: VisualCard[], theme: Theme, layer: HTMLElem
 }
 
 /** What plays in place of a companion preset when the companion cannot join in. */
-const COMPANION_STAND_IN: Record<'deal' | 'flop' | 'turn' | 'river', string> = { deal: 'deal.storm', flop: 'flop.grand', turn: 'reveal.spotlight', river: 'reveal.spotlight' };
+export const COMPANION_STAND_IN: Record<'deal' | 'flop' | 'turn' | 'river', string> = { deal: 'deal.storm', flop: 'flop.grand', turn: 'reveal.spotlight', river: 'reveal.spotlight' };
 
 /** The coordinator owns leases, cancellation, budgets and restoration. Presets
  * only own temporary presentation nodes and cannot alter underlying game data.
@@ -140,7 +141,7 @@ export class AnimationCoordinator {
 
     const assigned = theme.animations[street];
     const selection = options.presetId ?? assigned.preset;
-    let preset = resolvePreset(selection, street, Math.random, options.favorites);
+    let preset = resolvePreset(selection, street, Math.random, options.favorites, theme);
     let substituted = false;
     if (preset?.companion && !options.companionReady) { preset = resolvePreset(COMPANION_STAND_IN[street], street); substituted = true; }
     if (!preset) return completed(options.onProgress);
@@ -230,7 +231,7 @@ export class AnimationCoordinator {
         || tracks.some(track => !Number.isFinite(track.start) || !Number.isFinite(track.end) || track.start < 0 || track.end > 1 || track.end <= track.start || typeof track.update !== 'function')) { release(); return handle; }
       // Prepare the initial frame before concealment; failed tracks never own a source.
       for (const track of tracks) track.update(0);
-    } catch (error) { console.warn('[PokerNow Customizer] Animation preparation failed safely.', error); release(); return handle; }
+    } catch (error) { noteProblem('Animation preparation failed safely.', error); release(); return handle; }
 
     void prepareArtwork(event.cards, theme, layer).then(() => {
       if (done) return;
@@ -251,12 +252,12 @@ export class AnimationCoordinator {
           beforeFrame: () => !done && this.host.isConnected && layer.isConnected && event.cards.every(card => !card.source || card.source.isConnected),
           onProgress: value => { progress = value; options.onProgress?.(value); },
           onEnd: () => release(true),
-          onError: error => { console.warn('[PokerNow Customizer] Animation recovered safely.', error); release(); },
+          onError: error => { noteProblem('Animation recovered safely.', error); release(); },
         });
         if (pendingSeek !== undefined) timeline.seek(pendingSeek);
         if (!paused && !holds) timeline.start();
-      } catch (error) { console.warn('[PokerNow Customizer] Source replacement recovered safely.', error); release(); }
-    }, error => { console.warn('[PokerNow Customizer] Artwork unavailable; original cards remain visible.', error); release(); });
+      } catch (error) { noteProblem('Source replacement recovered safely.', error); release(); }
+    }, error => { noteProblem('Artwork unavailable; original cards remain visible.', error); release(); });
     return handle;
   }
 

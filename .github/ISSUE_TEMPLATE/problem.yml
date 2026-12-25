@@ -1,0 +1,22 @@
+# The studio fills this form in by its file name and field ids: see src/support/report.ts.
+name: Something is broken
+description: A theme, an effect or the studio does not do what it should
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Reports here are public. Please leave out player names and links to your games, and crop them out of screenshots.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you were doing, what you saw, and what you expected instead. Paste a screenshot or a recording here if you have one.
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Technical details
+      description: The extension fills this in. To get them, open the studio from its toolbar icon and choose "Report a problem".
+      render: text
