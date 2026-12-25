@@ -109,8 +109,8 @@ You sit at the table. The game underneath is still PokerNow's: every button, the
 - **Players** are cast by name, so the same name gets the same person every time. The cast is assigned by chance and says nothing about who is playing.
 - **The board** is drawn separately at your screen's full resolution, so it stays sharp when the room behind it is drawn at less to keep up.
 - **Name plates** lie on the table's edge behind each player's chips, in the order people sit, and stay there when you look around; those you have turned away from wait at that side of the window. They carry what PokerNow shows about a player: name, stack, status, badges, the emoji they wear and, once everyone is all in, their cards and chances. The button for your own emoji is on your plate.
-- **A hand shown** at the end is read when its cards have been turned over on the table: the small copy beside the name, what it makes and the chances wait for that. PokerNow's own page underneath is not changed.
-- **Whose turn it is** is an arrow of light on the cloth, with the seconds they have left. PokerNow gives a bar and no figure, so the seconds are measured from how fast the bar runs: they can take two or three seconds to appear the first time, and are there at once from then on.
+- **A hand shown** at the end lies on a mat with its owner's name, so it is never taken for the board, and the five cards that win are edged in gold. It is read when its cards have been turned over on the table: the small copy beside the name, what it makes and the chances wait for that. PokerNow's own page underneath is not changed.
+- **Whose turn it is** is an arrow of light on the cloth, with the seconds they have left. PokerNow gives a bar and no figure, so the seconds are measured from how fast the bar runs: they can take two or three seconds to appear the first time, and are there at once from then on. Extra time is counted from the moment it is switched on.
 - **Watching a table**, you sit in an empty chair, or stand behind one when every seat is taken.
 - **Sound** is generated on your computer and starts after your first click, as browsers require. Sound and graphics settings stay on that computer, apart from the theme library.
 - **Graphics** are chosen from your graphics card and lower themselves if frames run slow. The room is about 22 MB, inside the extension, and is only read when this theme is on.
@@ -218,6 +218,8 @@ npm run build
 npm run test:browser
 npm run test:extension
 ```
+
+`npm test` plays thousands of random hands by the rules of poker and checks that every action is noticed once and in order, and acted out to the last chip; `test:browser` plays more of them on the page itself.
 
 `test:browser` uses an installed Chrome binary, native DevTools protocol over a debugging pipe, loopback HTTP fixtures, and no automation service. On macOS it finds `/Applications/Google Chrome.app`; elsewhere set `CHROME_PATH` to a Chrome/Chromium executable. Run `build` first. It writes the studio screenshot and verification results to ignored `artifacts/`. These tests prove local behavior, not live PokerNow compatibility or a universal 60 FPS guarantee.
 

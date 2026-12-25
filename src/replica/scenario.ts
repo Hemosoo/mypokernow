@@ -16,6 +16,8 @@ const SECOND = ['2h', 'Td', '9s', '4c', 'Js'];
 const HERO = ['Ah', 'Jh'];
 const OMAHA = ['9c', '4d'];
 const VILLAIN = ['Kd', 'Qs'];
+/** Whoever you beat in the hand that is played right through: your pair of aces against a pair of kings. */
+const LOSER = ['Kd', '9s'];
 
 export type Street = 'deal' | 'flop' | 'turn' | 'river';
 
@@ -66,11 +68,12 @@ export class Scenario {
   /** Clear the felt for a new hand without dealing. */
   clear(): void {
     for (const seat of this.state.seats) {
-      Object.assign(seat, { bet: undefined, cards: undefined, deciding: false, winner: false, folded: false, gained: undefined, handMessage: undefined, timer: undefined });
+      Object.assign(seat, { bet: undefined, cards: undefined, deciding: false, winner: false, folded: false, gained: undefined, handMessage: undefined, timer: undefined, busted: false });
     }
     this.state.board = [];
     this.state.second = undefined;
     this.state.pot = 0;
+    this.state.potGone = false;
     this.state.fullPot = undefined;
     this.state.decisions = undefined;
   }
@@ -147,110 +150,123 @@ export class Scenario {
       this.state.board = this.state.board.map((card) => ({ ...card, up: ['Kd', '7c', '7h'].includes(card.value!) ? true : undefined, hide: !['Kd', '7c', '7h'].includes(card.value!) }));
     }
     this.state.pot = 0;
+    this.state.potGone = true;
     this.render();
     if (!await this.sleep(3200, token)) return;
     const reset = this.fresh(n, this.state.orientation);
     this.state.seats.forEach((seat, index) => { seat.stack = reset.seats[index]!.stack; });
   }
 
-  /** A complete hand: blinds, deal, three streets of betting, an all-in and a showdown. */
+  /**
+   * A complete hand: blinds, deal, a raise, a bet, a street everybody checks, an all-in and a
+   * showdown. The page changes the way the real one does: a clock stops the moment somebody
+   * acts, whoever closes a street stays lit until the bets are swept, what nobody called comes
+   * back with them, and you cannot check while there is a bet to call.
+   */
   async playHand(pace = 1): Promise<boolean> {
     const token = ++this.token;
     const wait = (ms: number): Promise<boolean> => this.sleep(ms / pace, token);
     const state = this.state, n = state.seats.length;
     const step = async (ms: number, change: () => void): Promise<boolean> => { change(); this.render(); return wait(ms); };
+    const put = (seat: ReplicaSeat): number => (typeof seat.bet === 'number' ? seat.bet : 0), top = (): number => Math.max(0, ...state.seats.map(put));
     const act = async (index: number, ms: number, change: (seat: ReplicaSeat) => void): Promise<boolean> => {
-      const seat = this.seat(index);
+      const seat = this.seat(index), owed = Math.min(seat.stack, top()) - put(seat);
       for (const other of state.seats) { other.deciding = false; other.timer = undefined; }
       seat.deciding = true;
-      seat.timer = { normal: 70, bank: 20 };
-      state.decisions = seat.you ? { attention: true, buttons: [{ label: 'Check', kind: 'check', color: 'green' }, { label: 'Raise', kind: 'raise', color: 'green' }, { label: 'Fold', kind: 'fold', color: 'red' }] } : undefined;
-      this.render();
-      if (!await wait(ms)) return false;
+      state.decisions = seat.you ? { attention: true, buttons: [
+        ...(owed > 0 ? [{ label: `Call ${owed}`, kind: 'call' as const, color: 'green' as const }] : []), { label: 'Raise', kind: 'raise', color: 'green' },
+        { label: 'Check', kind: 'check', color: 'green', disabled: owed > 0 }, { label: 'Fold', kind: 'fold', color: 'red' },
+      ] } : undefined;
+      // Fifteen seconds, and as many again of extra time.
+      for (let gone = 0; gone < ms; gone += 100) { const left = 50 - (gone / 30000) * 100; seat.timer = { normal: left, bank: 50 }; this.render(); if (!await wait(Math.min(100, ms - gone))) return false; }
       change(seat);
-      seat.deciding = false;
       seat.timer = undefined;
       state.decisions = undefined;
       this.render();
       return wait(260);
     };
-    const sweep = async (): Promise<boolean> => step(700, () => {
+    /** Everything in front of the players goes to the middle, less what nobody could call. */
+    const collect = (): void => {
+      const bets = state.seats.map(put).sort((a, b) => b - a), most = bets[0] ?? 0, called = bets[1] ?? 0;
       for (const seat of state.seats) {
-        if (typeof seat.bet === 'number') { state.pot += seat.bet; seat.stack -= seat.bet; }
-        seat.bet = undefined;
+        const paid = put(seat) === most && most > called ? called : put(seat);
+        state.pot += paid; seat.stack -= paid; seat.bet = undefined; seat.deciding = false;
       }
-    });
+    };
+    const sweep = (): Promise<boolean> => step(700, collect);
 
     // New hand: the button moves on, everything is cleared.
     this.hand++;
     const dealerIndex = (this.hand + n - 1) % n;
-    const sb = dealerIndex + 1, bb = dealerIndex + 2;
+    const sb = n === 2 ? dealerIndex : dealerIndex + 1, bb = sb + 1;
     if (!await step(650, () => { this.clear(); state.dealer = this.seat(dealerIndex).position; })) return false;
     if (!await step(450, () => { this.seat(sb).bet = 10; this.seat(bb).bet = 20; })) return false;
     if (!await step(1900, () => this.giveCards())) return false;
 
-    // Pre-flop.
-    const order = Array.from({ length: n }, (_, index) => bb + 1 + index);
-    const villain = order.find((index) => index % n !== 0) ?? 1;
+    // Pre-flop: one player raises, you call, and one more comes along.
+    const order = Array.from({ length: n }, (_, index) => bb + 1 + index), after = Array.from({ length: n }, (_, index) => dealerIndex + 1 + index);
+    const villain = order.find((index) => index % n !== 0) ?? 1, isVillain = (index: number): boolean => index % n === villain % n;
+    const third = order.find((index) => index % n !== 0 && !isVillain(index) && index % n !== sb % n && index % n !== bb % n);
+    /** Those still in, in this order. */
+    const live = (from: readonly number[]): number[] => from.filter((index) => !this.seat(index).folded);
+    let raised = false;
     for (const index of order) {
-      const seat = this.seat(index);
-      if (seat.folded) continue;
-      const isVillain = index % n === villain % n, isHero = seat.you;
-      const fold = !isVillain && !isHero && (index % 3 === 0) && n > 3;
-      if (!await act(index, isHero ? 1100 : 620, (target) => { if (fold) target.folded = true; else target.bet = isVillain ? 60 : Math.max(typeof target.bet === 'number' ? target.bet : 0, isHero ? 60 : 20); })) return false;
+      const seat = this.seat(index), raises = isVillain(index);
+      if (!await act(index, seat.you ? 1100 : 620, (target) => { if (raises) target.bet = 60; else if (target.you) target.bet = raised ? 60 : 20; else if (index % n === (third ?? -1) % n) target.bet = 60; else target.folded = true; })) return false;
+      raised ||= raises;
     }
-    for (const seat of state.seats) if (!seat.folded && typeof seat.bet === 'number' && seat.bet < 60) seat.bet = 60;
-    this.render();
+    // Whoever only had to match the blind now has the raise to call.
+    for (const index of live(order)) if (put(this.seat(index)) < top()) { if (!await act(index, 900, (target) => { target.bet = top(); })) return false; }
     if (!await wait(380) || !await sweep()) return false;
 
-    // Flop.
+    // Flop: checked to the raiser, who bets; you call.
     await this.reveal('flop', token);
     if (token !== this.token || !await wait(2100)) return false;
-    const live = (): number[] => order.filter((index) => !this.seat(index).folded);
-    for (const index of live()) {
-      const seat = this.seat(index), isVillain = index % n === villain % n;
-      if (!await act(index, seat.you ? 1000 : 560, (target) => { if (isVillain) target.bet = 140; else if (target.you) target.bet = 140; else if (live().length > 3) target.folded = true; else target.bet = 'check'; })) return false;
+    const first = live(after), turnOf = first.findIndex(isVillain);
+    for (const index of [...first, ...first.slice(0, turnOf)]) {
+      const seat = this.seat(index), bet = top();
+      if (!await act(index, seat.you ? 1000 : 560, (target) => { if (isVillain(index)) target.bet = 140; else if (!bet) target.bet = 'check'; else if (target.you) target.bet = bet; else target.folded = true; })) return false;
     }
-    for (const seat of state.seats) if (seat.bet === 'check') seat.bet = undefined;
-    this.render();
     if (!await wait(320) || !await sweep()) return false;
 
-    // Turn.
+    // Turn: checked round.
     await this.reveal('turn', token);
     if (token !== this.token || !await wait(1500)) return false;
-    for (const index of live()) {
-      const seat = this.seat(index), isVillain = index % n === villain % n;
-      if (!await act(index, seat.you ? 1000 : 600, (target) => { if (isVillain || target.you) target.bet = 320; else target.folded = true; })) return false;
-    }
-    if (!await wait(320) || !await sweep()) return false;
+    for (const index of live(after)) if (!await act(index, this.seat(index).you ? 1000 : 600, (target) => { target.bet = 'check'; })) return false;
+    if (!await wait(640) || !await sweep()) return false;
 
-    // River: the villain shoves, the hero calls.
+    // River: the raiser puts it all in, and you call.
     await this.reveal('river', token);
     if (token !== this.token || !await wait(2300)) return false;
-    const villainSeat = this.seat(villain), hero = state.seats[0]!;
+    const villainSeat = this.seat(villain), hero = state.seats[0]!, last = live(after);
+    if (!isVillain(last[0]!)) { if (!await act(0, 900, (target) => { target.bet = 'check'; })) return false; }
     if (!await act(villain, 900, (target) => { target.bet = target.stack; })) return false;
     if (!await act(0, 1500, (target) => { target.bet = Math.min(target.stack, villainSeat.stack); })) return false;
-    if (!await sweep()) return false;
+    if (!await wait(500)) return false;
 
-    // Showdown.
-    const prize = state.pot;
-    if (!await step(900, () => {
-      villainSeat.cards = VILLAIN.map((value) => ({ value, flipped: true, hide: value !== 'Kd' }));
-      villainSeat.handMessage = 'Two Pair';
-      hero.handMessage = 'Two Pair';
+    // Showdown: the bets go in as the cards are turned over.
+    const other = this.omaha ? [...LOSER, '3c', '2d'] : LOSER, own = this.omaha ? [...HERO, ...OMAHA] : HERO, best = [...HERO, 'As', 'Kh', 'Qd'], mark = (value: string): ReplicaCard => ({ value, flipped: true, up: best.includes(value), hide: !best.includes(value) });
+    if (!await step(2200, () => {
+      collect();
+      villainSeat.cards = other.map((value) => ({ value, flipped: true }));
+      villainSeat.handMessage = 'Pair';
+      hero.handMessage = 'Pair';
     })) return false;
-    if (!await step(4200, () => {
+    const prize = state.pot;
+    if (!await step(5200, () => {
       hero.winner = true;
       hero.gained = prize;
       hero.stack += prize;
-      hero.cards = HERO.map((value) => ({ value, flipped: true, up: value === 'Ah', hide: value !== 'Ah' }));
-      state.board = state.board.map((card) => ({ ...card, up: card.value === 'As' || card.value === '8h' ? true : undefined, hide: !(card.value === 'As' || card.value === '8h') }));
-      state.board[4] = { ...state.board[4]!, up: false, hide: true };
-      state.board[0] = { ...state.board[0]!, up: true, hide: false };
+      hero.cards = own.map(mark);
+      villainSeat.cards = other.map((value) => ({ value, flipped: true, hide: value !== 'Kd' }));
+      villainSeat.busted = villainSeat.stack <= 0;
+      state.board = state.board.map((card) => mark(card.value!));
+      state.pot = 0;
+      state.potGone = true;
     })) return false;
     // Stacks reset so the demo can run forever without anyone going broke.
     const reset = this.fresh(n, state.orientation);
-    state.seats.forEach((seat, index) => { seat.stack = reset.seats[index]!.stack; });
+    state.seats.forEach((seat, index) => { seat.stack = reset.seats[index]!.stack; seat.busted = false; });
     return true;
   }
 }

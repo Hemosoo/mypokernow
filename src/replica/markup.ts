@@ -32,6 +32,8 @@ export interface ReplicaSeat {
   offline?: boolean;
   away?: boolean;
   gained?: number;
+  /** Lost everything: the page then writes a stack of nothing, no longer "All In". */
+  busted?: boolean;
   handMessage?: string;
   /** Remaining time as percentages of the action bar: [normal, bank]. */
   timer?: { normal: number; bank: number; red?: boolean };
@@ -62,12 +64,20 @@ export interface ReplicaState {
   second?: ReplicaCard[];
   bombPot?: boolean;
   pot: number;
+  /** Once a pot has been won, PokerNow takes its plate away. */
+  potGone?: boolean;
+  /** The owner has stopped the game. */
+  paused?: boolean;
+  /** The hand is over and the page offers to show your cards: which of them you have shown. */
+  showing?: boolean[];
   fullPot?: number;
   dealer?: number;
   blinds: [number, number];
   owner?: string;
   decisions?: ReplicaDecisions;
   fourColor?: boolean;
+  /** Amounts in big blinds, the way many tables have them. */
+  inBlinds?: boolean;
 }
 
 interface VNode {
@@ -113,8 +123,10 @@ function patch(parent: Element, next: VNode[]): void {
   for (const stale of existing.values()) stale.remove();
 }
 
-export const formatChips = (value: number): string => Math.round(value).toLocaleString('en-US');
-const chips = (key: string, value: number): VNode => h('span', key, 'chips-value', [h('span', 'n', 'normal-value', formatChips(value))]);
+export const formatChips = (value: number): string => { const cents = Math.round(value * 100) % 100 !== 0; return (cents ? value : Math.round(value)).toLocaleString('en-US', cents ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : {}); };
+/** The big blind, while the table is set to show amounts in big blinds: PokerNow then writes both, and hides the plain one until you point at it. */
+let blind: number | undefined;
+const chips = (key: string, value: number): VNode => h('span', key, `chips-value ${blind ? 'presenting-bb' : ''}`, [h('span', 'n', 'normal-value', formatChips(value)), ...(blind ? [h('span', 'b', 'bb-value', `${Number((value / blind).toFixed(1))}BB`)] : [])]);
 
 function card(key: string, value: ReplicaCard, className: string): VNode {
   const code = value.value;
@@ -134,11 +146,11 @@ function card(key: string, value: ReplicaCard, className: string): VNode {
 function seat(player: ReplicaSeat): VNode {
   const cards = player.cards ?? [];
   // Opponents' folded hands are hidden; the local player's are dimmed instead.
-  const renderCards = cards.length > 0 && !(player.folded && !player.you);
+  const renderCards = cards.length > 0 && !(player.folded && !player.you && !cards.some((one) => one.flipped));
   const remaining = player.stack - (typeof player.bet === 'number' ? player.bet : 0);
   const stack: VNode[] = player.gained
     ? [chips('value', remaining - player.gained), h('span', 'prize', `table-player-stack-prize ${player.gained < 0 ? 'red' : ''}`, `${player.gained > 0 ? '+' : ''}${formatChips(player.gained)}`)]
-    : remaining > 0 ? [chips('value', remaining)] : [h('span', 'allin', '', 'All In')];
+    : remaining > 0 || player.busted ? [chips('value', Math.max(0, remaining))] : [h('span', 'allin', '', 'All In')];
   const children: VNode[] = [];
   if (player.bet !== undefined && !(player.folded && player.bet === 'check')) {
     children.push(h('p', 'bet', `table-player-bet-value ${player.bet === 'check' ? 'check' : ''}`, player.bet === 'check' ? 'check' : [chips('value', player.bet)]));
@@ -200,6 +212,7 @@ function raiseForm(raise: { value: number; max: number }): VNode {
 }
 
 function tree(state: ReplicaState): VNode[] {
+  blind = state.inBlinds ? state.blinds[1] : undefined;
   const seats: VNode[] = [];
   if (state.dealer) seats.push(h('div', 'dealer', `dealer-button-ctn dealer-position-${state.dealer}`, [h('div', 'b', 'button', 'Dealer')]));
   for (const player of state.seats) seats.push(seat(player));
@@ -210,13 +223,13 @@ function tree(state: ReplicaState): VNode[] {
     ]));
   }
   const table: VNode[] = [
-    h('div', 'pot', 'table-pot-size', [
+    ...(state.potGone ? [] : [h('div', 'pot', 'table-pot-size', [
       ...(state.bombPot ? [h('div', 'bomb', 'bomb-pot-signal', 'Bomb Pot')] : []),
       h('div', 'main', 'main-value', [chips('value', state.pot)]),
       h('div', 'addon', `add-on-container ${state.fullPot !== undefined && state.fullPot !== state.pot ? '' : 'hidden'}`, [
         h('p', 'p', 'add-on', [h('small', 's', '', 'total'), chips('value', state.fullPot ?? state.pot)]),
       ]),
-    ]),
+    ])]),
     h('div', 'board', 'table-cards run-1', state.board.map((value, index) => card(`tc-${index}`, value, `big ${value.up ? 'up' : ''} ${value.hide ? 'semi-hide' : ''}`))),
     ...(state.second ? [h('div', 'second', 'table-cards run-2', state.second.map((value, index) => card(`ts-${index}`, value, `big ${value.value ? '' : 'not-visible'} ${value.up ? 'up' : ''} ${value.hide ? 'semi-hide' : ''}`)))] : []),
     h('div', 'seats', 'seats', seats),
@@ -232,6 +245,11 @@ function tree(state: ReplicaState): VNode[] {
     h('div', 'table', 'table', table),
     h('div', 'chat', 'chat', [h('button', 'b', 'chat-new-message-button with-tip', 'Message', { type: 'button' })]),
   ];
+  if (state.paused) main.push(h('div', 'paused', 'room-owner-paused', [h('p', 'p', '', 'Game paused by the owner')]));
+  if (state.showing) main.push(h('div', 'show', 'show-hand-buttons', [
+    h('button', 'all', `button-1 all-cards-button ${state.showing.every(Boolean) ? 'active' : ''}`, 'Show All Cards', { type: 'button' }),
+    h('div', 'cards', 'cards', state.showing.map((shown, index) => h('button', `c${index}`, `button-1 ${shown ? 'active' : ''}`, 'Show', { type: 'button' }))),
+  ]));
   if (state.decisions?.raise) main.push(h('div', 'decisions', 'game-decisions-ctn', [raiseForm(state.decisions.raise)]));
   else if (state.decisions) {
     main.push(h('div', 'decisions', `game-decisions-ctn ${state.decisions.attention ? '' : 'low'}`, [

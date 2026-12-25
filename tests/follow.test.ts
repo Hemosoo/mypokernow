@@ -1,39 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { TableState } from '../src/adapter/pokernow/table-state';
-import type { TableAction } from '../src/stage/actions';
 import { Follower } from '../src/stage/follow';
+import { posts, told, truly } from './ledger';
 import { random, Table, type Frame, type Truth } from './poker';
-
-/** What a person would write down: one line for everything that happened. */
-const amount = (value: number): string => String(Math.round(value * 100) / 100);
-function told(actions: TableAction[]): string[] {
-  return actions.flatMap((action): string[] => {
-    switch (action.type) {
-      case 'check': return [`check ${action.position}`];
-      case 'fold': return [`fold ${action.position}`];
-      case 'bet': return [`bet ${action.position} ${amount(action.added)}`];
-      case 'refund': return [`refund ${action.position} ${amount(action.amount)}`];
-      case 'award': return [`award ${[...action.winners].sort((a, b) => a - b).join('+')} ${amount(action.pot)} ${action.contested ? 'shown' : 'alone'}`];
-      case 'new-hand': return ['clear'];
-      case 'deal': return [`deal ${[...action.positions].sort((a, b) => a - b).join(',')}`];
-      case 'ante': return [`ante ${action.bets.map((bet) => `${bet.position}:${amount(bet.amount)}`).sort().join(',')}`];
-      default: return [];
-    }
-  });
-}
-function truly(truth: Truth[]): string[] {
-  const lines: string[] = [], antes = new Map<number, number>(); let first = -1;
-  for (const event of truth) switch (event.type) {
-    case 'check': lines.push(`check ${event.seat}`); break; case 'fold': lines.push(`fold ${event.seat}`); break;
-    case 'bet': lines.push(`bet ${event.seat} ${amount(event.added)}`); break; case 'refund': lines.push(`refund ${event.seat} ${amount(event.amount)}`); break;
-    case 'award': lines.push(`award ${[...event.seats].sort((a, b) => a - b).join('+')} ${amount(event.amount)} ${event.contested ? 'shown' : 'alone'}`); break;
-    case 'clear': lines.push('clear'); break; case 'deal': lines.push(`deal ${[...event.seats].sort((a, b) => a - b).join(',')}`); break;
-    case 'ante': if (first < 0) first = lines.length; antes.set(event.seat, (antes.get(event.seat) ?? 0) + event.amount); break; default: break;
-  }
-  if (antes.size) lines.splice(first, 0, `ante ${[...antes].map(([seat, value]) => `${seat}:${amount(value)}`).sort().join(',')}`);
-  return lines;
-}
 
 function play(seed: number, hands: number, see: (frame: Frame, next: Frame | undefined, roll: () => number) => boolean): { hand: number; frames: string[]; expected: string[]; actual: string[] }[] {
   const roll = random(seed), eyes = random(seed ^ 0x5bd1e995), table = new Table(roll, roll() < 0.8), follower = new Follower(), wrong: { hand: number; frames: string[]; expected: string[]; actual: string[] }[] = [];
@@ -47,8 +17,6 @@ function play(seed: number, hands: number, see: (frame: Frame, next: Frame | und
   }
   return wrong;
 }
-/** Blinds go down together: their order says nothing. */
-const posts = (lines: string[]): string[] => { const end = lines.findIndex((line) => line.startsWith('deal')), cut = end < 0 ? lines.length : end; return [...lines.slice(0, cut).sort(), ...lines.slice(cut)]; };
 const report = (seed: number, wrong: ReturnType<typeof play>): string => `seed ${seed}, hand ${wrong[0]!.hand}:\n${wrong[0]!.frames.join('\n')}`;
 
 /** Plays at many tables, and shows the shortest hands that were not followed. */

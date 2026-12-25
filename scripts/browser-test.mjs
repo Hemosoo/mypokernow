@@ -9,6 +9,8 @@ import { readFile } from 'node:fs/promises';
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 await mkdir('artifacts',{recursive:true});
 await build({entryPoints:['tests/browser-harness.ts'],bundle:true,format:'iife',target:'chrome120',outfile:'.test-build/browser-harness.js'});
+await build({entryPoints:['tests/hands-harness.ts'],bundle:true,format:'iife',target:'chrome120',outfile:'.test-build/hands-harness.js'});
+await writeFile('.test-build/hands.html','<!doctype html><html><head><title>Hands on the page</title><style>'+(await readFile('src/replica/replica.css','utf8')).replace(/@font-face\{[^}]*\}/g,'')+'</style></head><body><script src="./hands-harness.js"></script></body></html>');
 await writeFile('.test-build/browser-harness.html','<!doctype html><html><head><title>Engine fixture</title></head><body><script src="./browser-harness.js"></script></body></html>');
 // Serve local fixtures over loopback; managed Chrome may disallow file URLs.
 const server=createServer(async(req,res)=>{
@@ -44,6 +46,9 @@ try {
  await call('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
  await call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
  async function until(expression,timeout=8000){const deadline=Date.now()+timeout;while(Date.now()<deadline){if(await evaluate(expression))return;await sleep(100);}throw new Error('Timed out: '+expression+' '+JSON.stringify({errors, page:await evaluate('({url:location.href,body:document.body?.innerText})'),chromeLog:chromeLog.slice(-2000)}));}
+ // Whole random hands, played by the rules on the page itself: every state is read exactly, and every action noticed once.
+ await call('Page.navigate',{url:base+'/.test-build/hands.html'});await until('!!globalThis.__pncHands');const played=await evaluate('__pncHands.run(1,48,6)');
+ console.log('Hands on the page:',played.hands,'hands,',played.frames,'changes');assert.ok(played.hands===288&&played.frames>3000,'Hands were played');assert.deepEqual(played.wrong,[],'Every hand was read as it was played');
  await call('Page.navigate',{url:harnessUrl});
  await until('!!globalThis.__pncTest');
  assert.equal(await evaluate('document.visibilityState'),'visible','Harness must be active for animation clocks');
@@ -165,7 +170,7 @@ try {
  await until(`!!${puppyCard}.querySelector('.thumb-live.ready')`,20000);
  const live=`${puppyCard}.querySelector('.thumb-live').contentWindow`;
  assert.equal(await evaluate(`${live}.__pncReplica.theme.companion.collar`),await evaluate(`document.querySelector('.live-table-frame').contentWindow.__pncReplica.theme.companion.collar`),'The live preview shows the theme as it was changed');
- await until(`${live}.__pncReplica.scenario.state.board.length===5`,20000);
+ await until(`${live}.__pncReplica.scenario.state.board.length===5`,45000);
  await evaluate(`${puppyCard}.dispatchEvent(new MouseEvent('mouseout',{bubbles:true,relatedTarget:document.body}))`);await sleep(200);
  assert.equal(await evaluate(`document.querySelectorAll('.thumb-live').length`),0,'Moving away ends it');
  await evaluate(`document.querySelector('[aria-label="Use Classic"]').click()`);await sleep(400);
@@ -202,6 +207,11 @@ try {
   await evaluate(`(()=>{const select=document.querySelector('select');select.value=${JSON.stringify(room)};select.dispatchEvent(new Event('change'));})()`);
   await sleep(200);
   assert.deepEqual(await beyond(),[0,0],`${room} gives the page nothing to scroll to`);
+  // Facing a bet PokerNow switches Check off: it has to look it, whatever the theme. And at a showdown both cards of a hand can be read, also the one the best five do without.
+  const quiet=await evaluate(`(async()=>{const C=globalThis.__pncReplica.scenario,kept=structuredClone(C.state),up=value=>({value,flipped:true});C.stop();const button=(label,kind,color,disabled)=>({label,kind,color,disabled});
+   C.state.decisions={attention:true,buttons:[button('Call 60','call','green'),button('Raise','raise','green'),button('Check','check','green',true),button('Fold','fold','red')]};C.state.board=['As','Kh','7c'].map(up);const seat=C.state.seats.find(one=>!one.you);seat.folded=false;seat.cards=[{...up('Kd'),up:true},{...up('9s'),hide:true}];C.render();await new Promise(r=>setTimeout(r,900));
+   const see=sel=>Number(getComputedStyle(document.querySelector(sel)).opacity),result={call:see('.action-button.call'),check:see('.action-button.check'),spare:see('.table-player-'+seat.position+' .card-container.hide')};Object.assign(C.state,kept);C.state.decisions=undefined;C.render();return result;})()`);
+  assert.ok(quiet.call===1&&quiet.check<0.4,`${room}: a Check that cannot be pressed looks it: ${JSON.stringify(quiet)}`);assert.equal(quiet.spare,1,`${room}: both cards of a shown hand can be read`);
   const image=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
   await writeFile(`artifacts/room-${room}.png`,Buffer.from(image.data,'base64'));
  }
@@ -250,6 +260,18 @@ try {
   Object.assign(C.state,kept);C.render();await turn();return {first,early,late,still:moved<20,over};})()`);
  console.log('Hands shown in the Salon:',shown);
  assert.deepEqual(shown,{first:[0,0],early:[0,0],late:[1,1],still:true,over:false},'Cards are read when they have been turned over, and plates keep their places');
+ // Everybody checks to the end, and the page says as little about it as the live one does: no word when the big blind checks, or whoever closes a street, and the showdown in the same instant as the last check.
+ const down=await evaluate(`(async()=>{const R=globalThis.__pncReplica,C=R.scenario,kept=structuredClone(C.state),up=value=>({value,flipped:true}),S=C.state,at=async(steps,change)=>{for(const seat of S.seats)Object.assign(seat,{deciding:false,timer:undefined});change();C.render();await new Promise(r=>setTimeout(r,90));R.step(1/30,steps,false);};
+  C.stop();const you=S.seats.find(seat=>seat.you),foe=S.seats.find(seat=>!seat.you),turn=seat=>{seat.deciding=true;seat.timer={normal:60,bank:40};},last=seat=>{seat.deciding=true;};
+  await at(60,()=>{C.clear();});await at(150,()=>{for(const seat of S.seats){seat.cards=seat.you?[up('Ah'),up('Jh')]:seat===foe?[{},{}]:[{},{}];}you.bet=20;foe.bet=10;});
+  await at(40,()=>{for(const seat of S.seats)if(!seat.you&&seat!==foe){seat.folded=true;}});await at(120,()=>turn(foe));await at(30,()=>{foe.bet=20;});await at(45,()=>turn(you));const from=R.salon().acted.length,before=R.salon().acted.join();
+  await at(36,()=>last(you));const blind=R.salon().acted.join().slice(before.length);
+  for(const [count,cards] of [[3,['Ks','7c','2d']],[4,['Ks','7c','2d','9h']],[5,['Ks','7c','2d','9h','3s']]]){await at(110,()=>{if(count===3){you.stack-=20;foe.stack-=20;}you.bet=foe.bet=undefined;S.pot=40;S.board=cards.map(up);turn(foe);});await at(3,()=>{foe.bet='check';});await at(45,()=>{turn(you);});if(count<5)await at(36,()=>last(you));}
+  const seen=R.salon().acted.length;await at(240,()=>{foe.bet=undefined;foe.cards=[up('Kd'),{...up('Qs')}];foe.handMessage='Pair';foe.winner=true;foe.gained=40;foe.stack+=40;you.handMessage='Ace High';S.pot=0;S.potGone=true;});
+  const all=R.salon().acted.join().slice(before.length).split(',').filter(Boolean),open=R.salon().open;const result={blind,checks:all.filter(one=>one.startsWith('check')).length,own:all.filter(one=>one==='check 0').length,shows:all.filter(one=>one.startsWith('show')).length,paid:all.filter(one=>one.startsWith('push')).length,open:open.length,yours:open.includes(0)};
+  for(const key of Object.keys(S))delete S[key];Object.assign(S,kept);C.render();await new Promise(r=>setTimeout(r,90));R.step(1/30,60,false);return result;})()`);
+ console.log('Checked down in the Salon:',down);
+ assert.deepEqual(down,{blind:',check 0',checks:7,own:4,shows:2,paid:1,open:2,yours:true},'Every check is seen, the big blind\'s too, and both hands are turned over before the pot is pushed');
  // The arrow on the cloth points at whoever is to act, with the seconds PokerNow's own bar leaves them.
  const clock=await evaluate(`(async()=>{const R=globalThis.__pncReplica,C=R.scenario,kept=structuredClone(C.state),wait=ms=>new Promise(r=>setTimeout(r,ms));C.stop();for(const seat of C.state.seats)Object.assign(seat,{deciding:false,timer:undefined});
   const run=async(seat,ordinary,bank,seconds)=>{const from=performance.now(),all=ordinary+bank;let left=all;seat.deciding=true;while((performance.now()-from)/1000<seconds){const gone=(performance.now()-from)/1000;left=all-gone;seat.timer={normal:Math.max(0,ordinary-gone)/all*100,bank:Math.min(bank,left)/all*100};C.render();await wait(60);R.step(1/30,3,false);}const {chair,text}=R.salon().pointer;seat.deciding=false;seat.timer=undefined;return {chair,near:text!==''&&Math.abs(Number(text)-left)<2.1};};

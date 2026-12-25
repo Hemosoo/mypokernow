@@ -103,6 +103,43 @@ river burned, brought and turned in one movement (`SNAP`); hands turned over by 
 before anything says what they are; plates that lie on the table (`hud/settle.ts`); and the
 arrow and seconds on the cloth (`props/pointer.ts`, `hud/clock.ts`).
 
+After 0.3.4 they found that some checks were never acted out and that a hand checked down had no
+showdown. Both had one cause, which is worth keeping in mind: the first tests ran against a page of
+our own that shows every step by itself and always writes "check". The real one does neither.
+
+### Following a hand
+
+`stage/follow.ts` works out what happened from the rules, and uses what the page draws only as
+evidence. What the live page does, seen in recordings of it:
+
+- The clock is taken away the moment somebody acts. Whoever closes a street stays lit for about
+  1.2 seconds; then bets, labels and pot change together.
+- A big blind who checks still has "1BB" in front of them and no word is written. The last check of
+  a street is not always written either.
+- What nobody called goes back in the same change as the bets go in.
+- At a showdown the last action, the cards, the winner and the prize can all come in one change, and
+  the winner's stack does not grow until the next hand. The pot's plate goes away.
+- Facing a bet, Check is there and switched off.
+
+So a turn that ends with nothing paid and nobody folded is a check; a street that ends has been
+called by everybody still in; and a pot that is won with two hands left was shown down. A reading
+can be missing altogether (a slow computer, a hidden tab): then nothing is made up, and the chips
+still end up where they belong.
+
+`tests/poker.ts` is a small rules engine that plays random hands (2 to 10 players, hold'em and Omaha,
+blinds, straddles, antes, bomb pots, double boards, side pots, all-ins, ties, rabbit cards, pauses, people
+coming, going and buying in) with every one of those habits, and knows what truly happened.
+`follow.test.ts` compares each action, `director.test.ts` everything the room acts out, down to the last
+chip in each pile, and `hands-harness.ts` the page itself, in Chrome, bare and in our themes.
+
+### At a showdown
+
+A shown hand lies on a mat with its owner's name, clear of the cloth the board lies on, and its cards
+do not overlap. PokerNow fades a hole card that the best five do without to 20 %; here, in every theme,
+both stay readable. The five that win have a gold edge, on the board and in the hand (`Card.mark`);
+the board's other cards are toned down. Your own cards are turned over if you win, if you lose and the page does not
+offer to keep them hidden, when everybody is all in, or when you press PokerNow's Show.
+
 ### Where plates lie
 
 Each has a home on the table's edge behind its owner's chips. Those whose edge cannot be seen
@@ -140,6 +177,7 @@ cards moved by a hand share its timing (`STREET` and `SNAP` in `game/seating.ts`
 - **The second board's markup is inferred** from PokerNow's stylesheet, not copied from a live double-board hand.
 - **The countdown's seconds are worked out**, not read: PokerNow's bar has no figure. How often a live bar moves is not known here;
   bars that move ten times a second and once a second are both tested.
+- What the page does was seen in recordings and in its stylesheet, not in its own code, which cannot be read from here. A habit nobody has recorded yet could still surprise the reader.
 - PokerNow's full list of keyboard shortcuts could not be confirmed, so the Salon uses none of the letters:
   only the key left of 1, Home and Escape, and it never stops a key from reaching PokerNow.
 - A side pot is not kept apart from the main pot while the hand is played, because PokerNow shows one total. It is divided when the winners are named.

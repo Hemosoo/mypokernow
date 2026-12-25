@@ -603,6 +603,8 @@ export class Director {
     this.board.forEach((card, index) => pick(card, view.marks[0]?.[index])); for (const [column, card] of this.second) pick(card, view.marks[1]?.[column]);
     this.mats.update(dt);
   }
+  /** The chairs whose cards lie on a mat. */
+  get shownHands(): number[] { return this.mats.laid; }
   /** Whether this player's cards lie open for everyone, or are just being turned over. */
   open(chair: number): boolean { return this.uncovering.has(chair) || Boolean(this.holes.get(chair)?.some((card) => card.turned)); }
   /** Players whose cards are being turned over at this moment. */

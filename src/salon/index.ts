@@ -114,7 +114,8 @@ class SalonScene implements Salon {
     this.camera.rotation.order = 'YXZ';
     const { seats } = manifest;
     const cue = (name: Sound, x: number, z: number, strength?: number): void => this.speaker?.play(name, x, z, strength);
-    const director = new Director(this.options.document, room.scene, manifest, this.assets.anisotropy, { cast: castHooks(() => this.crowd), cue }); this.director = director;
+    const cast = castHooks(() => this.crowd); for (const what of ['check', 'fold', 'bet', 'back', 'show', 'push'] as const) { const act = cast[what] as (chair: number, ...rest: unknown[]) => void; (cast as unknown as Record<string, typeof act>)[what] = (chair, ...rest) => { this.acted.push(`${what} ${chair}`); if (this.acted.length > 400) this.acted.shift(); act(chair, ...rest); }; }
+    const director = new Director(this.options.document, room.scene, manifest, this.assets.anisotropy, { cast, cue }); this.director = director;
     const crowd = new Crowd(this.assets, manifest, room.scene, () => director, this.tier.rich ? 1024 : 512, cue); this.crowd = crowd;
     const { top } = manifest.table; this.pointer = new Pointer(this.options.document, room.scene, top + 0.0012, this.assets.anisotropy, (chair) => { const standing = Boolean(director.view?.spectator); return { ...pointing(seats[chair]!, chair, standing), from: this.atRest(this.head!).position }; });
     this.plates = new Plates(this.options.document, { edge: (chair, t) => { const at = plateSpot(seats[chair]!, chair, t); return new Vector3(at.x, top + 0.052 * (1 - Math.min(1, t * 4)) + 0.004, at.z); }, bet: (chair) => director.anchor('bet', chair), pot: () => director.anchor('pot'), board: () => director.boardArea(), hand: () => director.handArea(), shown: (chair, count) => director.shownGround(chair, count), opened: (chair) => director.opened(chair), told: () => director.told() });
@@ -263,10 +264,12 @@ class SalonScene implements Salon {
   hands(): unknown { return this.crowd?.hands() ?? []; }
   aim(yaw: number, pitch: number, lean = 0): void { this.head?.reset(); this.head?.turn(yaw, pitch); this.head?.leanBy(lean); }
 
+  /** What the people at the table did last, for tests: a word and a chair. */
+  private readonly acted: string[] = [];
   debug(): SalonDebug {
     const info = this.renderer?.info.render;
     return { ready: this.frames > 0, quality: this.tier.name, scale: this.governor.scale, frames: this.frames, fps: Math.round(1000 / this.average), calls: info?.calls ?? 0, triangles: info?.triangles ?? 0,
-      yaw: this.camera.rotation.y, pitch: this.camera.rotation.x, chips: this.director?.chips.count ?? 0, people: this.crowd?.count ?? 0, cards: (this.director?.boardCards().length ?? 0) + (this.director?.hero().length ?? 0), backlog: this.director?.show.backlog ?? 0, sound: this.speaker?.running ?? false, muted: this.prefs.muted, peel: this.peel, piles: this.director?.counted() ?? {}, pointer: this.pointer?.says ?? { chair: undefined, text: '' } };
+      yaw: this.camera.rotation.y, pitch: this.camera.rotation.x, chips: this.director?.chips.count ?? 0, people: this.crowd?.count ?? 0, cards: (this.director?.boardCards().length ?? 0) + (this.director?.hero().length ?? 0), backlog: this.director?.show.backlog ?? 0, sound: this.speaker?.running ?? false, muted: this.prefs.muted, peel: this.peel, piles: this.director?.counted() ?? {}, pointer: this.pointer?.says ?? { chair: undefined, text: '' }, acted: [...this.acted], open: this.director?.shownHands ?? [] };
   }
 
   dispose(): void {
