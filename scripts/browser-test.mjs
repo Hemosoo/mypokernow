@@ -153,11 +153,11 @@ try {
  await evaluate(go('Companion'));await sleep(400);
  await evaluate(`[...document.querySelectorAll('.swatch')].find(b=>b.textContent==='Midnight').click()`);await sleep(400);
  await evaluate(go('Themes'));await sleep(300);
- // Every theme can be watched before it is chosen, in the house order. The Puppy has just been changed, so no recording fits it: the real table plays it.
+ // Every theme can be watched before it is chosen, in the house order. The Puppy (its collar) and Classic (its turn) have been changed above, so no recording fits them: the real table plays them.
  const gallery=await evaluate(`[...document.querySelectorAll('.theme-card')].map(card=>[card.querySelector('.theme-info b').textContent,card.querySelector('.thumb-time')?.textContent??'none'])`);
  console.log('Gallery:',gallery.map(([name,length])=>name+' '+length).join(', '));
  assert.deepEqual(gallery.map(([name])=>name),['The Salon','Anime','Puppy','Cat Café','Chrome','Rain District','Breach','Neon','Arcade','Classic']);
- assert.ok(gallery.every(([name,length])=>name==='Puppy'?length==='Live':/^0:\d\d$/.test(length)),'Every theme has a preview');
+ assert.ok(gallery.every(([name,length])=>['Puppy','Classic'].includes(name)?length==='Live':/^0:\d\d$/.test(length)),'Every theme has a preview');
  const puppyCard=`[...document.querySelectorAll('.theme-card')].find(card=>card.querySelector('.theme-info b').textContent==='Puppy')`;
  await evaluate(`${puppyCard}.dispatchEvent(new MouseEvent('mouseover',{bubbles:true}))`);
  await until(`!!${puppyCard}.querySelector('.thumb-live.ready')`,20000);
