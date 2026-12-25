@@ -8,6 +8,8 @@ import { hudCss, ROOT, SCENE_ATTRIBUTE } from './css';
 /** A plate as it is on the page. */
 interface Size { /** Half its width, and its height. */ half: number; h: number; /** With what PokerNow writes over it, which may be wider. */ over: number; up: number; /** How far what stands beside it reaches on the side towards the middle of the window, and the most it can during a hand; and the height of a line written over it. */ beside: number; most: number; line: number; bet: number }
 const BLANK: Size = { half: 40, h: 40, over: 40, up: 40, beside: 0, most: 90, line: 16, bet: 44 };
+/** Milliseconds the page may be ahead of the room before it is taken at its word. */
+const PATIENCE = 900;
 /** Whether PokerNow's emoji holder has something to show: a picture, a character or your button to choose one. It is there, empty, for players without. */
 const wearsEmoji = (player: HTMLElement): boolean => {
   const holder = player.querySelector<HTMLElement>('.emoji-container'); if (!holder?.offsetWidth) return false;
@@ -136,6 +138,25 @@ export class Plates {
     const ray = new Vector3((seen.x / width) * 2 - 1, 1 - (seen.y / height) * 2, 0.5).unproject(rest).sub(rest.position).normalize(), level = this.anchors.edge(0, 1).y, far = ray.y < -0.02 ? (level - rest.position.y) / ray.y : 2.6; return rest.position.clone().addScaledVector(ray, Math.min(3.2, far));
   }
 
+  /** What lies face up on the page and what is said about it, by seat, with the boards under 0. */
+  private showing(): Map<number, number> {
+    const found = new Map<number, number>(); for (const item of this.document.querySelectorAll('.table .table-cards .card-container.flipped,.table .table-player:not(.you-player) :is(.table-player-cards:not(.hide-cards) .card-container.flipped,.player-hand-message-ctn,.win-odds-container)')) { const seat = Number(/table-player-(\d+)/.exec(item.closest('.table-player')?.className ?? '')?.[1] ?? 0); found.set(seat, (found.get(seat) ?? 0) + 1); }
+    return found;
+  }
+  private known = new Map<number, number>();
+  private late: number | undefined;
+  /** The room has just read the page: whatever is on it now, the table is about to act out. */
+  read(): void { this.known = this.showing(); this.late = undefined; }
+  /**
+   * Seats where the page has turned something up that the room has not read yet. It reads a
+   * moment later, and for that moment nothing may be given away. Should it never come to
+   * that, what the page shows is shown.
+   */
+  private unread(): Set<number> {
+    const found = new Set<number>(); for (const [seat, count] of this.showing()) if (count > (this.known.get(seat) ?? 0)) found.add(seat);
+    if (!found.size) { this.late = undefined; return found; } const now = this.document.defaultView!.performance.now(); this.late ??= now; if (now - this.late > PATIENCE) found.clear(); return found;
+  }
+
   update(view: View | undefined, camera: PerspectiveCamera, rest: PerspectiveCamera, width: number, height: number, now: number): void {
     if (now - this.measured > 0.4) {
       this.measured = now;
@@ -186,7 +207,7 @@ export class Plates {
     // Where two would meet, seen from where you look now, one makes room; looking straight ahead none do.
     const walls: Tag[] = this.controls.map(({ left, right, top, bottom }) => ({ x: (left + right) / 2, y: bottom, w: right - left, h: bottom - top, fixed: true })), tags: Tag[] = wanted.map(({ chair, sx, sy, scale }) => { const { left, right, up } = box(chair); return { x: sx + ((right - left) / 2) * scale, y: sy, w: (left + right) * scale, h: up * scale, now: this.docks.get(chair)?.side ? sy : sy + (this.nudges.get(chair) ?? 0), fixed: (chair === 0 && !view.spectator) || Boolean(this.docks.get(chair)?.side) }; }), places = spread([...tags, ...walls], height);
     for (const [index, plate] of wanted.entries()) { const goal = places[index]! - plate.sy, now = this.nudges.get(plate.chair) ?? goal, next = now + (goal - now) * ease; this.nudges.set(plate.chair, next); plate.sy += next; }
-    const told = this.anchors.told(); for (const { chair } of wanted) { const position = positionOf(chair, view.viewpoint); this.tell(position, '--pnc-open', this.anchors.opened(chair) ? '1' : '0'); this.tell(position, '--pnc-told', told ? '1' : '0'); }
+    const unread = this.unread(), told = !unread.size && this.anchors.told(); for (const { chair } of wanted) { const position = positionOf(chair, view.viewpoint); this.tell(position, '--pnc-open', !unread.has(position) && this.anchors.opened(chair) ? '1' : '0'); this.tell(position, '--pnc-told', told ? '1' : '0'); }
     for (const { chair, sx, sy, scale, order } of wanted) {
       const position = positionOf(chair, view.viewpoint), seat = this.seats.get(position)!, bet = this.bets.get(position)!; this.move(seat, sx - ox - 4, sy - oy - 8, scale, false, false, order);
       const chips = this.chips(chair, camera, width, height);

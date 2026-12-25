@@ -123,7 +123,7 @@ class SalonScene implements Salon {
     this.resize();
     room.update(0); room.capture(renderer); await crowd.open(); if (this.disposed) return;
     // PokerNow's own table stays up until everybody is in their chair, so nobody pops into place; but it never waits long.
-    director.read(this.state); this.attendTable(undefined); await crowd.settled(6000); if (this.disposed) return;
+    director.read(this.state); this.plates.read(); this.attendTable(undefined); await crowd.settled(6000); if (this.disposed) return;
     await renderer.compileAsync(room.scene, this.camera);
     if (this.disposed) return;
     this.look = new Look(this.view, this.head, {
@@ -154,7 +154,7 @@ class SalonScene implements Salon {
   }
   /** Set when you put your cards down yourself; the next hand comes up again. */
   private lowered = false;
-  table(state: TableState | undefined): void { this.state = state; const before = this.director?.view; this.director?.read(state); this.attendTable(before); }
+  table(state: TableState | undefined): void { this.state = state; const before = this.director?.view; this.director?.read(state); this.plates?.read(); this.attendTable(before); }
   /** Match people and viewpoint to the latest reading. Changing seats is a cut: the room fades back in from the new one. */
   private attendTable(before: View | undefined): void {
     const view = this.director?.view; if (!view) return; const standing = view.spectator && view.sitters.has(0);

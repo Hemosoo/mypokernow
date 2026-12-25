@@ -111,6 +111,15 @@ out for the resting view only, and again only when somebody comes or goes or the
 changes, so looking around moves them with the table and never past one another. Room for the
 cards somebody may show is kept from the start, on the side towards the middle.
 
+### What may be read, and when
+
+PokerNow writes a shown hand, what it makes and the chances all at once; the room reads the
+page up to 45 ms later and then takes two seconds to act it out. So every frame, before
+anything is painted, the plates compare what lies face up on the page with what the room has
+read (`unread` in `hud/plates.ts`), and nothing is written on a plate until its cards have been
+turned over on the table. If the room should ever fail to read something, the page is taken at
+its word after 0.9 seconds: information is late at most, never lost.
+
 ### How hands are checked
 
 A scripted hand is stepped at 60 frames a second and every wrist and fingertip is recorded.
