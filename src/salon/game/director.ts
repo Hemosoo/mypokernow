@@ -431,8 +431,10 @@ export class Director {
     } else amounts = shares(pot, claimsOf(chairs, before), whole ? 1 : 0.01);
     chairs.forEach((chair, index) => { due.owed.set(chair, amounts[index]!); first?.owed.set(chair, amounts[index]!); });
     if (!first && due.hand === this.hand && rest === 0) this.settled = due;
-    if (chairs.length === 1 && !late && rest === 0) this.push(chairs[0]!, due, 'pot', LAYOUT.pot, PUSH_LEAD);
-    else this.split(chairs, amounts, rest, due, late);
+    // Nobody rakes in nothing: whoever the page says won no chips at all is not pushed any.
+    const some = amounts.some((amount) => amount > 0), paid = some ? chairs.filter((_, index) => amounts[index]! > 0) : chairs, parts = some ? amounts.filter((amount) => amount > 0) : amounts;
+    if (paid.length === 1 && !late && rest === 0) this.push(paid[0]!, due, 'pot', LAYOUT.pot, PUSH_LEAD);
+    else this.split(paid, parts, rest, due, late);
   }
 
   /** Cut the pot into a pile for each winner, where everyone can see it, and only then push them out. */

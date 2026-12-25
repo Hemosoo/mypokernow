@@ -251,6 +251,9 @@ test('a split pot is shared by what the page says, and evenly when it says nothi
   assert.deepEqual(shares(10, [claim(), claim(), claim()], 0.01), [3.34, 3.33, 3.33], 'a game played in cents');
   assert.deepEqual(shares(300, [claim(200)]), [300], 'one winner takes it all, whatever the badge counts');
   assert.deepEqual(shares(0, [claim(), claim()]), [0, 0]);
+  assert.deepEqual(shares(7, [claim(0), claim(7)]), [0, 7], 'a badge that says nothing was won is believed');
+  assert.deepEqual(shares(300, [claim(0, 100), claim(100, 100)]), [100, 200], 'profit only, and none for one of them');
+  assert.deepEqual(shares(100, [claim(undefined, 50), claim(100, 50)]), [0, 0].map(() => 50), 'a badge that has not come up yet is not a nought');
   assert.equal(stated(900, [claim(450)]), undefined, 'half the pot is not the whole story');
   assert.deepEqual(stated(900, [claim(450), claim(450)]), [450, 450]);
 });

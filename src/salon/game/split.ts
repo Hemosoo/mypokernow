@@ -17,9 +17,10 @@ const cents = (value: number): number => Math.round(value * 100), total = (value
  * only the profit on top of what that player had put in.
  */
 export function stated(pot: number, claims: readonly Claim[]): number[] | undefined {
-  const prizes = claims.map((claim) => Math.max(0, claim.prize ?? 0)), shown = prizes.some((prize) => prize > 0);
+  // A badge that says nothing was won is as much of an answer as any other; one that is not there is none.
+  const prizes = claims.map((claim) => Math.max(0, claim.prize ?? 0)), shown = claims.some((claim) => claim.prize !== undefined), all = pot > 0 && claims.every((claim) => claim.prize !== undefined);
   const readings = [...(shown ? [prizes, claims.map((claim, index) => prizes[index]! + claim.paid)] : []), claims.map((claim) => claim.grown)];
-  return readings.find((reading) => reading.every((value) => value > 0) && total(reading) <= pot * 1.005 && total(reading) >= pot * 0.9)?.map((value) => cents(value) / 100);
+  return readings.find((reading) => (reading.every((value) => value > 0) || (all && reading === prizes)) && total(reading) <= pot * 1.005 && total(reading) >= pot * 0.9)?.map((value) => cents(value) / 100);
 }
 
 /**
