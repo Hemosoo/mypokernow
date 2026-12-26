@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { EffectSettings, WinSize } from '../../types';
-import { VERSION } from '../../version';
+import { UNOFFICIAL, VERSION } from '../../version';
 import { SHORTCUTS } from '../CommandMenu';
 import type { Studio } from '../studio-types';
 import { Icon, Kbd, Range, Section, Segmented, Setting, Toggle } from '../ui';
@@ -103,6 +103,6 @@ export function SettingsPage({ studio }: { studio: Studio }) {
       <dl className="shortcut-list">{SHORTCUTS.map(([keys, action]) => <div key={keys}><dt>{keys.split(' or ').map((key, index) => <span key={key}>{index > 0 && ' or '}<Kbd>{key}</Kbd></span>)}</dt><dd>{action}</dd></div>)}</dl>
     </Section>
 
-    <p className="fine-print"><Icon name="check" size={15} />The extension only changes how the table looks. It never changes the game, reads hidden cards, delays your turn or touches PokerNow’s buttons.</p>
+    <p className="fine-print"><Icon name="check" size={15} />The extension only changes how the table looks. It never changes the game, looks for hidden cards, delays your turn or presses PokerNow’s buttons. {UNOFFICIAL}</p>
   </div>;
 }

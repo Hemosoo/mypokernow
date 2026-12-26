@@ -1,6 +1,6 @@
 import type { Preferences } from '../preferences';
 
-export interface MenuActions { change(next: Preferences): void; straighten(): void; tier(): string; report?(): void }
+export interface MenuActions { change(next: Preferences): void; straighten(): void; tier(): string; report?(): void; original?(): void }
 
 const ICON = {
   on: '<path d="M3 9v6h4l5 4V5L7 9H3z"/><path class="line" d="M15.5 8.8a4.6 4.6 0 0 1 0 6.4M18 6.2a8.2 8.2 0 0 1 0 11.6"/>', off: '<path d="M3 9v6h4l5 4V5L7 9H3z"/><path class="line" d="m16 9.5 5 5m0-5-5 5"/>',
@@ -58,12 +58,13 @@ export class Menu {
     const { prefs } = this, range = (id: string, label: string, value: number): string => `<label class="row"><span>${label}</span><input type="range" id="${id}" min="0" max="1" step="0.01" value="${value}"></label>`, check = (id: string, label: string, on: boolean): string => `<label class="row check"><span>${label}</span><input type="checkbox" id="${id}"${on ? ' checked' : ''}></label>`;
     this.wrap.innerHTML = `<div class="bar"><button class="round" id="mute" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"></svg></button><button class="round" id="tune" type="button" aria-label="Room settings" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON.tune}</svg></button></div>
 <div class="panel" role="group" aria-label="Room settings">${range('sound', 'Table sounds', prefs.sound)}${range('ambience', 'Fire and rain', prefs.ambience)}<label class="row"><span>Graphics</span><select id="quality">${['auto', 'low', 'medium', 'high', 'ultra'].map((name) => `<option value="${name}"${prefs.quality === name ? ' selected' : ''}>${name[0]!.toUpperCase()}${name.slice(1)}</option>`).join('')}</select></label><div class="note" id="tier"></div>${check('show', 'Keep my cards up', prefs.show)}${check('sway', 'Natural head movement', prefs.sway)}${check('hint', '“Hold to see” hint', prefs.hint)}
-<hr><dl><dt>Drag</dt><dd>look around</dd><dt>Wheel</dt><dd>lean in</dd><dt>Click your cards</dt><dd>look at them; hold for a peek (or the &#96; key, left of 1)</dd><dt>Double-click</dt><dd>look back at the table (or Home)</dd></dl><button class="act" id="straighten" type="button">Look back at the table</button>${this.actions.report ? '<button class="act quiet" id="report" type="button">Report a problem</button>' : ''}</div>`;
+<hr><dl><dt>Drag</dt><dd>look around</dd><dt>Wheel</dt><dd>lean in</dd><dt>Click your cards</dt><dd>look at them; hold for a peek (or the &#96; key, left of 1)</dd><dt>Double-click</dt><dd>look back at the table (or Home)</dd></dl><button class="act" id="straighten" type="button">Look back at the table</button>${this.actions.original ? '<button class="act quiet" id="original" type="button">Show PokerNow’s own table</button>' : ''}${this.actions.report ? '<button class="act quiet" id="report" type="button">Report a problem</button>' : ''}</div>`;
     const on = <T extends Element>(id: string, type: string, act: (element: T) => void): void => { const element = this.root.querySelector<T & HTMLElement>(`#${id}`)!; element.addEventListener(type, () => act(element)); };
     on('mute', 'click', (element: Element) => { this.set({ muted: !this.prefs.muted }); (element as HTMLElement).blur(); }); on('tune', 'click', () => this.toggle(!this.wrap.classList.contains('open')));
     for (const id of ['sound', 'ambience'] as const) on<HTMLInputElement>(id, 'input', (element) => this.set({ [id]: Number(element.value), ...(Number(element.value) > 0 ? { muted: false } : {}) }));
     for (const id of ['show', 'sway', 'hint'] as const) on<HTMLInputElement>(id, 'change', (element) => this.set({ [id]: element.checked }));
     on<HTMLSelectElement>('quality', 'change', (element) => this.set({ quality: element.value as Preferences['quality'] })); on('straighten', 'click', () => { this.actions.straighten(); this.toggle(false); });
+    if (this.actions.original) on('original', 'click', () => { this.toggle(false); this.actions.original?.(); });
     if (this.actions.report) on('report', 'click', () => { this.actions.report?.(); this.toggle(false); });
     // Letters typed into the list or arrows on a slider are for them, not for PokerNow's shortcuts. Buttons let keys through.
     for (const element of this.root.querySelectorAll('select,input')) for (const type of ['keydown', 'keyup', 'keypress']) element.addEventListener(type, (event) => { if ((event as KeyboardEvent).key !== 'Escape') event.stopPropagation(); });

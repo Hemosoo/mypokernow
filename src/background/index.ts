@@ -1,7 +1,8 @@
-// No popup or game-page settings controls. The action opens a full extension tab.
-chrome.action.onClicked.addListener(() => {
-  void chrome.tabs.create({url: chrome.runtime.getURL('index.html')});
-});
+import { openStudio } from './studio';
+// No popup or game-page settings controls. The action opens the studio in a tab, or goes to the one that is open.
+chrome.action.onClicked.addListener(() => { void openStudio(); });
+// The first time only: someone who has just added it should not have to go looking. Updates open nothing.
+chrome.runtime.onInstalled?.addListener(({ reason }) => { if (reason === 'install') void openStudio(); });
 
 // Content scripts use the host page's IndexedDB origin. Serve bounded image data
 // from the extension origin rather than looking for studio assets on PokerNow.
@@ -11,6 +12,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   void respondToAsset(message).then(sendResponse);
   return true; // Keep the MV3 message channel alive during the IndexedDB read.
 });
+
+import { watchPower } from './power';
+watchPower();
 
 import { recordRuntimeStatus, inspectConnectedTabs } from './diagnostics';
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {

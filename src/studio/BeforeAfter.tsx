@@ -23,9 +23,9 @@ export interface CompareSource {
 export const COMPARE_CHAPTERS: readonly CompareChapter[] = [
   { label: 'Deal', frame: 32, text: 'The puppy trots to the deck and paws each card out to its player.' },
   { label: 'Flop', frame: 289, text: 'It noses the flop onto the felt, paws the cards apart and watches them turn.' },
-  { label: 'Turn', frame: 552, text: 'It fetches the turn card in its mouth and drops it into place.' },
-  { label: 'River', frame: 718, text: 'It slides the river along the felt with a paw and flicks it over.' },
-  { label: 'Win', frame: 923, text: 'The pot slides to the winner as chips, and the puppy celebrates.' },
+  { label: 'Turn', frame: 479, text: 'It fetches the turn card in its mouth and drops it into place.' },
+  { label: 'River', frame: 629, text: 'It slides the river along the felt with a paw and flicks it over.' },
+  { label: 'Win', frame: 867, text: 'The pot slides to the winner as chips, and the puppy celebrates.' },
 ];
 const ILLUSTRATION: CompareSource = { source: 'replica', plain: './media/compare-plain.webm', themed: './media/compare-puppy.webm', plainPoster: './media/compare-plain.webp',
   themedPoster: './media/compare-puppy.webp', themeName: 'Puppy', chapters: COMPARE_CHAPTERS };

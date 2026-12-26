@@ -148,7 +148,7 @@ class SalonScene implements Salon {
     this.draw(0.016);
     this.plates.show();
     this.hint = new Hint(this.options.document, { hold: () => this.take(), release: (held) => this.letGo(held), dismiss: () => this.prefer({ ...this.prefs, hint: false }) });
-    this.menu = new Menu(this.options.document, this.prefs, { change: (next) => this.prefer(next), straighten: () => this.head?.reset(), tier: () => this.tier.name, ...(this.options.onReport ? { report: this.options.onReport } : {}) });
+    this.menu = new Menu(this.options.document, this.prefs, { change: (next) => this.prefer(next), straighten: () => this.head?.reset(), tier: () => this.tier.name, ...(this.options.onReport ? { report: this.options.onReport } : {}), ...(this.options.onOriginal ? { original: this.options.onOriginal } : {}) });
     this.options.onReady();
     if (!this.options.document.hidden) this.run();
   }
@@ -163,6 +163,7 @@ class SalonScene implements Salon {
   /** Set when you put your cards down yourself; the next hand comes up again. */
   private lowered = false;
   table(state: TableState | undefined): void { this.state = state; const before = this.director?.view; this.director?.read(state); this.plates?.read(); this.attendTable(before); }
+  hurry(): void { this.director?.show.hurry(); }
   /** Match people and viewpoint to the latest reading. Changing seats is a cut: the room fades back in from the new one. */
   private attendTable(before: View | undefined): void {
     const view = this.director?.view; if (!view) return; const standing = view.spectator && view.sitters.has(0);

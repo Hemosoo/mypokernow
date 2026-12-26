@@ -76,6 +76,8 @@ export interface AnimationHandle {
   unhold?(): void;
   cancel(): void;
   finish(): void;
+  /** Play what is left within this many milliseconds. */
+  hurry?(ms: number): void;
 }
 
 export interface PlayOptions {

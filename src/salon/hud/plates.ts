@@ -1,3 +1,4 @@
+import { CONTROLS_SELECTOR } from '../../adapter/pokernow/selectors';
 import { Vector3, type PerspectiveCamera } from 'three';
 import { positionOf } from '../game/seating';
 import type { View } from '../game/view';
@@ -49,6 +50,7 @@ export class Plates {
   private span = { left: 0, right: 0 };
   /** When the page was last measured; the first frame always does, before it places anything. */
   private measured = Number.NEGATIVE_INFINITY;
+  private buttons = 0;
   private readonly sizes = new Map<number, Size>();
   /** Where each plate lies on the table, once it has been given a place; it moves only when there is a reason, and then slides. */
   private readonly homes = new Map<number, { at: Vector3; to: Vector3; seen: { x: number; y: number }; scale: number; /** The side its cards are shown on: 1 right, -1 left. */ inward: 1 | -1 }>();
@@ -121,6 +123,7 @@ export class Plates {
     }
     return found;
   }
+  private onControl({ x, y }: { x: number; y: number }): boolean { const { w, h } = this.own; return this.controls.some((box) => x + w / 2 > box.left && x - w / 2 < box.right && y > box.top && y - h < box.bottom); }
   /** Your own plate never moves with your head: it takes the first free place along the foot of the window, clear of your cards. */
   private mine(height: number): [number, number] {
     const size = this.own, { left, right } = this.span, places: [number, number][] = [[0.57, 10], [0.5, 10], [0.64, 10], [0.36, 10], [0.57, 118], [0.5, 170], [0.84, 130], [0.3, 150]].map(([x, up]) => [left + (right - left) * x!, height - up!]);
@@ -204,6 +207,8 @@ export class Plates {
 
   /** `turned`: which way you have turned your head from the table, 1 right and -1 left, if further than eyes wander. */
   update(view: View | undefined, camera: PerspectiveCamera, rest: PerspectiveCamera, width: number, height: number, now: number, turned: -1 | 0 | 1 = 0): void {
+    // Your turn: the buttons are measured in the frame they appear in, so that no plate lies on one while you go for it.
+    const buttons = this.document.querySelectorAll(`${CONTROLS_SELECTOR} button`).length; if (buttons !== this.buttons) { this.buttons = buttons; this.measured = Number.NEGATIVE_INFINITY; }
     if (now - this.measured > 0.4) {
       this.measured = now;
       const seats = this.document.querySelector('.table .seats') ?? this.document.querySelector('.table'), rect = seats?.getBoundingClientRect(); if (rect) this.origin = { x: rect.left, y: rect.top };
@@ -246,7 +251,7 @@ export class Plates {
       const spot = this.spots.get(plate.chair) ?? { side: plate.side, x: plate.x, y: plate.y, aside: { x: 0, y: 0 }, late: { x: 0, y: 0 }, scale: plate.scale, seen: 1 }, slot = slots.get(plate.chair); this.spots.set(plate.chair, spot);
       if (spot.side !== plate.side) { spot.seen = Math.max(0, spot.seen - dt / GONE); if (!spot.seen) { spot.side = plate.side; spot.aside = { x: 0, y: 0 }; spot.late = { x: 0, y: 0 }; if (slot) Object.assign(spot, slot); } }
       if (spot.side) { if (slot) { spot.x += (slot.x - spot.x) * ease; spot.y += (slot.y - spot.y) * ease; spot.scale += (slot.scale - spot.scale) * ease; } }
-      else if (plate.yours) { spot.x += (plate.x - spot.x) * ease; spot.y += (plate.y - spot.y) * ease; }
+      else if (plate.yours) { const at = this.onControl(spot) ? 1 : ease; spot.x += (plate.x - spot.x) * at; spot.y += (plate.y - spot.y) * at; }
       else { went = Math.max(went, Math.hypot(plate.x - spot.x, plate.y - spot.y)); spot.x = plate.x; spot.y = plate.y; spot.scale = spot.seen ? spot.scale + (plate.scale - spot.scale) * ease : plate.scale; }
     }
     // Where two would touch, or one would lie on a control of the page, they make a little room, and stay in the order they have when you look straight ahead.

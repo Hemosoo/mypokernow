@@ -1,6 +1,6 @@
 import { inspectLayout, type ObservedLayout } from '../adapter/pokernow/diagnostics';
 import { Runtime, type RuntimeState } from '../runtime';
-import { loadLibrary, subscribeLibrary } from '../storage/library';
+import { loadLibrary, saveLibrary, subscribeLibrary } from '../storage/library';
 import { resolveThemeAssets } from '../storage/assets';
 import type { RuntimeStatus } from '../storage/diagnostics';
 import { fallbackTheme } from '../themes/defaults';
@@ -45,19 +45,31 @@ function report(): void {
   try { void chrome.runtime.sendMessage({ type: 'pnc.report.open' }).catch(() => {}); }
   catch { clearNotice(); clearNotice = showNotice(document, 'The extension was updated while this table was open. Refresh the page, then try again.'); }
 }
-const runtime = new Runtime({ document, fontBase, onStatus: publish, loadCompanion, loadSalon, salonAssets, salonPreferences: roomPreferences, onReport: report, onSalon: (state, reason) => {
+/** PokerNow's own table, from inside the room. The studio and the keyboard shortcut do the same through the same setting. */
+function original(): void {
+  void loadLibrary().then((current) => saveLibrary({ ...current, settings: { ...current.settings, enabled: false } })).catch(() => { runtime.configure(undefined, library?.settings); });
+}
+/** A theme that has stepped back by itself says so once, unless there is no table to say it about. */
+function stoodAside(why: 'unknown' | 'faults' | undefined): void {
+  clearNotice(); salonWarning = ''; if (!why) return;
+  noteProblem('The theme stepped back.', why === 'faults' ? 'It kept failing on this page.' : 'The table on this page is not one it knows.');
+  publish(why === 'faults' ? 'error' : 'unsupported', why === 'faults' ? 'Something kept going wrong, so PokerNow’s own table is showing. Reload the page to try again.' : 'No table this version knows is on the page, so PokerNow’s own look is showing.');
+  if (why === 'faults' || document.querySelector('.table')) clearNotice = showNotice(document, why === 'faults' ? 'Your theme kept running into trouble here, so this is PokerNow’s own table. Reload the page to try again.' : 'PokerNow’s table has changed in a way this version does not know yet, so your theme has stepped back. The game itself is not affected.');
+}
+const runtime: Runtime = new Runtime({ document, fontBase, onStatus: publish, loadCompanion, loadSalon, salonAssets, salonPreferences: roomPreferences, onReport: report, onOriginal: original, onStandAside: stoodAside, onSalon: (state, reason) => {
   if (state === 'off') return; if (state === 'failed') noteProblem('The Salon could not open.', reason); clearNotice(); salonWarning = state === 'failed' ? salonNotice(reason ?? '') : '';
   if (salonWarning) clearNotice = showNotice(document, salonWarning);
 } });
 
 async function applyLibrary(next: Library): Promise<void> {
-  const currentRevision = ++revision;
+  const currentRevision = ++revision, wasOn = library?.settings.enabled;
   library = next;
   imageWarning = '';
   if (stopped || suspended) return;
   if (!next.settings.enabled) {
     clearNotice(); salonWarning = ''; runtime.configure(undefined, next.settings);
-    publish('disabled', 'Customization is switched off in the extension studio.');
+    publish('disabled', 'Customization is switched off.');
+    if (wasOn && !document.hidden) clearNotice = showNotice(document, 'This is PokerNow’s own table. To bring your theme back, use the same shortcut again, or the switch in the studio: click the extension’s icon.', 8);
     return;
   }
   const selected = next.themes.find((candidate) => candidate.id === next.settings.activeThemeId) ?? fallbackTheme(next.themes);

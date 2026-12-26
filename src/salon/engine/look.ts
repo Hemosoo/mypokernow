@@ -1,20 +1,9 @@
+import { covers } from '../../adapter/pokernow/covers';
 import type { Head } from './head';
 
 /** The page's own controls: while the cursor is on one, the view holds still and the Salon ignores the press. */
 const CONTROL = 'button,a,input,select,textarea,label,summary,[role="button"],[role="dialog"],[role="slider"],[contenteditable="true"],[data-pnc-salon-control],.table-player-infos-ctn';
 let looked: { at: EventTarget; covered: boolean } | undefined;
-/**
- * Something PokerNow has drawn over the table (its options, the ledger, the chat) is not the room, even between its buttons.
- * The page's bare containers, which only hold the table or show nothing themselves, are.
- */
-export function covers(target: Element): boolean {
-  const table = target.ownerDocument.querySelector('.table'), view = target.ownerDocument.defaultView; if (!table || !view || table.contains(target)) return false;
-  for (let node: Element | null = target; node && !node.contains(table); node = node.parentElement) {
-    const { backgroundColor, backgroundImage } = view.getComputedStyle(node), alpha = /^rgba\(.*[,/]\s*([\d.]+)\)$/.exec(backgroundColor);
-    if ((backgroundImage && backgroundImage !== 'none') || (backgroundColor && backgroundColor !== 'transparent' && (alpha ? Number(alpha[1]) > 0.04 : true))) return true;
-  }
-  return false;
-}
 const isControl = (event: Event): boolean => {
   if (event.composedPath().some((node) => node instanceof Element && node.matches(CONTROL))) return true; const { target } = event; if (!(target instanceof Element)) return false;
   // The answer only changes with what is under the cursor; a press always looks again.

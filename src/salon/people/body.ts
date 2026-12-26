@@ -7,7 +7,7 @@ const smoothing = (t: number): number => { const x = Math.min(1, Math.max(0, t))
 const clamp = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value));
 const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), v4 = new Vector3(), v5 = new Vector3(), q1 = new Quaternion(), q2 = new Quaternion(), q3 = new Quaternion(), m1 = new Matrix4();
 /** How a bow is shared from the hips up: anybody leaning over a table folds at the hips first. */
-const SPINE = [['Pelvis', 0.5], ['Spine', 0.2], ['Spine1', 0.16], ['Spine2', 0.14]] as const, THIGHS = ['L_Thigh', 'R_Thigh'] as const;
+const SPINE = [['Pelvis', 0.5], ['Spine', 0.2], ['Spine1', 0.16], ['Spine2', 0.14]] as const, SHOULDERS = ['L_Clavicle', 'R_Clavicle'] as const, THIGHS = ['L_Thigh', 'R_Thigh'] as const;
 const Z = new Vector3(0, 0, 1), UP = new Vector3(0, 1, 0), DOWN = new Vector3(0, -1, 0);
 
 /** Where a hand should be. Fingers point along `along`, the palm faces `palm`; both are world directions. */
@@ -102,6 +102,7 @@ export class Body {
     const { pose, hips } = this.performer;
     this.driven.forEach((bone, index) => { bone?.quaternion.copy(pose[index]!); });
     const pelvis = this.driven[0]; if (pelvis) pelvis.position.set(this.inPlace ? 0 : hips.x, (hips.y > 0.75 ? hips.y * this.legs : hips.y) + (hips.y > 0.75 ? 0 : this.lift), this.inPlace ? 0 : hips.z);
+    for (const name of SHOULDERS) { const bone = this.bones.get(name); if (bone) bone.position.copy(this.seat('', bone)); }
     this.root.updateWorldMatrix(true, true);
     const need = this.strain(), most = Math.max(need.L, need.R); this.ease(this.bow, this.lean + most * this.stoop, dt); this.ease(this.swing, (need.R - need.L) * this.twist, dt);
     if (Math.abs(this.bow.at) > 0.002 || Math.abs(this.swing.at) > 0.002) {
@@ -151,7 +152,12 @@ export class Body {
     const wide = Math.max(0, Math.abs(yaw) - 0.12) * Math.sign(yaw), k = 1 - Math.exp(-3.4 * dt), quick = 1 - Math.exp(-14 * dt);
     this.lookYaw += (wide * this.attention - this.lookYaw) * k; this.lookPitch += (pitch * this.attention * 0.8 - this.lookPitch) * k;
     this.eyeYaw += (clamp(yaw - this.lookYaw, -0.5, 0.5) - this.eyeYaw) * quick; this.eyePitch += (clamp(pitch - this.lookPitch, -0.3, 0.25) - this.eyePitch) * quick;
-    if (Math.abs(this.lookYaw) + Math.abs(this.lookPitch) > 1e-4) for (const [bone, share] of [[neck, 0.42], [head, 0.58]] as const) this.turn(bone, this.lookYaw * share, this.lookPitch * share);
+    if (Math.abs(this.lookYaw) + Math.abs(this.lookPitch) > 1e-4) {
+      // In these skeletons the shoulders hang from the neck: left alone, both arms would swing round with a turned head.
+      const shoulders = SHOULDERS.flatMap((name) => { const bone = this.bones.get(name); return bone ? [{ bone, at: bone.getWorldPosition(new Vector3()), way: bone.getWorldQuaternion(new Quaternion()) }] : []; });
+      for (const [bone, share] of [[neck, 0.42], [head, 0.58]] as const) this.turn(bone, this.lookYaw * share, this.lookPitch * share);
+      for (const { bone, at, way } of shoulders) { bone.position.copy(bone.parent!.worldToLocal(at)); this.setWorld(bone, way); }
+    }
     // Small, quick saccades: nobody holds their eyes perfectly still.
     const jitter = Math.floor(this.time * 1.7), sx = (Math.sin(jitter * 12.9898) * 0.5) * 0.05, sy = Math.sin(jitter * 78.233) * 0.02;
     for (const { bone, rest } of this.eyes) { bone.quaternion.copy(rest); bone.updateWorldMatrix(true, false); this.turn(bone, this.eyeYaw + sx, this.eyePitch + sy); }

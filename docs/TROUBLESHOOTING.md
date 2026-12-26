@@ -1,40 +1,37 @@
-# Customization does not appear
+# If nothing changes on PokerNow
 
 Still stuck after this page? **Report a problem** in the studio writes the details for you.
 
-Version 0.1.1 fixes confirmed application failures; it does not certify current live PokerNow markup.
+## The usual three
 
-## Reload the updated extension
+1. **Refresh the PokerNow tab.** A game that was open before the extension was added or updated needs it once.
+2. **Look at the extension's icon.** If it says *off*, press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> on the game, or switch **PokerNow** on in the studio.
+3. **Settings → Check PokerNow connection** in the studio says what it found on the page.
 
-1. Open `chrome://extensions`, locate PokerNow Customizer, and click its reload icon. Confirm version **0.1.1**.
-2. Refresh the PokerNow game tab and the studio tab. Content scripts already running before an extension reload must be refreshed.
-3. Open the studio from the **extension toolbar icon**. Its header should say **Extension studio**.
-4. Enable customization, change the felt color, and wait for **All changes saved**. Table appearance no longer requires a complete hand or a recognized flop.
-5. Open **Settings → Check PokerNow connection**.
+Open the studio from the extension's icon. A page opened with `npm run dev` is only a preview, with settings of its own; it does not change the installed extension. Export and import a theme to move a look between the two.
 
-The `npm run dev` page is a browser preview. Its header says **Browser preview · changes stay here**. It does not write the installed extension's configuration. Export/import a theme to transfer a look between those separate browser origins.
+## What the connection check says
 
-## Read the connection result
-
-| Result | Meaning / next action |
+| Result | What to do |
 | --- | --- |
-| No content script responded | Refresh the game after installing/reloading. Confirm this is a PokerNow game URL and Chrome allows the extension on that site. |
-| Disabled | Enable customization in the extension studio. |
-| No supported table element | The content script runs, but the page markup needs an adapter update. Report the displayed status and structural counts. |
-| Table appearance active, board/cards unsupported | Colors can apply independently. Animations are skipped until recognizable visible card geometry and identities are available. Report the displayed status/counts. |
-| Connected | A supported visual snapshot is readable. New card events are monitored; cards already present on attachment intentionally do not replay. |
-| Uploaded image could not load | Colors and other effects continue with a built-in back. Re-upload the image in the extension studio. |
-| Saved settings could not be loaded | Use the explicit Restore local defaults recovery action in the studio. Invalid saved data is not overwritten automatically. |
+| No content script responded | Refresh the game. Check that it is a PokerNow game page and that Chrome allows the extension on it: right-click the icon, *This can read and change site data*. |
+| Disabled | Switch **PokerNow** on in the studio, or press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>. |
+| No supported table element | PokerNow may have changed its page. Please report it: the report carries what is needed to fix it. |
+| Table appearance active, board or cards unsupported | The colours apply and effects wait until the cards can be read. Please report it if it stays that way. |
+| Connected | All is well. Cards that were on the table when the page opened are not played again; the next ones are. |
+| Uploaded image could not load | Everything else carries on with a card back of ours. Choose the picture again in the studio. |
+| Saved settings could not be loaded | Use **Restore local defaults** in the studio. Nothing is overwritten until you do. |
 
-Diagnostics contain status and counts of rendered table/seat/board/card nodes. They omit card identities, player names, game IDs and game URLs. They are shown in the studio, and added to a report only when its author sends one (see *Reports* in the README).
+The check keeps only a status and the number of tables, seats and cards found: no cards, names or addresses.
 
-## Confirmed fixes in 0.1.1
+## The theme took itself off
 
-- The old content runtime applied every theme only after obtaining a complete supported poker snapshot. Missing board markup, an empty table, partial cards, or unreadable identity silently prevented even felt colors. Static appearance now has an independent observation path.
-- A failed uploaded image previously prevented adapter startup. It now falls back locally and reports the missing asset while other customization continues.
-- Native styles can include `!important`; appearance overrides now use reversible property leases with matching priority.
-- Nested table aliases, card containers and inner faces are deduplicated. Empty seat placeholders no longer count as participating players. Unknown visible faces are preserved rather than replaced with guessed backs.
-- Studio preset previews no longer race a fixed 80 ms timer against asset loading.
-- Responsive preview CSS no longer silently overrides the board-spacing control.
+It does that when it cannot find the table, or when something keeps going wrong, so that you can play on. Refresh the page to try again. If it happens again, report it and play on PokerNow's own table meanwhile.
 
-These fixes are covered by local regression tests, including the actual content-script entry applying, updating and restoring a theme with incomplete table markup and a missing uploaded asset. Browser paint and the user's actual live page still require verification; see `COMPATIBILITY_REPORT.md`.
+## The Salon shows a flat table
+
+The room needs 3D graphics. In Chrome, open **Settings → System**, switch on *Use graphics acceleration when available* and restart Chrome. If the room is slow, choose *Low* under **Graphics** in its menu or on the studio's **Room** page.
+
+## PokerNow asks whether you are human
+
+That question is PokerNow's own. Answer it yourself, and the game carries on. The extension never answers it and never presses anything for you.

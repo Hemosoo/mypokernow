@@ -4,7 +4,8 @@ import { builtInTheme, isBuiltIn } from '../themes/defaults';
 import type { StudioMode, Theme } from '../types';
 import type { Studio } from './studio-types';
 import { playable, ThemeThumb, useHoverPlay } from './ThemeThumb';
-import { Icon } from './ui';
+import { Icon, Kbd } from './ui';
+import { UNOFFICIAL } from '../version';
 
 /**
  * The studio has two ways in. "Just pick a theme" is a single page of ready-made
@@ -35,7 +36,8 @@ export function Welcome({ studio, onChoose }: { studio: Studio; onChoose: (mode:
           <small>The full studio: cards, felt, effects, wins and the companion, on a live preview table.</small>
         </button>
       </div>
-      <p className="welcome-note">You can switch at any time.</p>
+      <p className="welcome-note">You can switch at any time. Everything stays on this computer: no account, no tracking.</p>
+      <p className="welcome-note">{UNOFFICIAL}</p>
     </div>
   </div>;
 }
@@ -63,6 +65,7 @@ export function SimpleHome({ studio }: { studio: Studio }) {
       <section className="simple-hero">
         <h1>Pick your table</h1>
         <p>{extensionContext ? 'One click and it’s on every PokerNow table you open.' : 'One click to choose. Open this from the extension’s toolbar icon to use it on PokerNow.'} Change it whenever you like.</p>
+        {extensionContext && <p className="simple-tip">A game you already had open needs one refresh. <Kbd>Alt</Kbd> <Kbd>Shift</Kbd> <Kbd>P</Kbd> goes between your theme and PokerNow’s own table.</p>}
       </section>
       <div className="simple-grid">
         {[...builtIn, ...own].map((item) => <SimpleCard key={item.id} item={item} studio={studio} active={item.id === theme.id} own={!isBuiltIn(item.id)} />)}
@@ -70,7 +73,7 @@ export function SimpleHome({ studio }: { studio: Studio }) {
           <Icon name="upload" size={24} /><b>Import a theme</b><small>One a friend exported, or one an AI assistant wrote for you.</small>
         </button>
       </div>
-      <p className="fine-print"><Icon name="check" size={15} />Only the look of the table changes. The game, the cards and PokerNow’s buttons never do.</p>
+      <p className="fine-print"><Icon name="check" size={15} />Only the look of the table changes. The game, the cards and what PokerNow’s buttons do never change. {UNOFFICIAL}</p>
     </main>
   </div>;
 }

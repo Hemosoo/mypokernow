@@ -1,9 +1,9 @@
 {
   "name": "pokernow-customizer",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
-  "description": "Local presentation and cinematic card animation studio for PokerNow",
+  "description": "Unofficial themes, 3D rooms and card animations for PokerNow tables",
   "license": "MIT",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
@@ -14,7 +14,10 @@
     "preview": "vite preview --host 127.0.0.1",
     "test:browser": "node scripts/browser-test.mjs",
     "test:salon": "node scripts/salon-test.mjs",
-    "test:extension": "node scripts/extension-test.mjs"
+    "test:extension": "node scripts/extension-test.mjs",
+    "test:safety": "node scripts/safety-test.mjs",
+    "test:soak": "node scripts/soak-test.mjs",
+    "package": "npm run build && node scripts/package.mjs"
   },
   "dependencies": {
     "react": "19.1.0",
@@ -27,15 +30,12 @@
     "@types/react": "19.1.0",
     "@types/react-dom": "19.1.1",
     "@types/three": "0.186.0",
-    "autoprefixer": "10.4.21",
     "esbuild": "0.25.2",
     "jsdom": "16.7.0",
-    "postcss": "8.5.3",
-    "tailwindcss": "3.4.17",
     "typescript": "5.8.3",
-    "vite": "6.2.5"
+    "vite": "6.4.6"
   },
   "overrides": {
-    "form-data": "3.0.3"
+    "form-data": "3.0.5"
   }
 }
