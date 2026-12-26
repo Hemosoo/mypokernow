@@ -39,6 +39,8 @@ const CHECKS = {
   results: { width: 1440, height: 776, players: 9, you: true, run: 'results()', check: (seen) => assert.deepEqual(seen, {
     hint: { shown: true, over: 0, held: false, after: true }, showdown: { instant: false, early: false, soon: true, lit: true, figure: true }, after: { acted: [], cards: 0, moving: true, seen: '1' }, alone: { went: ['fold', 'push'], first: true, soon: true, shows: 0, cards: 0, seen: '1' },
   }, 'Who has won shows when the hands are open, folded hands are shown beside a name, and an uncalled winner gives up their cards while the pot comes') },
+  // Measured to the last joint of the nearest finger, which is behind the cards.
+  grip: { players: 6, you: true, run: 'grip()', check: (found) => { assert.equal(Object.keys(found).length, 6); for (const [when, { left, right, up, down }] of Object.entries(found)) { assert.ok(left <= 65 && right <= 65, `Your cards are in your hands whenever they are off the cloth (${when}: ${left} and ${right} mm away)`); assert.ok(up <= 700 && down <= 450, `They are up and down again quickly (${when}: ${up} and ${down} ms)`); } } },
   board: { players: 10, you: false, run: 'heads(false)', check: ({ covered, looked }) => assert.ok(looked > 100 && !covered, `The board is never covered: ${covered} of ${looked}`) },
   boards: { players: 10, you: false, run: 'heads(true)', check: ({ covered, looked }) => assert.ok(looked > 100 && !covered, `Two boards are never covered: ${covered} of ${looked}`) },
 };

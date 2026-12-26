@@ -4,6 +4,8 @@ import { swap } from '../world/surfaces';
 import { FACE, paintBack, paintFace } from './faces';
 
 /** Half as big again as life, like the table they lie on, so the board reads from your chair. */
+/** Bringing cards up off the cloth, 0 to 1: how far they have turned towards you, and how far they have come. */
+export const rising = (amount: number): { turn: number; up: number } => ({ turn: Math.min(1, Math.max(0, amount * 1.08)), up: amount * amount * (3 - 2 * amount) });
 export const CARD = { width: 0.094, height: 0.1315, thickness: 0.00055 } as const;
 /** What must stay sharp however coarsely the rest of the room is being drawn; see engine/post.ts. */
 export const CRISP = 1;
@@ -131,7 +133,7 @@ export class Card {
   /** Bring the card up off the cloth into your hands: 0 is where it lies, 1 is `held`. The near edge leads. */
   raise(amount: number, held: Pose): void {
     if (amount < 0.001) { if (this.raised) { this.raised = false; this.curl.x = this.curl.y = this.glow = 0; this.mesh.position.copy(this.home.position); this.mesh.quaternion.copy(this.home.rotation); } return; }
-    this.raised = true; const turn = Math.min(1, Math.max(0, amount * 1.08)), up = amount * amount * (3 - 2 * amount);
+    this.raised = true; const { turn, up } = rising(amount);
     this.mesh.position.lerpVectors(this.home.position, held.position, up); this.mesh.position.y += Math.sin(turn * Math.PI) * 0.022; this.mesh.quaternion.slerpQuaternions(this.home.rotation, held.rotation, turn);
     this.curl.x = 0.2; this.curl.y = -Math.sin(turn * Math.PI) * 0.75 - amount * 0.1; this.glow = amount * 0.3;
   }

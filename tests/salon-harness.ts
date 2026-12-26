@@ -167,4 +167,17 @@ async function results(): Promise<Record<string, unknown>> {
   return seen;
 }
 
-page.__roomChecks = { deck, folds, chips, plates, away, heads, results };
+/** Your cards picked up and put down, at leisure and in a hurry: how far, in millimetres, each hand's nearest finger is from them while they are off the cloth, and how long it takes. */
+async function grip(): Promise<Record<string, { left: number; right: number; up: number; down: number }>> {
+  calm(); hands(); const { crowd, director } = room(), found: Record<string, { left: number; right: number; up: number; down: number }> = {}, at = new Vector3(), top = crowd.manifest.table.top, you: Any = scene().seats.find((seat: Any) => seat.you);
+  const near = (side: 'L' | 'R'): number => Math.min(...['12', '22', '32', '42', '02'].flatMap((joint) => director.hero().map(({ mesh }: Any) => { mesh.updateWorldMatrix(true, false); mesh.worldToLocal(crowd.you.body.bones.get(`${side}_Finger${joint}`).getWorldPosition(at)); return Math.hypot(Math.max(0, Math.abs(at.x) - 0.047), Math.max(0, Math.abs(at.y) - 0.0658), at.z); })));
+  for (const cards of [2, 4]) {
+    await tell(() => { replica().scenario.clear(); hands(); you.cards = ['Ah', 'Jh', 'Td', '9c'].slice(0, cards).map(up); }); await run(9);
+    for (const [name, held] of [['look', 1.2], ['glance', 0.4], ['flick', 0.25]] as const) {
+      const seen = { left: 0, right: 0, up: 0, down: 0 }, watch = (): void => { if (!director.hero().some(({ mesh }: Any) => mesh.position.y > top + 0.012)) return; seen.left = Math.max(seen.left, Math.round(near('L') * 1000)); seen.right = Math.max(seen.right, Math.round(near('R') * 1000)); };
+      room().peeking = true; await run(held, (frame) => { watch(); if (!seen.up && room().peel > 0.95) seen.up = Math.round((frame + 1) / 0.06); }, 60); room().peeking = false; await run(1.5, (frame) => { watch(); if (!seen.down && room().peel < 0.03) seen.down = Math.round((frame + 1) / 0.06); }, 60); found[`${name} at ${cards}`] = seen;
+    }
+  } return found;
+}
+
+page.__roomChecks = { deck, folds, chips, plates, away, heads, results, grip };

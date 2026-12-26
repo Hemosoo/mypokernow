@@ -66,7 +66,9 @@ async function captureRoom({ key, theme }) {
   const press = (type) => `window.dispatchEvent(new KeyboardEvent('${type}', { code: 'Backquote' }))`;
   await shoot(1.7, press('keydown'));
   await shoot(0.6, press('keyup'));
-  await shoot(2.9, () => { const { scenario } = globalThis.__pncReplica; scenario.state.pot = 180; scenario.state.board = ['Kh', '7h', 'Qd'].map((value) => ({ value, flipped: true })); scenario.render(); });
+  // Three of them bet, so the dealer has something to sweep in.
+  await shoot(1.5, () => { const { scenario } = globalThis.__pncReplica; for (const seat of scenario.state.seats) if (['Riley', 'Sam', 'Casey'].includes(seat.name)) seat.bet = 60; scenario.render(); });
+  await shoot(4.4, () => { const { scenario } = globalThis.__pncReplica; for (const seat of scenario.state.seats) if (seat.bet) { seat.stack -= seat.bet; seat.bet = undefined; } scenario.state.pot = 180; scenario.state.board = ['Kh', '7h', 'Qd'].map((value) => ({ value, flipped: true })); scenario.render(); });
   await shoot(1.5, () => { const { scenario } = globalThis.__pncReplica; scenario.state.seats[0].bet = 140; scenario.render(); });
   await page.close();
   encode(dir, key);

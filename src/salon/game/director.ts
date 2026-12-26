@@ -199,6 +199,10 @@ export class Director {
     const cards = this.hero(), wide = CARD.width / 2, high = CARD.height / 2; if (!cards.length || this.showing || cards.some((card) => !card.mesh.visible || card.mesh.position.y > this.top + 0.02)) return [];
     return cards.flatMap((_, index) => { const { x, z, turn } = this.holeAt(0, index, cards.length), c = Math.cos(turn), s = Math.sin(turn); return [[-wide, -high], [wide, -high], [wide, high], [-wide, high]].map(([dx, dz]) => new Vector3(x + dx! * c + dz! * s, this.top, z - dx! * s + dz! * c)); });
   }
+  /** The middle of your cards on the cloth, and how far to each side the outer ones lie. */
+  heroSpot(): { x: number; z: number; half: number } | undefined {
+    const count = this.hero().length; if (!count) return undefined; const first = this.holeAt(0, 0, count), last = this.holeAt(0, count - 1, count); return { x: (first.x + last.x) / 2, z: (first.z + last.z) / 2, half: Math.abs(last.x - first.x) / 2 };
+  }
   /** The corners of the mat a hand of this size lies on once it is open. */
   shownGround(chair: number, count: number): Vector3[] { const { x, z, wide, high } = shownArea(this.seat(chair), chair, count, CARD), side = wide / 2 + MAT.margin, far = high / 2 + MAT.margin; return [[-side, -far], [side, -far], [-side, far + MAT.strip], [side, far + MAT.strip]].map(([dx, dz]) => new Vector3(x + dx!, this.top, z + dz!)); }
   /** And of your own cards. */

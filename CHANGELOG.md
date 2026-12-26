@@ -10,6 +10,7 @@ Getting ready for people who have never seen it before.
 - Scrolling the chat no longer stops an effect half way.
 - While one of PokerNow's own windows is open over the table, nothing is drawn over it.
 - The Salon: your name plate no longer lies over a button for a moment when your turn begins.
+- The Salon: you take hold of your cards before you lift them, and let go once they are back on the cloth. They used to rise by themselves, with your hands following.
 - The Salon: when somebody looks to the side, only their head turns. Their arms used to swing along, sometimes into their own chips.
 
 **Getting out is easy**

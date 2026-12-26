@@ -10,7 +10,7 @@ import { COCK, FOLLOW, GRAB, pushing, throwing, TILT, wielding, type FoldStyle, 
 import { arrives, NUDGE, pushed, swept, type Clearing, type Collection, type Delivery, type Point } from '../game/slide';
 import { smooth } from '../game/show';
 import type { View } from '../game/view';
-import { CARD, type Pose } from '../props/cards';
+import { CARD, rising, type Pose } from '../props/cards';
 import { clearanceAt } from '../world/table';
 import { grip, HANDS, type Body, type Grip } from './body';
 import { openClips, type Clip, type PeopleManifest } from './motion';
@@ -18,9 +18,9 @@ import { dress } from './wardrobe';
 
 /** How people sit. The library's `relaxed` is left out: it lays an arm across the table, through its owner's chips. */
 const BASE = ['neutral', 'neutral2', 'waiting'] as const, ASIDES = ['look', 'face', 'scratch', 'roll', 'thoughtful', 'shrug'] as const;
-/** Where your cards come up to when you look at them: low enough to leave the board in view. */
 /** How far apart cards sit when `count` of them are fanned in your hands. */
 export const fanned = (count: number): number => Math.min(0.074, 0.2 / Math.max(1, count - 1));
+/** Where your cards come up to when you look at them: low enough to leave the board in view. */
 export const HOLD = new Vector3(0.062, 0.89, 0.5);
 /** How far behind the rail the hips are, and how much the cushions add to the captured chair. */
 const SIT = { back: 0.335, lift: 0.045 };
@@ -65,7 +65,8 @@ export class Crowd implements Cast {
   private view: View | undefined;
   /** Your own arms: the same rig as everyone else, seen from inside. */
   private you: Guest | undefined;
-  private peeking = 0;
+  private reach = 0;
+  private lift = 0;
   /** Something everybody has just turned to look at. */
   private scene_: { at: Vector3; until: number } | undefined;
   private readonly wanted = new Map<number, string>();
@@ -81,7 +82,7 @@ export class Crowd implements Cast {
     const arms = await dress(this.assets, people, people.arms, this.size >= 1024 ? 2048 : 1024); if (this.disposed) return;
     // Your shoulders belong just behind your eyes, a little closer in than the others sit.
     this.toChair(0, arms, 0.215); arms.lift = SIT.lift + 0.01; arms.lean = 0.02; arms.stoop = 0.06; arms.twist = 0; arms.elastic = 0.75; arms.play(this.clips.get('neutral'), { loop: true, at: 2 }); for (const mesh of arms.meshes) mesh.castShadow = true;
-    arms.floor = this.floor; arms.care = 1; arms.left.weight = arms.right.weight = 1; arms.left.elbow = new Vector3(-0.7, -0.65, 0.2); arms.right.elbow = new Vector3(0.7, -0.65, 0.2); this.you = { name: 'you', face: -1, body: arms, state: 'seated', aside: 1e9, glance: 1e9, busy: 0 }; this.pose(this.you, 0);
+    arms.floor = this.floor; arms.care = 1; arms.left.weight = arms.right.weight = 1; arms.left.elbow = new Vector3(-0.7, -0.65, 0.2); arms.right.elbow = new Vector3(0.7, -0.65, 0.2); this.you = { name: 'you', face: -1, body: arms, state: 'seated', aside: 1e9, glance: 1e9, busy: 0 }; this.pose(this.you);
   }
 
   private readonly floor = (x: number, z: number): number => clearanceAt(this.manifest.table, x, z);
@@ -184,25 +185,30 @@ export class Crowd implements Cast {
   }
 
   /* ---- what they do ---- */
-  /** Your hands at rest on the cloth, and round your cards when you are looking at them. */
-  private pose(you: Guest, peek: number): void {
-    const { left, right } = this.mine, { top } = this.manifest.table, z = this.manifest.seats[0]!.z, p = smooth(peek), t = this.time, set = (hold: Grip, restAt: Vector3, restAlong: Vector3, restPalm: Vector3, at: Vector3, along: Vector3, palm: Vector3): void => { hold.at.lerpVectors(restAt, at, p); hold.at.y += Math.sin(p * Math.PI) * 0.012; hold.at.x += (hold === left ? -1 : 1) * Math.sin(p ** 1.9 * Math.PI) * 0.12; hold.at.addScaledVector(facing, -Math.sin(p ** 2.4 * Math.PI) * 0.055); hold.along.lerpVectors(restAlong, along, p).normalize(); hold.palm.lerpVectors(restPalm, palm, p).normalize(); hold.weight = 1; };
-    const breathe = Math.sin(t * 1.3) * 0.0012;
-    // The hands part, the cards come up between them, and they close.
-    // Fingers behind the cards, thumbs in front, wrists low and to the sides: all measured from the cards, which tilt to face your eyes.
-    const wide = this.fan;
-    const facing = this.facing.subVectors(this.eye, HOLD).setX(0).normalize(), up = this.above.set(0, facing.z, -facing.y), frame = (x: number, u: number, f: number): Vector3 => new Vector3(x, 0, 0).addScaledVector(up, u).addScaledVector(facing, f);
+  /**
+   * Your hands: at rest on the cloth, or round your cards. `reach` takes them from one to the
+   * other, `lift` is how far the cards have come up, and the grip is measured from the cards
+   * all the way, so they never leave the cloth, or come back to it, without being held.
+   */
+  private pose(you: Guest): void {
+    const { left, right } = this.mine, { top } = this.manifest.table, z = this.manifest.seats[0]!.z, p = smooth(this.reach), breathe = Math.sin(this.time * 1.3) * 0.0012, { turn, up } = rising(this.lift), { x, z: deep, half } = this.lying;
+    // The very path the cards take; see Card.raise.
+    const centre = new Vector3(x, top, deep).lerp(HOLD, up); centre.y += Math.sin(turn * Math.PI) * 0.022;
+    // Up: fingers behind the cards, thumbs in front, wrists low and to the sides, square to your eyes. On the cloth: palms down, fingertips on their backs.
+    const facing = this.facing.subVectors(this.eye, HOLD).setX(0).normalize(), above = this.above.set(0, facing.z, -facing.y), frame = (across: number, u: number, f: number): Vector3 => new Vector3(across, 0, 0).addScaledVector(above, u).addScaledVector(facing, f);
     for (let [hold, side, restAt] of [[left, -1, new Vector3(-0.115 - this.aside * 0.075, top + 0.052 + breathe, z - 0.30 + this.aside * 0.105)], [right, 1, new Vector3(0.265, top + 0.052 - breathe, z - 0.31 + this.aside * 0.06)]] as const) {
-      set(hold, restAt, new Vector3(-side * 0.32, -0.17, -0.93), new Vector3(-side * 0.15, -0.98, 0), frame(side * (0.157 + wide), -0.05, -0.082).add(HOLD), frame(-side * 0.84, 0.5, -0.28), frame(-side * 0.1, 0, 1));
-      hold.curl = p > 0.5 ? HANDS.cards : HANDS.rest; if (this.time > you.busy) { const own = side < 0 ? you.body.left : you.body.right; own.at.copy(hold.at); own.along.copy(hold.along); own.palm.copy(hold.palm); own.curl = hold.curl; own.touch = 0; own.weight = 1; hold = own; } else hold = side < 0 ? you.body.left : you.body.right; (hold.thumb ??= new Vector3()).copy(frame(side * (0.052 + wide), -0.012, 0.014)).add(HOLD); hold.press = Math.max(0, p * 1.6 - 0.6);
+      const at = new Vector3(side * (half + 0.105), 0.05, 0.105).lerp(frame(side * (0.157 + this.fan), -0.05, -0.082), turn).add(centre), along = new Vector3(-side * 0.62, -0.2, -0.76).lerp(frame(-side * 0.84, 0.5, -0.28), turn), palm = new Vector3(-side * 0.15, -0.98, 0).lerp(frame(-side * 0.1, 0, 1), turn);
+      hold.at.lerpVectors(restAt, at, p); hold.at.y += Math.sin(p * Math.PI) * 0.014; hold.along.set(-side * 0.32, -0.17, -0.93).lerp(along, p).normalize(); hold.palm.set(-side * 0.15, -0.98, 0).lerp(palm, p).normalize(); hold.weight = 1;
+      hold.curl = turn > 0.3 ? HANDS.cards : HANDS.rest; if (this.time > you.busy) { const own = side < 0 ? you.body.left : you.body.right; own.at.copy(hold.at); own.along.copy(hold.along); own.palm.copy(hold.palm); own.curl = hold.curl; own.touch = 0; own.weight = 1; hold = own; } else hold = side < 0 ? you.body.left : you.body.right; (hold.thumb ??= new Vector3()).copy(frame(side * (0.052 + this.fan), -0.012, 0.014)).add(centre); hold.press = p * Math.max(0, turn * 1.6 - 0.6);
     }
   }
   /** Where your hands belong at this moment, whether or not they are busy with something else. */
   private readonly mine = { left: grip(), right: grip() };
   /** 0–1: how far your hands have been drawn back, so that they do not lie on cards you have shown. */
   private aside = 0;
-  /** 0–1: how far you have your cards lifted. */
-  peek(amount: number, eye: Vector3, count = 2): void { this.peeking = amount; this.eye.copy(eye); if (count) this.fan = (fanned(count) * (count - 1) - fanned(2)) / 2; }
+  /** 0–1: how far your hands have gone to your cards, and how far up they have brought them. `lying`: where the cards are on the cloth. */
+  peek(reach: number, lift: number, eye: Vector3, count = 2, lying?: { x: number; z: number; half: number }): void { this.reach = reach; this.lift = lift; this.eye.copy(eye); if (count) this.fan = (fanned(count) * (count - 1) - fanned(2)) / 2; if (lying) Object.assign(this.lying, lying); }
+  private readonly lying = { x: HOLD.x, z: HOLD.z, half: 0.035 };
   /** How much further apart your hands are than round two cards. */
   private fan = 0;
   private readonly eye = new Vector3(0, 1.29, 1.2);
@@ -504,7 +510,7 @@ export class Crowd implements Cast {
       body.update(dt);
     }
     if (this.director().show.idle) this.ease(dt);
-    const { you } = this; if (you) { const here = Boolean(view && !view.spectator); if (here !== Boolean(you.body.root.parent)) { if (here) this.scene.add(you.body.root); else you.body.root.removeFromParent(); } if (here) { this.aside += ((this.director().open(0) ? 1 : 0) - this.aside) * (1 - Math.exp(-6 * dt)); this.pose(you, this.peeking); you.body.update(dt); } }
+    const { you } = this; if (you) { const here = Boolean(view && !view.spectator); if (here !== Boolean(you.body.root.parent)) { if (here) this.scene.add(you.body.root); else you.body.root.removeFromParent(); } if (here) { this.aside += ((this.director().open(0) ? 1 : 0) - this.aside) * (1 - Math.exp(-6 * dt)); this.pose(you); you.body.update(dt); } }
     const { dealer } = this; if (dealer) { if (this.time > this.dealerGlance) { dealer.gaze = acting !== undefined ? this.face(acting, camera) : new Vector3(0, 0.76, 0.05); this.dealerGlance = this.time + 1 + Math.random() * 2.5; } dealer.update(dt); }
   }
   private stepWalk(guest: Guest, dt: number): void {
