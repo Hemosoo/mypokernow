@@ -34,6 +34,9 @@ const CHECKS = {
     'two go away': { ...everybody, gone: ['first', 'second'] }, 'a third says so in the middle of a hand': { ...everybody, gone: ['first', 'second'] }, 'and goes when it is over': { ...everybody, gone: ['first', 'second', 'third'] }, 'the first comes back': { ...everybody, gone: ['second', 'third'] },
     'a word that flickers': { ...everybody, gone: ['second', 'third'] }, 'back while still on the way out': { ...everybody, gone: ['second', 'third'] }, 'only offline': { ...everybody, gone: ['second'] },
   }, 'Whoever is away is not at the table, and their chips and name are') },
+  results: { width: 1440, height: 776, players: 9, you: true, run: 'results()', check: (seen) => assert.deepEqual(seen, {
+    hint: { shown: true, over: 0, held: false, after: true }, showdown: { instant: false, early: false, soon: true, lit: true, figure: true }, after: { acted: [], cards: 0, moving: true, seen: '1' }, alone: { went: ['fold', 'push'], first: true, soon: true, shows: 0, cards: 0, seen: '1' },
+  }, 'Who has won shows when the hands are open, folded hands are shown beside a name, and an uncalled winner gives up their cards while the pot comes') },
   board: { players: 10, you: false, run: 'heads(false)', check: ({ covered, looked }) => assert.ok(looked > 100 && !covered, `The board is never covered: ${covered} of ${looked}`) },
   boards: { players: 10, you: false, run: 'heads(true)', check: ({ covered, looked }) => assert.ok(looked > 100 && !covered, `Two boards are never covered: ${covered} of ${looked}`) },
 };

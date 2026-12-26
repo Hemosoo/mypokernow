@@ -4,6 +4,7 @@ import { fitReplica } from './markup';
 import { addChrome } from './chrome';
 import { getCinema } from '../animation/cinema';
 import { Runtime } from '../runtime';
+import { roomPreferences } from '../storage/room';
 import { builtInThemes, createDefaultLibrary, createDefaultTheme } from '../themes/defaults';
 import { validateTheme } from '../themes/schema';
 import type { CompanionAction, Settings, Theme } from '../types';
@@ -36,8 +37,8 @@ type AnimationListener = (handle: AnimationHandle, event?: VisualEvent) => void;
 let salonState = 'off';
 let animationListener: AnimationListener | undefined;
 const runtime = new Runtime({ document, fontBase: './fonts', allowAnyLocation: true, preloadCinema: true, onAnimation: (handle, event) => animationListener?.(handle, event), loadCompanion: () => import('../puppy'), loadSalon: () => import('../salon'), salonAssets: './salon',
-  // Recordings and tests choose the room's quality in the address; nothing is remembered here.
-  salonPreferences: { read: async () => ({ quality: params.get('quality') ?? 'auto', show: params.get('show') === '1' }), write: () => {} }, onSalon: (state, detail) => { salonState = detail ? `${state}: ${detail}` : state; } });
+  // In the studio the room has the very settings it has on PokerNow. Recordings and tests choose its quality in the address, and nothing is remembered.
+  salonPreferences: embedded ? roomPreferences : { read: async () => ({ quality: params.get('quality') ?? 'auto', show: params.get('show') === '1', hint: params.get('hint') !== '0' }), write: () => {} }, onSalon: (state, detail) => { salonState = detail ? `${state}: ${detail}` : state; } });
 let theme = createDefaultTheme();
 runtime.configure(theme, settings);
 
