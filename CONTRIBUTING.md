@@ -1,5 +1,7 @@
 # Contributing
 
+For people invited to work on the extension itself. Its code is not open source: see [LICENSE](LICENSE). Themes need none of this; they are made in the studio and shared as files.
+
 Use Node.js 22+, `npm ci`, and `npm run dev`. Before a contribution, run typecheck, unit/fixture tests, production build, and browser checks. Record live evidence separately from fixtures; never submit private game URLs or hidden state captures.
 
 ## Add a bundled effect

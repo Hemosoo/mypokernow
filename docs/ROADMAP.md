@@ -30,7 +30,7 @@ Introduce a versioned declarative format containing metadata, event support, typ
 - Shareable theme and animation packs.
 - Safe importable declarative presets and a community browser.
 - Package manifests, asset licensing, attribution, and compatibility metadata.
-- Open-source contribution templates, authoring examples, and regression fixtures.
+- A public repository for themes only, with a guide, forms and examples.
 
 Community packages remain data and assets. Signing, moderation, and distribution choices must not substitute for runtime validation or compromise MV3 restrictions.
 

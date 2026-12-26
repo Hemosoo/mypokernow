@@ -281,4 +281,4 @@ See [TEST_PLAN](docs/TEST_PLAN.md) for live verification steps, performance prof
 - [Roadmap](docs/ROADMAP.md)
 - [Contributing](CONTRIBUTING.md)
 
-MIT licensed. This is an independent project, unaffiliated with PokerNow.
+All rights reserved: see [LICENSE](LICENSE). Themes people make with it are theirs. Versions up to 0.5.0 were MIT licensed. This is an independent project, unaffiliated with PokerNow.

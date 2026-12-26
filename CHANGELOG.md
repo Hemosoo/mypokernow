@@ -1,5 +1,9 @@
 # What is new
 
+## 0.5.1
+
+- A new [licence](LICENSE): all rights reserved. You may install and use the extension, and the themes you make are yours. Versions up to 0.5.0 were MIT licensed, and copies of those stay so.
+
 ## 0.5.0 (26 December 2026)
 
 Getting ready for people who have never seen it before.

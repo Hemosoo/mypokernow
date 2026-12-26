@@ -1,21 +1,26 @@
-MIT License
+PokerNow Customizer
+Copyright (c) 2026 Hemosoo (https://github.com/Hemosoo). All rights reserved.
 
-Copyright (c) 2026 PokerNow Customizer contributors
+You may install PokerNow Customizer as its author publishes it, and use it at
+your own table.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+Themes you make with it are yours. You may keep them, share them and publish
+them, together with pictures and films of your table.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+Anything else needs written permission from the author first. That includes
+copying, changing, publishing, selling or renting out the extension, its code,
+its artwork, its animations or its sounds, whole or in part, and building
+another product from them.
+
+What this does not cover
+- Parts made by others keep their own licences, listed in
+  THIRD_PARTY_NOTICES.md.
+- Versions up to and including 0.5.0 were published under the MIT License. A
+  copy obtained under that licence stays under it.
+- Rights the law gives you that cannot be taken away by a licence.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. TO THE EXTENT THE LAW
+ALLOWS, THE AUTHOR IS NOT LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY
+ARISING FROM THE SOFTWARE OR ITS USE.
