@@ -11,8 +11,8 @@ const SPINE = [['Pelvis', 0.5], ['Spine', 0.2], ['Spine1', 0.16], ['Spine2', 0.1
 const Z = new Vector3(0, 0, 1), UP = new Vector3(0, 1, 0), DOWN = new Vector3(0, -1, 0);
 
 /** Where a hand should be. Fingers point along `along`, the palm faces `palm`; both are world directions. */
-export interface Grip { at: Vector3; /** Where the hand will be in a moment, so the body can start leaning before the arm runs out. */ soon?: Vector3 | undefined; along: Vector3; palm: Vector3; /** 0 open … 1 fist, per finger from thumb to little. */ curl: readonly number[]; weight: number; /** Which way the elbow leans. */ elbow?: Vector3; /** Metres from the wrist, along the fingers, to whatever the hand is touching. That point stays where it is when the wrist has to give. */ touch?: number; /** Something the thumb closes on. */ thumb?: Vector3 | undefined; /** How firmly it does, 0–1. */ press?: number; /** The fingers as they are now, on their way to `curl`. */ fingers: number[] }
-export const grip = (): Grip => ({ at: new Vector3(), along: new Vector3(0, 0, 1), palm: new Vector3(0, -1, 0), curl: HANDS.rest, weight: 0, fingers: [...HANDS.rest] });
+export interface Grip { at: Vector3; /** Where the hand will be in a moment, so the body can start leaning before the arm runs out. */ soon?: Vector3 | undefined; along: Vector3; palm: Vector3; /** 0 open … 1 fist, per finger from thumb to little, or per joint. */ curl: readonly number[]; weight: number; /** Which way the elbow leans. */ elbow?: Vector3; /** Metres from the wrist, along the fingers, to whatever the hand is touching. That point stays where it is when the wrist has to give. */ touch?: number; /** Something the thumb closes on. */ thumb?: Vector3 | undefined; /** How firmly it does, 0–1. */ press?: number; /** Every joint as it is now, on its way to `curl`. */ fingers: number[] }
+export const grip = (): Grip => ({ at: new Vector3(), along: new Vector3(0, 0, 1), palm: new Vector3(0, -1, 0), curl: HANDS.rest, weight: 0, fingers: shaped(HANDS.rest) });
 /**
  * How far a wrist goes, in radians: comfortably, and at the very most. A hand bent back past
  * its forearm, or sideways out of line with it, is the first thing that looks wrong on a person.
@@ -27,10 +27,15 @@ export function eased(forearm: Vector3, into = new Vector3()): Vector3 {
   const y = forearm.y / across, z = forearm.z / across, bend = y > 0 ? WRIST.back : WRIST.in, limit = (which: 0 | 1): number => 1 / Math.hypot(y / bend[which], z / WRIST.side[which]), held = give(bent, limit(0), limit(1));
   return into.set(Math.cos(held), Math.sin(held) * y, Math.sin(held) * z);
 }
-/** Finger shapes, thumb first. */
+/**
+ * Finger shapes, thumb first: one number for each finger, or three, joint by joint from the
+ * knuckle, for a hand that is closed round something.
+ */
 export const HANDS = {
-  rest: [0.25, 0.22, 0.28, 0.34, 0.4], flat: [0.05, 0.02, 0.02, 0.03, 0.06], pinch: [0.62, 0.62, 0.66, 0.7, 0.78], push: [0.2, 0.16, 0.14, 0.18, 0.26], cup: [0.36, 0.4, 0.42, 0.44, 0.48], hold: [0.7, 0.46, 0.5, 0.55, 0.62], tap: [0.4, 0.12, 0.2, 0.62, 0.72], cards: [0.12, 0.08, 0.1, 0.14, 0.2], fist: [0.8, 0.95, 0.98, 0.98, 0.95], deck: [0.5, 0.52, 0.55, 0.58, 0.6], flick: [0.35, 0.12, 0.16, 0.3, 0.42],
+  rest: [0.25, 0.22, 0.28, 0.34, 0.4], flat: [0.05, 0.02, 0.02, 0.03, 0.06], pinch: [0.62, 0.62, 0.66, 0.7, 0.78], push: [0.2, 0.16, 0.14, 0.18, 0.26], cup: [0.36, 0.4, 0.42, 0.44, 0.48], hold: [0.7, 0.46, 0.5, 0.55, 0.62], tap: [0.4, 0.12, 0.2, 0.62, 0.72], cards: [0.12, 0.08, 0.1, 0.14, 0.2], fist: [0.8, 0.95, 0.98, 0.98, 0.95], /** Under a pack that lies on the palm: the fingers straight beneath it and turned up in front of its end, the thumb along its side. */ deck: [0.5, 0.3, 0.3, 0.04, 0.05, 0.6, 0.03, 0.03, 0.5, 0.02, 0.03, 0.3, -0.04, 0, 0], /** Fingertips on the top card, sliding it off. */ slide: [0.3, 0.2, 0.2, 0.14, 0.2, 0.1, 0.14, 0.2, 0.1, 0.18, 0.22, 0.12, 0.22, 0.26, 0.14], /** Cards held with the fingers straight along the top and the thumb under them. */ throw: [0.3, 0.1, 0.1, 0.04, 0.06, 0.04, 0.05, 0.08, 0.05, 0, 0.06, 0.04, -0.12, 0.05, 0.04],
 } as const satisfies Record<string, readonly number[]>;
+/** The same shape with a number for every joint. */
+export const shaped = (curl: readonly number[]): number[] => (curl.length === 15 ? [...curl] : curl.flatMap((bent) => [bent, bent, bent]));
 
 /**
  * A person: a captured performance underneath, and on top of it the things that must be
@@ -64,8 +69,8 @@ export class Body {
   /** Extra seat height, and how standing poses scale to this person's legs. */
   lift = 0;
   legs = 1;
-  /** Height of whatever solid thing is under a point. Hands and forearms are kept above it, whatever moves them. */
-  floor: ((x: number, z: number) => number) | undefined;
+  /** Height of whatever solid thing is under a point, for that hand. Hands and forearms are kept above it, whatever moves them. */
+  floor: ((x: number, z: number, side: 'L' | 'R') => number) | undefined;
   private readonly raised = { L: 0, R: 0 };
   /** Eased in as somebody sits down; 1 at once for people who were already here. */
   care = 0;
@@ -108,8 +113,8 @@ export class Body {
     this.look(dt); this.blinking(dt);
     this.care = clamp(this.care + (this.floor ? dt : -dt) * 2.5, 0, 1);
     for (const [side, hold] of [['L', this.left], ['R', this.right]] as const) {
-      const k = 1 - Math.exp(-15 * dt); hold.fingers.forEach((now, finger) => { hold.fingers[finger] = now + (hold.curl[finger]! - now) * k; });
-      if (hold.weight > 0.001) this.place(side, hold); else for (let finger = 0; finger < 5; finger++) hold.fingers[finger] = hold.curl[finger]!;
+      const k = 1 - Math.exp(-15 * dt); const { curl, fingers } = hold, each = curl.length === 15; for (let joint = 0; joint < 15; joint++) { const goal = curl[each ? joint : Math.floor(joint / 3)]!; fingers[joint] = hold.weight > 0.001 ? fingers[joint]! + (goal - fingers[joint]!) * k : goal; }
+      if (hold.weight > 0.001) this.place(side, hold);
       if (this.floor && this.care > 0) this.keepAbove(side, dt); else this.raised[side] = 0;
     }
   }
@@ -190,9 +195,8 @@ export class Body {
     if (w < 0.999) { const line = hand.getWorldPosition(new Vector3()).sub(fore.getWorldPosition(v1)).normalize().applyQuaternion(q1.copy(from).invert()); turned.copy(from).multiply(q1.setFromUnitVectors(eased(line, v2), line)); from.slerp(turned, Math.min(1, w * 3)); }
     this.roll(side, fore, from, w); this.setWorld(hand, from);
     for (let finger = 0; finger < 5; finger++) {
-      const curl = hold.fingers[finger]!;
       ['', '1', '2'].forEach((joint, index) => {
-        const bone = this.bones.get(`${side}_Finger${finger}${joint}`); if (!bone) return;
+        const bone = this.bones.get(`${side}_Finger${finger}${joint}`), curl = hold.fingers[finger * 3 + index]!; if (!bone) return;
         if (index === 0) { if (finger > 0) { q1.setFromAxisAngle(v1.set(0, 1, 0), (side === 'L' ? 1 : -1) * (finger - 2.4) * 0.07 * (1 - curl)).multiply(q2.setFromAxisAngle(Z, curl * 1.35)); bone.quaternion.slerp(q1, w); } else { q1.copy(bone.quaternion).multiply(q2.setFromAxisAngle(Z, (curl - 0.25) * 0.5)); bone.quaternion.slerp(q1, w); } }
         else bone.quaternion.slerp(q1.setFromAxisAngle(Z, curl * (finger === 0 ? 0.9 : index === 1 ? 1.5 : 1.0)), w);
       });
@@ -231,18 +235,19 @@ export class Body {
    */
   private keepAbove(side: 'L' | 'R', dt: number): void {
     const { floor, care } = this, upper = this.bones.get(`${side}_UpperArm`), fore = this.bones.get(`${side}_Forearm`), hand = this.bones.get(`${side}_Hand`); if (!floor || !upper || !fore || !hand) return;
-    const wrist = hand.getWorldPosition(new Vector3()), deep = (at: Vector3, thick: number): number => floor(at.x, at.z) + thick - at.y;
-    let lift = Math.max(0, deep(wrist, 0.027)); for (const name of ['Finger1', 'Finger4']) { const knuckle = this.bones.get(`${side}_${name}`); if (knuckle) lift = Math.max(lift, deep(knuckle.getWorldPosition(v1), 0.013)); }
+    const wrist = hand.getWorldPosition(new Vector3()), deep = (at: Vector3, thick: number): number => floor(at.x, at.z, side) + thick - at.y;
+    // The palm: the cuff, the wrist, each knuckle, and half way between.
+    let lift = Math.max(0, deep(wrist, 0.027), deep(fore.getWorldPosition(v1).lerp(wrist, 0.86), 0.034)); for (const name of ['Finger1', 'Finger2', 'Finger3', 'Finger4']) { const knuckle = this.bones.get(`${side}_${name}`); if (knuckle) lift = Math.max(lift, deep(knuckle.getWorldPosition(v1), 0.013), deep(v1.lerp(wrist, 0.5), 0.03)); } const mound = this.bones.get(`${side}_Finger0`); if (mound) lift = Math.max(lift, deep(mound.getWorldPosition(v1), 0.022));
     // Fingertips: the last bone starts at the last joint, so look a little further on.
-    let tip = 0; const tips: { deep: number; far: number }[] = [];
+    let tip = 0; const tips: { deep: number; far: number }[] = [], ahead = v4.set(1, 0, 0).applyQuaternion(hand.getWorldQuaternion(q1)).setY(0).normalize().clone();
     for (let finger = 0; finger < 5; finger++) {
       const end = this.bones.get(`${side}_Finger${finger}2`), before = this.bones.get(`${side}_Finger${finger}1`); if (!end || !before) continue;
-      before.getWorldPosition(v1); end.getWorldPosition(v2); v3.copy(v2).addScaledVector(v4.copy(v2).sub(v1), 0.85); for (const at of [v2, v3]) tips.push({ deep: deep(at, 0.0085), far: Math.hypot(at.x - wrist.x, at.z - wrist.z) });
+      before.getWorldPosition(v1); end.getWorldPosition(v2); v3.copy(v2).addScaledVector(v4.copy(v2).sub(v1), 0.85); for (const at of [v2, v3]) tips.push({ deep: deep(at, finger ? 0.0085 : 0.011), far: (at.x - wrist.x) * ahead.x + (at.z - wrist.z) * ahead.z });
     }
     for (const { deep: more, far } of tips) if (more > lift) tip = Math.max(tip, Math.atan2(more - lift, Math.max(0.05, far)));
     if (tip > 0.5) { tip = 0.5; for (const { deep: more, far } of tips) lift = Math.max(lift, more - Math.tan(tip) * far); }
     // Up at once, down no faster than a hand would settle.
-    this.raised[side] = lift = Math.max(lift, this.raised[side] - dt * 0.3); lift *= care; tip *= care;
+    this.raised[side] = lift = Math.max(lift, this.raised[side] * Math.exp(-9 * dt) - dt * 0.3); lift *= care; tip *= care;
     // Along the sleeve, nearer the elbow a rise at the elbow helps more.
     const elbow = fore.getWorldPosition(v1); let raise = 0; for (const s of [0.3, 0.5, 0.7, 0.86]) { v2.lerpVectors(elbow, wrist, s); raise = Math.max(raise, (deep(v2, 0.044 - s * 0.012) - lift * s) / (1 - s)); } raise = Math.min(0.3, raise * care);
     if (lift < 1e-4 && tip < 1e-4 && raise < 1e-3) return;

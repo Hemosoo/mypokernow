@@ -16,6 +16,8 @@ export interface SeatState {
   deciding: boolean;
   winner: boolean;
   folded: boolean;
+  /** The page says they are away: they keep their seat and their chips, and are dealt no cards. */
+  away?: boolean;
   allIn: boolean;
   /** Chips committed this street, when the seat shows a bet. */
   bet?: number;
@@ -111,6 +113,8 @@ function readSeat(element: HTMLElement): SeatState | undefined {
   const held = hand ? Array.from(hand.querySelectorAll<HTMLElement>('.card-container')).filter((card) => { const rect = rectangle(card); return rect.width > 4 && rect.height > 4; }) : [];
   const cards = held.map(rectangle), profile = selectorProfiles.find((candidate) => candidate.id === 'pokernow')!;
   const name = element.querySelector('.table-player-name')?.textContent?.trim();
+  // "Away" and "Away (Offline)"; somebody who is only offline is still being dealt in.
+  const said = element.querySelector('.table-player-status-icon'), away = Boolean(said?.classList.contains('standing-up')) || [said, element.querySelector('.player-hand-message .name')].some((label) => /^\s*away\b/i.test(label?.textContent ?? ''));
   // The prize badge sits inside the stack; exclude it so the number read is the stack itself.
   const stackText = stackElement ? Array.from(stackElement.childNodes)
     .filter((node) => !(node.nodeType === 1 && (node as Element).classList.contains('table-player-stack-prize')))
@@ -118,7 +122,7 @@ function readSeat(element: HTMLElement): SeatState | undefined {
   return {
     position, plate: rectangle(plateElement),
     you: element.classList.contains('you-player'), deciding: element.classList.contains('decision-current'),
-    winner: element.classList.contains('winner'), folded: element.classList.contains('fold'),
+    winner: element.classList.contains('winner'), folded: element.classList.contains('fold'), ...(away ? { away } : {}),
     allIn: /all\s*in/i.test(stackText),
     ...(betElement && !check ? { bet: chipValue(betElement) } : {}),
     ...(betElement ? { betRect: rectangle(betElement) } : {}),

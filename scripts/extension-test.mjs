@@ -59,7 +59,8 @@ return { context, worker, store: (id) => worker.evaluate(async ([key, value]) =>
     const own = worlds.find((world) => world.origin.startsWith('chrome-extension://')); assert.ok(own, 'the content script has its own world');
     for (const [contextId, name] of [[own.id, `${own.origin}/content.js`], [worlds.find((world) => world.auxData?.isDefault).id, 'https://www.pokernow.com/page.js']])
       await protocol.send('Runtime.evaluate', { contextId, expression: `setTimeout(() => { throw new Error('thrown at ${name.includes('pokernow') ? 'the site' : 'our own'}'); }); Promise.reject(new Error('rejected at ${name.includes('pokernow') ? 'the site' : 'our own'}')); 0\n//# sourceURL=${name}` });
-    await page.waitForTimeout(1200);
+    // Notes are written half a second after the first problem, and then eight seconds apart: on a busy computer these two can fall into the second lot.
+    const notes = await context.newPage(); await notes.goto(`${own.origin}/index.html`); for (const until = Date.now() + 20000; ;) { if (await notes.evaluate(async () => JSON.stringify(await chrome.storage.local.get()).includes('rejected at our own'))) break; assert.ok(Date.now() < until, 'errors of ours are written down'); await notes.waitForTimeout(200); } await notes.close();
     // The report says all of it, to someone who opens the studio at its report window.
     const studio = await context.newPage(); await studio.goto(`${own.origin}/index.html#report`); await studio.click('text=See exactly what is included', { timeout: 10000 });
     await studio.waitForFunction(() => document.querySelector('.report-dialog pre')?.textContent.includes('Graphics'), null, { timeout: 10000 });

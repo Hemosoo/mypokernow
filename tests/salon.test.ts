@@ -6,7 +6,7 @@ import { SceneNote } from '../src/studio/ui';
 import { builtInThemes } from '../src/themes/defaults';
 import type { Theme } from '../src/types';
 import { bed, SOUNDS, strike } from '../src/salon/audio/foley';
-import { dodge, spread, type Tag } from '../src/salon/hud/spread';
+import { part, type Box, type Tag } from '../src/salon/hud/spread';
 import { castFor } from '../src/salon/game/casting';
 import { clean, DEFAULTS } from '../src/salon/preferences';
 import test from 'node:test';
@@ -112,6 +112,13 @@ test('chairs follow PokerNow\'s order from wherever you sit, and belong to posit
   assert.equal(boardSpot(2).x, 0); assert.ok(LAYOUT.bet > LAYOUT.cards + 0.1, 'bets go past the cards');
 });
 
+test('somebody who is away leaves the table only once they have nothing left in the hand', () => {
+  const back = [undefined, undefined], rects = [rect, rect], gone = (extra: Partial<SeatState>): boolean => viewOf(table([seat(1, { you: true }), seat(4, { away: true, ...extra })])).sitters.get(3)!.away;
+  assert.equal(gone({}), true); assert.equal(viewOf(table([seat(1, { you: true }), seat(4)])).sitters.get(3)!.away, false);
+  for (const busy of [{ cards: rects, hand: back }, { bet: 20 }, { winner: true }, { deciding: true }] satisfies Partial<SeatState>[]) assert.equal(gone(busy), false, JSON.stringify(Object.keys(busy)));
+  assert.equal(viewOf(table([seat(1, { you: true, away: true }), seat(4)])).sitters.get(0)!.away, false, 'your own hands stay with you');
+});
+
 test('a spectator watches from an empty chair, and stands when there is none', () => {
   const view = viewOf(table([seat(1), seat(6)], { open: [3] }));
   assert.ok(view.spectator); assert.equal(view.viewpoint, 2); assert.deepEqual([...view.sitters.keys()].sort(), [4, 9]); assert.deepEqual(view.open, [1]); assert.ok(!view.sitters.has(0), 'nobody is sitting where you are watching from');
@@ -204,23 +211,31 @@ test('a name always gets the same face, and nobody shares one while there are fa
   assert.ok(castFor('One more', 9, taken) < 9, 'a full cast still seats everyone');
 });
 
-test('labels never cover one another, keep still when they can, and move no further than they must', () => {
-  const apart = (tags: Tag[], ys: number[]): void => tags.forEach((a, i) => tags.forEach((b, j) => { if (j <= i) return; const across = Math.abs(a.x - b.x) < (a.w + b.w) / 2, down = ys[i]! - a.h < ys[j]! && ys[j]! - b.h < ys[i]!; assert.ok(!(across && down), `${i} and ${j} overlap`); }));
-  const tag = (x: number, y: number, extra: Partial<Tag> = {}): Tag => ({ x, y, w: 90, h: 44, ...extra });
-  const clear = [tag(60, 100), tag(60, 200), tag(400, 110)]; assert.deepEqual(spread(clear, 720), [100, 200, 110], 'nothing moves without a reason');
-  const crowded = Array.from({ length: 9 }, (_, i) => tag(60 + (i % 2) * 20, 240 + i * 6)); apart(crowded, spread(crowded, 720));
-  const pinned = [tag(300, 300, { fixed: true, w: 60, h: 26 }), tag(310, 305), tag(290, 290)], ys = spread(pinned, 720); apart(pinned, ys); assert.equal(ys[0], 300, 'a bet or the pot stays on its chips');
-  const low = [tag(60, 700, { fixed: true }), tag(60, 705)]; apart(low, spread(low, 720)); assert.ok(spread(low, 720)[1]! < 700, 'at the foot of the window there is only room above');
-  const swap = [tag(60, 200, { now: 260 }), tag(60, 202, { now: 210 })]; assert.ok(spread(swap, 720)[1]! < spread(swap, 720)[0]!, 'two that sway past each other keep their order');
+const AREA = { left: 0, right: 960, top: 0, bottom: 720 };
+const lying = (x: number, y: number, w = 90, h = 44): Box => ({ left: x - w / 2, right: x + w / 2, top: y - h, bottom: y });
+test('labels never cover one another, keep still when they can, and stay in the order they have at rest', () => {
+  const put = (tags: Tag[]): { x: number; y: number }[] => part(tags, AREA).map(({ x, y }, i) => ({ x: tags[i]!.x + x, y: tags[i]!.y + y }));
+  const clear = (tags: Tag[], at: { x: number; y: number }[]): void => tags.forEach((a, i) => tags.forEach((b, j) => { if (j <= i) return; const across = Math.abs(at[i]!.x - at[j]!.x) < (a.w + b.w) / 2, down = at[i]!.y - a.h < at[j]!.y && at[j]!.y - b.h < at[i]!.y; assert.ok(!(across && down), `${i} and ${j} overlap`); }));
+  const tag = (x: number, y: number, home: [number, number] = [x, y], extra: Partial<Tag> = {}): Tag => ({ x, y, w: 90, h: 44, home: lying(...home), ...extra });
+  for (const { x, y } of part([tag(60, 100), tag(60, 200), tag(400, 110)], AREA)) assert.deepEqual([x, y], [0, 0], 'nothing moves without a reason');
+  const crowded = Array.from({ length: 9 }, (_, i) => tag(80 + (i % 2) * 20, 300 + i * 20, [80 + (i % 2) * 20, 100 + i * 60])); clear(crowded, put(crowded));
+  const button = tag(300, 300, [300, 300], { fixed: true }), round = [button, tag(330, 310, [300, 352]), tag(310, 290, [180, 300])], at = put(round); clear(round, at); assert.deepEqual(at[0], { x: 300, y: 300 }, 'a control of the page stays where it is'); assert.ok(at[1]!.y > 300 && at[2]!.x < 300, 'each on its own side of it');
+  for (const { x, y } of put([tag(50, 60, [60, 60]), tag(60, 60, [160, 60])])) assert.ok(x >= 45 && y >= 44, 'and nobody is pushed out of the window');
+  const swapped = put([tag(500, 300, [300, 300]), tag(480, 300, [420, 300])]); assert.ok(swapped[0]!.x < swapped[1]!.x, 'two that sway past each other keep their order');
 });
 
-test('a label steps round the page\'s own buttons by the shortest way', () => {
-  const sound = { left: 890, right: 926, top: 50, bottom: 86 }, menu = { left: 28, right: 80, top: 28, bottom: 172 }, tag = (x: number, y: number): Tag => ({ x, y, w: 66, h: 32 });
-  assert.deepEqual(dodge(tag(500, 100), [sound, menu], 960, 540), { x: 0, y: 0 });
-  const beside = dodge(tag(896, 92), [sound, menu], 960, 540); assert.equal(beside.x, 0, 'it stays over its owner'); assert.ok(92 + beside.y - 32 >= sound.bottom, 'and drops below the button');
-  const past = dodge(tag(50, 110), [sound, menu], 960, 540); assert.equal(past.y, 0, 'past a tall menu the short way is sideways'); assert.ok(50 + past.x - 33 >= menu.right);
-  assert.deepEqual(dodge(tag(480, 300), [{ left: 0, right: 960, top: 0, bottom: 540 }], 960, 540), { x: 0, y: 0 }, 'with nowhere to go it stays put');
-  const held = dodge(tag(240, 110), [{ left: 230, right: 330, top: 40, bottom: 140 }], 960, 540, 7, 200); assert.ok(240 + held.x - 33 >= 200, 'it never leaves the part of the window the table has');
+test('plates side by side that sway into each other, or into a control of the page, give way smoothly and never leap', () => {
+  // The user's own case: neighbours a few pixels apart, a view that keeps moving a little, the sizes of a real table; and all of a full table at once.
+  const homes: [number, number][][] = [[[400, 300], [498, 303]], [[400, 300], [494, 312]], [[400, 300], [420, 347]], [[400, 300], [460, 330]], Array.from({ length: 10 }, (_, i) => [90 + i * 85, 320 + Math.round(Math.sin(i * 1.7) * 140)] as [number, number])];
+  for (const places of homes) {
+    const walls: Tag[] = [lying(300, 640, 500, 60), lying(80, 200, 74, 150)].map((home) => ({ x: (home.left + home.right) / 2, y: home.bottom, w: home.right - home.left, h: home.bottom - home.top, home, fixed: true })); let before: { x: number; y: number }[] | undefined, was: number[][] | undefined;
+    for (let i = 0; i < 1500; i++) {
+      // Near ones move further than far ones, as they do on a table.
+      const tags: Tag[] = places.map(([x, y], k) => ({ x: x + Math.sin(i / 40) * (60 + k * 9), y: y + Math.sin(i / 27) * (24 + k * 5), w: 92, h: 46, home: lying(x, y, 92, 46) })), moved = part([...tags, ...walls], AREA).slice(0, tags.length);
+      const at = tags.map((tag, k) => ({ ...tag, x: tag.x + moved[k]!.x, y: tag.y + moved[k]!.y })); if (places.length === 2) assert.ok(Math.abs(at[0]!.x - at[1]!.x) >= 91.5 || Math.abs(at[0]!.y - at[1]!.y) >= 45.5, `they touch at ${i}`);
+      const drift = Math.max(...tags.map((tag, k) => Math.hypot(tag.x - (was?.[k]![0] ?? tag.x), tag.y - (was?.[k]![1] ?? tag.y)))); if (before) at.forEach((now, k) => { const leap = Math.hypot(now.x - before![k]!.x, now.y - before![k]!.y); assert.ok(leap <= drift * 2.5 + 0.6, `a leap of ${leap.toFixed(1)} px at ${i} where the view moved ${drift.toFixed(1)}`); }); before = at.map(({ x, y }) => ({ x, y })); was = tags.map(({ x, y }) => [x, y]);
+    }
+  }
 });
 
 test('the studio says which choices a room of its own does not use, and says nothing on other themes', () => {
@@ -308,7 +323,7 @@ test('the board is large, its cards lie clear of one another, and of the pot, wi
 });
 
 /* ---------- hands and folds ---------- */
-import { clearWay, flying, FOLDS, nextFold, pushing, throwing, TURNS, wielding } from '../src/salon/game/folds';
+import { clearWay, flying, FOLDS, nextFold, pushing, throwing, TURNS, wielding, type FoldStyle } from '../src/salon/game/folds';
 import { boardGround, clearing, collection, delivery, handFor, pushed, route, shoved, swept } from '../src/salon/game/slide';
 import { boardScale, plateSpot, pointing, shownScale, shownSpot, SNAP, snapped, stackOf, type Spot } from '../src/salon/game/seating';
 import { CARD } from '../src/salon/props/cards';
@@ -318,25 +333,28 @@ import { eased, give, WRIST } from '../src/salon/people/body';
 import { Vector3 } from 'three';
 import { inwardOf, surfaceAt, clearanceAt } from '../src/salon/world/table';
 
-test('three folds, never the same one twice running, and every one of them comes up', () => {
-  let last: ReturnType<typeof nextFold> | undefined; const seen = new Map<string, number>();
-  for (let i = 0; i < 3000; i++) { const style = nextFold(last, ((i * 0.618034) % 1)); assert.notEqual(style, last); seen.set(style, (seen.get(style) ?? 0) + 1); last = style; }
-  assert.deepEqual([...seen.keys()].sort(), [...FOLDS].sort()); for (const count of seen.values()) assert.ok(count > 600);
-  for (const roll of [0, 0.999999, 1]) assert.ok(FOLDS.includes(nextFold('push', roll)));
-  assert.ok(TURNS.spin < 0 && TURNS.push === 0 && TURNS.reverse > 0, 'one spins, one does not, one spins the other way');
-  for (let i = 0; i < 50; i++) assert.notEqual(nextFold(undefined, i / 50, false), 'push', 'nobody slides cards into something');
+test('two folds, a push and a throw, about as often, and never three of a kind while there is room for either', () => {
+  let recent: FoldStyle[] = []; const seen: FoldStyle[] = [];
+  for (let i = 0; i < 3000; i++) { const style = nextFold(recent, (i * 0.618034) % 1); seen.push(style); recent = [style, ...recent.slice(0, 1)]; }
+  assert.deepEqual([...new Set(seen)].sort(), [...FOLDS].sort()); for (const style of FOLDS) assert.ok(seen.filter((one) => one === style).length > 1200, style);
+  for (let i = 2; i < seen.length; i++) assert.ok(new Set(seen.slice(i - 2, i + 1)).size > 1, `three times running at ${i}`);
+  for (const roll of [0, 0.999999, 1]) assert.ok(FOLDS.includes(nextFold(['push'], roll)));
+  for (let i = 0; i < 50; i++) assert.equal(nextFold(['throw', 'throw'], i / 50, false), 'throw', 'nobody slides cards into something');
 });
 
 test('a throw is picked up, drawn back and let go: the cards are in the hand until then, and only spin after', () => {
+  assert.ok(Math.abs(TURNS) >= 1.5, 'thrown cards plainly spin');
   for (const distance of [0.35, 0.7, 1.1, 1.4, 1.8]) {
-    const plan = throwing(distance), dt = 1 / 240; let before = 0, highest = 0, back = 0, speed = 0, fastest = 0;
+    const plan = throwing(distance), dt = 1 / 240; let before = 0, highest = 0, back = 0, speed = 0, fastest = 0, cocked = 0;
     for (let t = 0; t <= plan.total + 0.2; t += dt) {
-      const cards = flying(plan, t), hand = wielding(plan, t); highest = Math.max(highest, cards.high); back = Math.min(back, cards.along); assert.ok(cards.high >= -1e-9, 'never through the cloth');
+      const cards = flying(plan, t), hand = wielding(plan, t); highest = Math.max(highest, cards.high); back = Math.min(back, cards.along); if (t < plan.leave) cocked = Math.max(cocked, hand.wrist); assert.ok(cards.high >= -1e-9, 'never through the cloth');
       if (t <= plan.leave) { assert.equal(cards.turned, 0, 'nothing spins between two fingers'); assert.ok(Math.abs(cards.along - hand.along) < 1e-9 && Math.abs(cards.high - hand.high) < 1e-9, 'hand and cards are together'); }
+      // They are in the air for the whole of the first turn: a card spinning on the cloth looks pushed.
+      if (cards.turned > 0 && cards.turned * Math.abs(TURNS) < 1) assert.ok(cards.high > 0.01, `spinning on the table at ${t.toFixed(3)} over ${distance}`);
       const now = (cards.along - before) / dt; if (t > dt) assert.ok(Math.abs(now - speed) < Math.max(0.3, fastest * 0.14), `no jolt at ${t.toFixed(3)} over ${distance}`); speed = now; fastest = Math.max(fastest, now); before = cards.along;
     }
     const end = flying(plan, plan.total + 1); assert.ok(Math.abs(end.along - distance) < 1e-6 && end.high === 0 && Math.abs(end.turned - 1) < 1e-6, 'they stop where the discards lie, having done their turns');
-    assert.ok(back < -0.02 && highest > 0.06, 'lifted, and drawn back first'); assert.ok(fastest < 3.4, `thrown, not shot: ${fastest.toFixed(2)} m/s`);
+    assert.ok(back < -0.045 && highest > 0.14 && cocked > 0.99, 'plainly lifted, drawn back, and the wrist cocked first'); assert.ok(plan.flick < 0.32, `a snap, not a shove: ${plan.flick.toFixed(2)} s`); assert.ok(fastest < 3.4, `thrown, not shot: ${fastest.toFixed(2)} m/s`);
   }
 });
 

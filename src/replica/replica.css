@@ -84,6 +84,9 @@ a{color:inherit}
 .player-table-signals-container{display:flex;position:absolute;z-index:51;bottom:-.3rem;right:-.3rem}
 .player-table-signals-container .signal{display:flex;margin-left:-.2rem}
 .numbers-signal{font-weight:700;padding:0 .3rem 0 .35rem;font-size:.5rem;color:#fff;height:1.1rem;line-height:1.1rem;border-radius:.6rem}
+.numbers-signal{display:flex;align-items:center;gap:.12rem}
+.signal-icon{flex:none;width:.6rem;height:.6rem;border-radius:50% 50% 30% 30%;background:currentColor}
+.signal-icon.buys{border-radius:50%;background:none;box-shadow:inset 0 0 0 .1rem currentColor}
 .numbers-signal.green{background:#49a16e}
 .numbers-signal.red{background:#ab4343}
 .emoji-container{position:absolute;z-index:3;top:1.5rem;right:-.8rem;width:1.8rem;height:2rem}
