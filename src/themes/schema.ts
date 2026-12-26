@@ -45,7 +45,7 @@ export const themeSchema = z.object({
 const effectsSchema = z.object({ chips: z.boolean(), celebrations: z.boolean(), moments: z.boolean(), ambience: z.boolean(),
   winSize: z.enum(['quiet', 'balanced', 'loud']).default('balanced'), othersWins: z.boolean().default(true) }).strict();
 export const librarySchema = z.object({
-  version: z.literal(14),
+  version: z.literal(15),
   settings: z.object({ enabled: z.boolean(), reducedMotion: z.boolean(), speed: finite(0.25, 3), activeThemeId: z.string().min(1).max(100), effects: effectsSchema,
     favorites: z.array(z.string().regex(/^[a-z0-9.-]{1,80}$/)).max(64).default([]),
     recent: z.array(z.string().regex(/^[a-zA-Z0-9-]{1,100}$/)).max(12).default([]),
@@ -271,6 +271,9 @@ function sendHome(value: unknown): unknown {
   const theme: Theme = read.data; return isBuiltIn(theme.id) ? comeHome(theme) : settle(theme);
 }
 
+/** Version 15: Rain District has a deal of its own, so a theme in its world no longer borrows the plain one. */
+function dealtByLight(value: unknown): unknown { const read = themeSchema.safeParse(migrateTheme(value)); return read.success ? settle(read.data as Theme) : value; }
+
 export function migrateLibrary(value: unknown): unknown {
   let library = migrateLibraryV1(value);
   if (isObject(library) && library.version === 2 && Array.isArray(library.themes)) library = { ...library, version: 3, themes: library.themes.map(upgradeAssignments) };
@@ -285,6 +288,7 @@ export function migrateLibrary(value: unknown): unknown {
   if (isObject(library) && library.version === 11 && Array.isArray(library.themes)) library = raiseSalon(library);
   if (isObject(library) && library.version === 12 && Array.isArray(library.themes)) library = { ...library, version: 13, themes: library.themes.map(surprise) };
   if (isObject(library) && library.version === 13 && Array.isArray(library.themes)) library = { ...library, version: 14, themes: library.themes.map(sendHome) };
+  if (isObject(library) && library.version === 14 && Array.isArray(library.themes)) library = { ...library, version: 15, themes: library.themes.map(dealtByLight) };
   return library;
 }
 

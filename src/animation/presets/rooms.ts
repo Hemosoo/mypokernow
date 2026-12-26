@@ -10,7 +10,7 @@ import { commonParameters, dealOrder, parameter, settleObject, track } from './s
  * Arcade moves like a sprite game: time advances in frames (12 a second) and
  * positions snap to a pixel grid, so cards blink in, hop and flip in a few
  * hard frames. Rain District projects its cards: a beam draws the outline, the
- * card flickers twice and turns solid. Breach sends data packets along right-angle
+ * card flickers twice and turns solid; dealt, the beams come from the dealer button. Breach sends data packets along right-angle
  * traces and deals cards "encrypted", their faces scrolling code until they decrypt.
  */
 
@@ -114,35 +114,108 @@ export const pixelDrop: AnimationPreset = {
 
 // ─────────────────────────────────────────────────────────────── Rain District
 
-/** A card projected into place: beam, outline, two flickers, solid. */
-function hologram(context: AnimationContext, card: VisualCard, start: number, span: number): ReturnType<typeof track>[] {
-  const visual = context.card(card), w = card.target.width, h = card.target.height, target = rectCenter(card.target);
-  const beamColor = context.theme.card.blackColor, glow = context.theme.table.trimColor;
-  // The projector's beam: a soft wedge rising from below the card.
-  const beam = element(context, { width: `${w * 1.5}px`, height: `${h * 1.25}px`, transformOrigin: '50% 100%',
-    background: `linear-gradient(0deg, ${beamColor}55, ${beamColor}00 92%)`, clipPath: 'polygon(46% 100%, 54% 100%, 100% 0, 0 0)', mixBlendMode: 'screen' });
-  // The outline the beam draws before the card fills in.
+/**
+ * The outline light draws round a card's place before the card fills in, tilted as the card will rest.
+ * Made before its card, it lies under that card and over the ones dealt before.
+ */
+function lightOutline(context: AnimationContext, card: VisualCard): (drawn: number, opacity: number) => void {
+  const w = card.target.width, h = card.target.height, target = rectCenter(card.target), perimeter = 2 * (w + h);
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('width', String(w)); svg.setAttribute('height', String(h)); svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
-  Object.assign(svg.style, { position: 'absolute', left: '0', top: '0', overflow: 'visible', pointerEvents: 'none', filter: `drop-shadow(0 0 4px ${glow})` });
+  Object.assign(svg.style, { position: 'absolute', left: '0', top: '0', overflow: 'visible', pointerEvents: 'none', opacity: '0', zIndex: '1000', filter: `drop-shadow(0 0 4px ${context.theme.table.trimColor})`,
+    transform: `translate3d(${target.x - w / 2}px,${target.y - h / 2}px,0) rotate(${card.rotation ?? 0}deg)` });
   const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-  const perimeter = 2 * (w + h);
-  for (const [key, value] of Object.entries({ x: '1', y: '1', width: String(w - 2), height: String(h - 2), rx: '4', fill: 'none', stroke: beamColor, 'stroke-width': '1.6', 'stroke-dasharray': String(perimeter), 'stroke-dashoffset': String(perimeter) })) rect.setAttribute(key, value);
+  for (const [key, value] of Object.entries({ x: '1', y: '1', width: String(w - 2), height: String(h - 2), rx: '4', fill: 'none', stroke: context.theme.card.blackColor, 'stroke-width': '1.6', 'stroke-dasharray': String(perimeter), 'stroke-dashoffset': String(perimeter) })) rect.setAttribute(key, value);
   svg.append(rect);
   context.layer.append(svg);
-  const outline = { set: (u: number, opacity: number): void => { rect.setAttribute('stroke-dashoffset', String(perimeter * (1 - u))); svg.style.opacity = String(opacity); svg.style.transform = `translate3d(${target.x - w / 2}px,${target.y - h / 2}px,0)`; } };
-  const beamObject = object(beam);
+  // Only what changes is written: each write is a redraw, and at a full table most outlines are waiting or done.
+  let length = 0, shown = 0;
+  return (drawn, opacity) => {
+    if (opacity !== shown) { shown = opacity; svg.style.opacity = String(opacity); }
+    if (opacity && drawn !== length) { length = drawn; rect.setAttribute('stroke-dashoffset', String(perimeter * (1 - drawn))); }
+  };
+}
+
+/** Two flickers, then solid: the opacity a failing projector settles into. */
+const flicker = (t: number): number => (t < 0.42 ? 0 : t < 0.48 ? 0.75 : t < 0.53 ? 0.1 : t < 0.6 ? 0.9 : t < 0.64 ? 0.3 : smooth(range(t, 0.64, 0.8)));
+/** The picture shivers sideways while it flickers. */
+const shiver = (t: number, width: number): number => (t > 0.42 && t < 0.66 ? (noise(Math.floor(t * 40), 7) - 0.5) * width * 0.05 : 0);
+
+/** A card projected into place: beam, outline, two flickers, solid. */
+function hologram(context: AnimationContext, card: VisualCard, start: number, span: number): ReturnType<typeof track>[] {
+  const outline = lightOutline(context, card), visual = context.card(card), w = card.target.width, h = card.target.height, target = rectCenter(card.target);
+  const beamColor = context.theme.card.blackColor;
+  // The projector's beam: a soft wedge rising from below the card.
+  const beam = object(element(context, { width: `${w * 1.5}px`, height: `${h * 1.25}px`, transformOrigin: '50% 100%',
+    background: `linear-gradient(0deg, ${beamColor}55, ${beamColor}00 92%)`, clipPath: 'polygon(46% 100%, 54% 100%, 100% 0, 0 0)', mixBlendMode: 'screen' }));
   return [track((t0) => {
     const t = range(t0, start, start + span);
-    const draw = smooth(range(t, 0.05, 0.42));
-    // Two flickers, then solid: the opacity a failing projector settles into.
-    const fill = t < 0.42 ? 0 : t < 0.48 ? 0.75 : t < 0.53 ? 0.1 : t < 0.6 ? 0.9 : t < 0.64 ? 0.3 : smooth(range(t, 0.64, 0.8));
-    const jitter = t > 0.42 && t < 0.66 ? (noise(Math.floor(t * 40), 7) - 0.5) * w * 0.05 : 0;
-    settleObject(visual, card, t0, { x: target.x + jitter, y: target.y, z: 0, scale: mix(1.03, 1, smooth(range(t, 0.42, 0.85))), opacity: t0 < start ? 0 : fill });
-    outline.set(draw, t0 < start ? 0 : t < 0.86 ? 1 : 1 - range(t, 0.86, 1));
-    beamObject.set({ x: target.x - w * 0.75, y: target.y - h * 0.25, scaleY: smooth(range(t, 0, 0.2)), opacity: t0 < start ? 0 : Math.min(smooth(range(t, 0, 0.15)), 1 - smooth(range(t, 0.7, 0.95))) * 0.9 });
+    settleObject(visual, card, t0, { x: target.x + shiver(t, w), y: target.y, z: 0, scale: mix(1.03, 1, smooth(range(t, 0.42, 0.85))), opacity: t0 < start ? 0 : flicker(t) });
+    outline(smooth(range(t, 0.05, 0.42)), t0 < start ? 0 : t < 0.86 ? 1 : 1 - range(t, 0.86, 1));
+    beam.set({ x: target.x - w * 0.75, y: target.y - h * 0.25, scaleY: smooth(range(t, 0, 0.2)), opacity: t0 < start ? 0 : Math.min(smooth(range(t, 0, 0.15)), 1 - smooth(range(t, 0.7, 0.95))) * 0.9 });
   })];
 }
+
+/** The light a card shows through: everything above the line, or everything below it. Its shadow outside the edges stays. */
+const above = (u: number): string => (u >= 1 ? 'none' : `inset(-20% -20% ${((1 - u) * 100).toFixed(2)}% -20%)`);
+const below = (u: number): string => (u <= 0 ? 'none' : `inset(${(u * 100).toFixed(2)}% -20% -20% -20%)`);
+
+/**
+ * A beam seen from the side, drawn once as a picture: wedges inside each other add up to a bright middle
+ * and soft edges. (A mask or a blur would be worked out again every frame, for every beam.)
+ */
+function beamPicture(light: string, lens: number): string {
+  const wedges = 16, stops = [[lens, 0], [lens + 0.03, 1], [0.55, 0.5], [0.82, 0.34], [1, 0]].map(([at, alpha]) => `<stop offset="${at!.toFixed(3)}" stop-color="${light}" stop-opacity="${alpha}"/>`).join('');
+  const shapes = Array.from({ length: wedges }, (_, index) => { const half = 50 * ((index + 1) / wedges) ** 1.9; return `<path d="M0 50L100 ${(50 - half).toFixed(2)}V${(50 + half).toFixed(2)}Z"/>`; }).join('');
+  return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" x2="100" y1="0" y2="0">${stops}</linearGradient></defs><g fill="url(#g)" fill-opacity="0.1">${shapes}</g></svg>`)}")`;
+}
+
+export const hologramDeal: AnimationPreset = {
+  id: 'deal.hologram', name: 'Hologram Deal', category: 'deal', supportedEvents: ['deal'], duration: 1900, reducedMotion: 'immediate',
+  description: 'The dealer button lights up as a projector and throws a beam to each seat, where the cards flicker into being. A scan line then turns yours face up.',
+  parameters: [...commonParameters(1900), parameter('stagger', 'Round stagger', 0.2, 0.6, 0.025, 0.42), parameter('beam', 'Beam strength', 0, 1.6, 0.05, 1)],
+  build(context) {
+    const p = context.parameters, order = dealOrder(context), cards = context.event.cards, origin = context.event.origin;
+    const light = context.theme.card.blackColor, glow = context.theme.table.trimColor, strength = clamp(0.7 * p.beam! * context.intensity);
+    // The projector: a ring of light turning round the dealer button, which stays readable in the middle of it.
+    const size = Math.max(34, (cards[0]?.target.width ?? 50) * 1.1);
+    const halo = object(element(context, { width: `${size * 2}px`, height: `${size * 2}px`, borderRadius: '50%', background: `radial-gradient(circle, ${light}00 22%, ${light}4d 27%, ${glow}26 42%, ${glow}00 70%)` }));
+    const ring = object(element(context, { width: `${size}px`, height: `${size}px`, boxSizing: 'border-box', borderRadius: '50%', border: `1.6px dashed ${light}`, boxShadow: `0 0 10px ${glow}` }));
+    const projector = track((t) => {
+      const on = Math.min(smooth(range(t, 0, 0.07)), 1 - smooth(range(t, 0.72, 0.9)));
+      halo.set({ x: origin.x - size, y: origin.y - size, z: -2, scale: mix(0.6, 1, on), opacity: on * (0.85 + noise(Math.floor(t * 45), 3) * 0.15) });
+      ring.set({ x: origin.x - size / 2, y: origin.y - size / 2, z: -2, rz: t * 260, scale: mix(1.5, 1, on), opacity: on });
+    });
+    return [projector, ...cards.flatMap((card) => {
+      const w = card.target.width, h = card.target.height, target = rectCenter(card.target), dx = target.x - origin.x, dy = target.y - origin.y, distance = Math.hypot(dx, dy) || 1;
+      const start = cards.length > 1 ? (order.get(card.id) ?? 0) / (cards.length - 1) * p.stagger! : 0, flight = 1 - p.stagger!;
+      // The beam opens from the lens to just the width the card shows it: brightest along its middle, soft at its
+      // edges, starting outside the button and melting away across the card.
+      const along = Math.abs(dx) / distance, across = Math.abs(dy) / distance, open = (w * across + h * along) * 1.25, reach = distance + (w * along + h * across) / 2;
+      const beam = object(element(context, { width: `${reach}px`, height: `${open}px`, transformOrigin: '0 50%', backgroundImage: beamPicture(light, Math.min(size * 0.46, distance * 0.6) / reach), backgroundSize: '100% 100%' }));
+      const outline = lightOutline(context, card);
+      // Yours arrives face down like everyone's; the line then rewrites it, back into face, from the top.
+      const back = context.card(card.identity ? { ...card, identity: undefined } : card), face = card.identity ? context.card(card) : undefined;
+      const line = face && object(element(context, { width: `${w * 1.16}px`, height: '2px', borderRadius: '2px', background: '#fff', boxShadow: `0 0 5px 1px ${light}, 0 0 14px 3px ${glow}` }));
+      const tilt = card.rotation ?? 0, lean = tilt * Math.PI / 180;
+      return [track((group) => {
+        const t = range(group, start, start + flight), waiting = group < start, scan = face ? smooth(range(t, 0.74, 0.97)) : 0;
+        const pose = { x: target.x + shiver(t, w), y: target.y, scale: mix(1.03, 1, smooth(range(t, 0.42, 0.74))) };
+        settleObject(back, card, face ? 0 : t, { ...pose, opacity: waiting || (face && scan >= 1) ? 0 : flicker(t) });
+        if (face) {
+          back.element.style.clipPath = below(scan); face.element.style.clipPath = above(scan);
+          settleObject(face, card, t, { ...pose, opacity: scan > 0 ? 1 : 0 });
+          const down = (scan - 0.5) * h;
+          line!.set({ x: target.x - w * 0.58 - Math.sin(lean) * down, y: target.y + Math.cos(lean) * down - 1, rz: tilt, opacity: scan > 0 && scan < 1 ? 1 : 0 });
+        }
+        outline(smooth(range(t, 0.05, 0.42)), waiting ? 0 : t < 0.7 ? 1 : 1 - range(t, 0.7, 0.86));
+        const lit = Math.min(smooth(range(t, 0, 0.1)), 1 - smooth(range(t, 0.6, 0.78)));
+        beam.set({ x: origin.x, y: origin.y - open / 2, z: -1, rz: Math.atan2(dy, dx) * 180 / Math.PI, scaleX: smooth(range(t, 0, 0.16)),
+          opacity: waiting ? 0 : lit * strength * (0.78 + noise(Math.floor(t * 34), (order.get(card.id) ?? 0) + 2) * 0.22) });
+      })];
+    })];
+  },
+};
 
 export const hologramFlop: AnimationPreset = {
   id: 'flop.hologram', name: 'Hologram Flop', category: 'flop', supportedEvents: ['flop'], duration: 2100, reducedMotion: 'immediate',
@@ -255,4 +328,4 @@ export const packetDeal: AnimationPreset = {
   },
 };
 
-export const roomPresets: AnimationPreset[] = [pixelDeal, pixelFlop, pixelDrop, hologramFlop, hologramReveal, packetDeal, decryptFlop, decryptReveal];
+export const roomPresets: AnimationPreset[] = [pixelDeal, pixelFlop, pixelDrop, hologramDeal, hologramFlop, hologramReveal, packetDeal, decryptFlop, decryptReveal];

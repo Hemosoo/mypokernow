@@ -91,7 +91,7 @@ Ten built-in themes, in the order every list shows them (the most elaborate firs
 | Puppy | Walnut and forest felt with paw prints, puppy deck, the 3D puppy | The puppy deals and reveals every street |
 | Cat Café | Teal felt with cat paws and yarn, warm wood, a strand of yarn round the rail, cat deck, the 3D grey tabby | The cat deals and reveals every street |
 | Chrome | Matte carbon-fibre felt with an inlaid chrome ring around the board and a stitched black leather rail. The Couture deck: chrome frames and foil in the suit's own colour (red or black, or four colours), pale chrome indices and a giant gold italic numeral across the foil; silver foil backs with a four-suit medallion. While nobody acts, light drifts slowly over the table and the board's cards catch a foil glint | Dealer Flick, then a surprise on each street (*Shuffle*, below), crystal effects included |
-| Rain District | Wet asphalt felt with sign light pooled in puddles, scuffed chrome rail with hazard marks, holographic glass cards, foil backs with the room's own sigil, rain | Projected: Dealer Flick, Hologram Flop, Hologram Boot |
+| Rain District | Wet asphalt felt with sign light pooled in puddles, scuffed chrome rail with hazard marks, holographic glass cards, foil backs with the room's own sigil, rain | Projected: Hologram Deal, Hologram Flop, Hologram Boot |
 | Breach | Graphite felt with circuit traces, a data line around the rail, black dot-matrix cards with corner brackets, glyph-block backs, data packets | Encrypted: Packet Deal, Decrypt Flop, Decrypt |
 | Neon | Night-city felt with a lit grid, a neon tube around the rail, glowing cards on black, circuit backs, flickering pixels | Dealer's Storm, then a surprise on each street, crystal effects included |
 | Arcade | Dithered blue pixel felt, a marquee of gold and magenta bulbs, pixel cards in plain red and black, pixel-coin backs, twinkling pixels | Stepped, 12 frames a second: Pixel Deal, Pixel Flop, Pixel Drop |
@@ -145,7 +145,7 @@ The main screen and the theme gallery show Classic alone. Its other palettes are
 
 Whenever a library loads, the built-in themes are put in that order with the owner's own after them, and a built-in nobody has changed becomes today's version of itself, so its look matches its recording.
 
-Libraries gain new rooms once (version 8 adds Anime, version 9 moves an untouched Anime room onto its Cel Hero deck, version 10 adds Chrome, version 11 adds The Salon, version 12 tidies its description, version 13 lets Classic, Neon and Chrome surprise, and version 14 gives every theme back what belongs to it); nothing its owner changed is replaced, a room deleted later stays deleted, and a library already holding 100 themes keeps all of them. Version 7 folds Obsidian, Rouge, Riviera and Sakura (separate rooms until then) into Classic: copies exactly as shipped go, and if one was in use, Classic takes over wearing that colourway so the table looks the same. Version 7 kept copies the owner had changed; version 10 removes those leftovers too (themes the owner made or duplicated have their own ids and are never touched), and an edited Classic keeps its edits. An untouched Cat Café gets the new grey tabby.
+Libraries gain new rooms once (version 8 adds Anime, version 9 moves an untouched Anime room onto its Cel Hero deck, version 10 adds Chrome, version 11 adds The Salon, version 12 tidies its description, version 13 lets Classic, Neon and Chrome surprise, version 14 gives every theme back what belongs to it, and version 15 gives Rain District its own deal); nothing its owner changed is replaced, a room deleted later stays deleted, and a library already holding 100 themes keeps all of them. Version 7 folds Obsidian, Rouge, Riviera and Sakura (separate rooms until then) into Classic: copies exactly as shipped go, and if one was in use, Classic takes over wearing that colourway so the table looks the same. Version 7 kept copies the owner had changed; version 10 removes those leftovers too (themes the owner made or duplicated have their own ids and are never touched), and an edited Classic keeps its edits. An untouched Cat Café gets the new grey tabby.
 
 ## Wins
 
@@ -203,7 +203,7 @@ On the **Effects** page of Classic, Neon or Chrome, pick a moment and switch on 
 
 | Event | Presets |
 | --- | --- |
-| Initial deal | Dealer Flick, Orbit Deal, House Pitch, Dealer's Storm, Pixel Deal, Packet Deal, Puppy Deal, Cat Deal |
+| Initial deal | Dealer Flick, Orbit Deal, House Pitch, Dealer's Storm, Pixel Deal, Hologram Deal, Packet Deal, Puppy Deal, Cat Deal |
 | Flop | Triple Spread, Triple Orbit, Crystal Spread, Silk Cascade, Grand Flop, Pixel Flop, Hologram Flop, Decrypt Flop, Puppy Flop, Yarn Ball Flop |
 | Turn and river, separately assigned | Slam / Impact, Fragment Assembly, Crystallization Reveal, Velvet Turnover, River Squeeze, Spotlight, Showdown, Pixel Drop, Hologram Boot, Decrypt, Puppy Fetch, Puppy Paw, Cat Push, Pounce |
 

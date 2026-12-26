@@ -23,16 +23,15 @@ export const familyOf = (theme: Pick<Theme, 'table' | 'companion' | 'scene'>): F
 export const HOME: Record<Exclude<Family, 'house'>, string> = { salon: 'room-salon', anime: 'room-anime', rain: 'room-rain', breach: 'room-breach', arcade: 'room-arcade', puppy: 'room-puppy', cat: 'room-cat' };
 
 const animal = (kind: CompanionKind): Record<Street, string[]> => ({ deal: [`deal.${kind}`], flop: [`flop.${kind}`], turn: [`turn.${kind}`], river: [`river.${kind}`] });
-/** Each world's own moves, its usual one first. Rain District has no deal of its own, so it is dealt the plain way. */
+/** Each world's own moves, its usual one first. */
 const MOVES: Record<OwnFamily, Record<Street, string[]>> = {
   anime: { deal: ['deal.afterimage'], flop: ['flop.skyfall'], turn: ['reveal.thunder', 'reveal.final-strike'], river: ['reveal.final-strike', 'reveal.thunder'] },
-  rain: { deal: ['deal.dealer-flick'], flop: ['flop.hologram'], turn: ['reveal.hologram'], river: ['reveal.hologram'] },
+  rain: { deal: ['deal.hologram'], flop: ['flop.hologram'], turn: ['reveal.hologram'], river: ['reveal.hologram'] },
   breach: { deal: ['deal.packet'], flop: ['flop.decrypt'], turn: ['reveal.decrypt'], river: ['reveal.decrypt'] },
   arcade: { deal: ['deal.pixel'], flop: ['flop.pixel'], turn: ['reveal.pixel'], river: ['reveal.pixel'] },
   puppy: animal('puppy'), cat: animal('cat'),
 };
-const SHARED = new Set(['deal.dealer-flick']);
-const OWNED = new Set(Object.values(MOVES).flatMap((streets) => Object.values(streets).flat()).filter((id) => !SHARED.has(id)));
+const OWNED = new Set(Object.values(MOVES).flatMap((streets) => Object.values(streets).flat()));
 
 /** The moves a world has for a street; undefined for the house, whose list is every effect nobody else owns. */
 export const movesOf = (family: Family, street: Street): readonly string[] | undefined => family === 'house' || family === 'salon' ? undefined : MOVES[family][street];

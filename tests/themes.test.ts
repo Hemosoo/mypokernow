@@ -83,7 +83,7 @@ test('version 3 moves untuned house presets to the showpieces once and keeps del
  classicOf(v2.themes).animations = { deal: { preset: 'deal.pitch', parameters: pitchDefaults }, flop: { preset: 'flop.cascade', parameters: {} },
    turn: { preset: 'reveal.turnover', parameters: { duration: 1200 } }, river: { preset: 'reveal.slam', parameters: {} } };
  const upgraded = validateLibrary(v2);
- assert.equal(upgraded.version, 14);
+ assert.equal(upgraded.version, 15);
  assert.equal(classicOf(upgraded.themes).animations.deal.preset, 'deal.storm');
  assert.equal(classicOf(upgraded.themes).animations.flop.preset, 'random', 'the house flop, and since version 13 a surprise');
  assert.equal(classicOf(upgraded.themes).animations.turn.preset, 'reveal.turnover', 'tuned choices are kept');
@@ -104,7 +104,7 @@ test('library v5 adds Neon once (Sakura is now a Classic colourway), keeps every
  v4.themes.push(own);
  v4.settings.activeThemeId = 'mine-1';
  const upgraded = validateLibrary(v4);
- assert.equal(upgraded.version, 14);
+ assert.equal(upgraded.version, 15);
  assert.deepEqual(upgraded.settings.recent, [], 'Older libraries gain an empty recent list');
  assert.equal(upgraded.settings.activeThemeId, 'mine-1', 'The owner keeps their theme');
  assert.equal(upgraded.themes.filter((theme) => theme.id === 'room-neon').length, 1);
@@ -137,7 +137,7 @@ test('library v6 adds Arcade, Rain District, Breach and Cat Café once, keeps ev
  v5.themes.push(own);
  v5.settings.activeThemeId = 'mine-2';
  const upgraded = validateLibrary(v5);
- assert.equal(upgraded.version, 14);
+ assert.equal(upgraded.version, 15);
  assert.equal(upgraded.settings.activeThemeId, 'mine-2', 'The owner keeps their theme');
  assert.deepEqual(upgraded.settings.effects, { chips: true, celebrations: false, moments: true, ambience: false, winSize: 'balanced', othersWins: true }, 'Earlier choices stay; the new settings take their defaults');
  for (const id of added) assert.equal(upgraded.themes.filter((theme) => theme.id === id).length, 1, `${id} added once`);
@@ -177,7 +177,7 @@ test('library v7 folds Obsidian, Rouge, Riviera and Sakura into Classic, keeping
  v6.settings.activeThemeId = 'room-rouge';
  v6.settings.recent = ['room-rouge', 'room-obsidian', 'room-neon'];
  const upgraded = validateLibrary(v6);
- assert.equal(upgraded.version, 14);
+ assert.equal(upgraded.version, 15);
  const ids = upgraded.themes.map((theme) => theme.id);
  for (const gone of ['room-obsidian', 'room-rouge', 'room-riviera']) assert.ok(!ids.includes(gone), `${gone} folds into Classic`);
  // Version 7 kept a copy its owner changed; version 10 finishes the job and removes it too.
@@ -271,7 +271,7 @@ test('library v8 adds the Anime room once and keeps the theme in use', () => {
  v7.themes.push(own);
  v7.settings.activeThemeId = 'mine-3';
  const upgraded = validateLibrary(v7);
- assert.equal(upgraded.version, 14);
+ assert.equal(upgraded.version, 15);
  assert.equal(upgraded.settings.activeThemeId, 'mine-3', 'The owner keeps their theme');
  assert.equal(upgraded.themes.filter((theme) => theme.id === 'room-anime').length, 1, 'Anime is added once');
  assert.deepEqual(upgraded.themes.map((theme) => theme.id), [...builtInThemes.map((theme) => theme.id), 'mine-3'], 'in its place in the house order, with the owner\'s own themes after');
@@ -290,7 +290,7 @@ test('library v9 moves an untouched Anime room onto the Cel Hero deck and leaves
  const edited = { ...structuredClone(shipped), id: 'room-anime-mine', updatedAt: new Date().toISOString() };
  v8.themes.push(edited);
  const upgraded = validateLibrary(v8);
- assert.equal(upgraded.version, 14);
+ assert.equal(upgraded.version, 15);
  const anime = upgraded.themes.find((theme) => theme.id === 'room-anime')!;
  assert.equal(anime.card.face, 'cel'); assert.equal(anime.card.back, 'sunset'); assert.equal(anime.card.borderColor, '#1a1033');
  assert.equal(anime.table.motif, 'anime', 'only the cards change');
@@ -327,7 +327,7 @@ test('library v10 removes every leftover retired room, keeps the owner\'s own th
  v9.settings.recent = ['room-sakura', 'room-neon', 'theme-mine-1'];
  v9.settings.favorites = ['room-rouge', 'room-cat'];
  const upgraded = validateLibrary(v9);
- assert.equal(upgraded.version, 14);
+ assert.equal(upgraded.version, 15);
  const ids = upgraded.themes.map((theme) => theme.id);
  for (const gone of ['room-rouge', 'room-sakura', 'room-obsidian', 'room-riviera']) assert.ok(!ids.includes(gone), `${gone} is gone`);
  assert.ok(ids.includes('theme-mine-1'), 'A theme the owner made stays, whatever its name');
@@ -347,7 +347,7 @@ test('library v11 adds The Salon once, v12 lifts it to the top; both leave the t
  const before = v10.themes.map((theme) => theme.id);
  v10.settings.activeThemeId = 'room-chrome';
  const upgraded = validateLibrary(v10);
- assert.equal(upgraded.version, 14);
+ assert.equal(upgraded.version, 15);
  assert.deepEqual(upgraded.themes.map((theme) => theme.id), ['room-salon', ...before]);
  assert.equal(upgraded.settings.activeThemeId, 'room-chrome');
  assert.equal(upgraded.themes[0]!.scene, 'salon');
@@ -435,15 +435,15 @@ test('Classic, Neon and Chrome share their effects, and every other theme plays 
   const house = { deal: ['deal.dealer-flick', 'deal.orbit', 'deal.pitch', 'deal.storm'], flop: ['flop.cascade', 'flop.crystal-spread', 'flop.grand', 'flop.triple-orbit', 'flop.triple-spread'], turn: reveals, river: reveals };
   const animal = (kind: string) => ({ deal: [`deal.${kind}`], flop: [`flop.${kind}`], turn: [`turn.${kind}`], river: [`river.${kind}`] }), strikes = ['reveal.final-strike', 'reveal.thunder'];
   const plays: Record<string, Record<Street, string[]>> = { 'room-monte-carlo': house, 'room-neon': house, 'room-chrome': house, 'room-puppy': animal('puppy'), 'room-cat': animal('cat'),
-    'room-arcade': { deal: ['deal.pixel'], flop: ['flop.pixel'], turn: ['reveal.pixel'], river: ['reveal.pixel'] }, 'room-rain': { deal: ['deal.dealer-flick'], flop: ['flop.hologram'], turn: ['reveal.hologram'], river: ['reveal.hologram'] },
+    'room-arcade': { deal: ['deal.pixel'], flop: ['flop.pixel'], turn: ['reveal.pixel'], river: ['reveal.pixel'] }, 'room-rain': { deal: ['deal.hologram'], flop: ['flop.hologram'], turn: ['reveal.hologram'], river: ['reveal.hologram'] },
     'room-breach': { deal: ['deal.packet'], flop: ['flop.decrypt'], turn: ['reveal.decrypt'], river: ['reveal.decrypt'] }, 'room-anime': { deal: ['deal.afterimage'], flop: ['flop.skyfall'], turn: strikes, river: strikes } };
   const streets = ['deal', 'flop', 'turn', 'river'] as const, flat = library.themes.filter((theme) => !theme.scene); assert.equal(flat.length, Object.keys(plays).length);
   for (const theme of flat) for (const street of streets) {
     assert.deepEqual(drawn(theme, street), plays[theme.id]![street], `${theme.name} ${street}`);
     const assigned = theme.animations[street].preset; assert.ok(assigned === 'random' ? familyOf(theme) === 'house' : belongs(assigned, familyOf(theme), street), `${theme.name} ships with its own ${street}`);
   }
-  // Every effect has a home, and only the plain deal is in two.
-  for (const preset of presets) assert.equal(new Set(flat.filter((theme) => preset.supportedEvents.some((street) => plays[theme.id]![street].includes(preset.id))).map(familyOf)).size, preset.id === 'deal.dealer-flick' ? 2 : 1, preset.id);
+  // Every effect has one home.
+  for (const preset of presets) assert.equal(new Set(flat.filter((theme) => preset.supportedEvents.some((street) => plays[theme.id]![street].includes(preset.id))).map(familyOf)).size, 1, preset.id);
   // Every theme wears what belongs to it, and the usual move is the first of its choices.
   for (const theme of flat) { const looks = looksOf(familyOf(theme)); assert.ok(looks.faces.includes(theme.card.face) && looks.backs.includes(theme.card.back) && looks.motifs.includes(theme.table.motif) && looks.emblems.includes(theme.table.emblem), theme.name); if (familyOf(theme) !== 'house') for (const street of streets) assert.equal(movesOf(familyOf(theme), street)![0], theme.animations[street].preset, `${theme.name} ${street}`); }
   // The Salon plays none of them.
@@ -451,6 +451,20 @@ test('Classic, Neon and Chrome share their effects, and every other theme plays 
   // Hearts narrow the choice, but never past what belongs.
   const classic = library.themes.find((theme) => theme.id === 'room-monte-carlo')!;
   assert.deepEqual(drawn(classic, 'flop', ['flop.cascade', 'flop.puppy', 'flop.pixel']), ['flop.cascade']); assert.deepEqual(drawn(classic, 'flop', ['flop.puppy']), house.flop);
+});
+
+test('version 15: Rain District is dealt by its own projector, and nothing else changes', async () => {
+  const { isOriginal } = await import('../src/themes/defaults');
+  const old = structuredClone(createDefaultLibrary()) as unknown as Library; (old as { version: number }).version = 14;
+  const flick = (tuned = {}): Theme['animations']['deal'] => ({ preset: 'deal.dealer-flick', parameters: tuned }), of = (library: Library, id: string): Theme => library.themes.find((theme) => theme.id === id)!;
+  of(old, 'room-rain').animations.deal = flick(); const edited = '2026-12-26T10:00:00.000Z', neon = of(old, 'room-neon'); neon.animations.deal = flick({ speed: 1.5 }); neon.updatedAt = edited;
+  const { id: _, ...rain } = structuredClone(of(old, 'room-rain'));
+  old.themes.push({ ...rain, id: 'mine', name: 'My rain', updatedAt: edited, table: { ...rain.table, feltColor: '#123456', inscription: 'Friday' }, animations: { ...rain.animations, deal: flick({ curvature: 0.9 }), flop: { preset: 'flop.hologram', parameters: { stagger: 0.2 } } } });
+  const before = structuredClone(old), now = validateLibrary(old); assert.equal(now.version, 15);
+  assert.deepEqual(of(now, 'room-rain').animations.deal, { preset: 'deal.hologram', parameters: {} }); assert.ok(isOriginal(of(now, 'room-rain')), 'untouched, so its recording still tells the truth');
+  const mine = of(now, 'mine'); assert.deepEqual(mine.animations.deal, { preset: 'deal.hologram', parameters: {} }, 'the plain deal’s tuning means nothing to this one'); assert.deepEqual(mine.animations.flop, { preset: 'flop.hologram', parameters: { stagger: 0.2 } }); assert.deepEqual([mine.table.feltColor, mine.table.inscription], ['#123456', 'Friday']);
+  for (const theme of before.themes) if (!['room-rain', 'mine'].includes(theme.id)) assert.deepEqual(of(now, theme.id).animations, theme.animations, theme.name);
+  assert.deepEqual(validateLibrary(structuredClone(now)), now, 'a second look changes nothing');
 });
 
 test('version 14: borrowed effects, decks and companions go home; colours, words and pictures stay', async () => {
@@ -468,7 +482,7 @@ test('version 14: borrowed effects, decks and companions go home; colours, words
   // Two of their own: a look borrowed from everywhere stays, and only what it plays goes home; one with a puppy is the puppy's.
   const { id: _, ...base } = structuredClone(of(createDefaultLibrary(), 'room-monte-carlo')); old.themes.push({ ...base, id: 'mine', name: 'Mine', updatedAt: edited, card: { ...base.card, face: 'cel', back: 'glyph' }, table: { ...base.table, motif: 'chrome', emblem: 'coin' }, animations: play('deal.packet', 'flop.crystal-spread', 'random', 'reveal.pixel') });
   old.themes.push({ ...base, id: 'dog', name: 'Dog', updatedAt: edited, companion: puppy, animations: play('deal.storm', 'flop.puppy', 'turn.puppy', 'river.puppy') });
-  const now = validateLibrary(old); assert.equal(now.version, 14);
+  const now = validateLibrary(old); assert.equal(now.version, 15);
   const neon = of(now, 'room-neon'), shipped = of(createDefaultLibrary(), 'room-neon'); assert.equal(neon.companion, undefined); assert.deepEqual([neon.card.face, neon.card.faceColor, neon.card.back, neon.table.motif, neon.table.emblem], ['neon', shipped.card.faceColor, 'circuit', 'neon', 'bolt']);
   assert.deepEqual([neon.table.feltColor, neon.table.inscription], ['#123456', 'Friday']); assert.deepEqual(ids(neon), ['deal.storm', 'random', 'reveal.slam', 'random']); assert.deepEqual(neon.animations.turn.parameters, { speed: 1.25 }, 'a choice of the house’s stays, tuning and all');
   const anime = of(now, 'room-anime'); assert.deepEqual([anime.card.face, anime.card.back, anime.card.backImage], ['cel', 'image', 'asset:mine']); assert.deepEqual(ids(anime), ['deal.afterimage', 'flop.skyfall', 'reveal.final-strike', 'reveal.final-strike']);
@@ -487,7 +501,7 @@ test('version 13: Classic, Neon and Chrome begin to surprise, and any effect the
   const v12 = (): Library => { const old = structuredClone(createDefaultLibrary()) as unknown as { version: number; themes: Theme[] }; old.version = 12; for (const [id, key] of [['room-monte-carlo', 'emerald'], ['room-neon', 'room-neon'], ['room-chrome', 'room-chrome']] as const) set(old, id, FIXED_UNTIL_V13[key]!); return old as unknown as Library; };
   const of = (library: Library, id: string): Theme => library.themes.find((theme) => theme.id === id)!, ids = (theme: Theme): string[] => [theme.animations.flop.preset, theme.animations.turn.preset, theme.animations.river.preset];
   const set = (library: unknown, id: string, [flop, turn, river]: readonly string[]): void => { Object.assign(of(library as Library, id).animations, { flop: { preset: flop, parameters: {} }, turn: { preset: turn, parameters: {} }, river: { preset: river, parameters: {} } }); };
-  const plain = validateLibrary(v12()); assert.equal(plain.version, 14);
+  const plain = validateLibrary(v12()); assert.equal(plain.version, 15);
   for (const id of ['room-monte-carlo', 'room-neon', 'room-chrome']) { assert.deepEqual(ids(of(plain, id)), ['random', 'random', 'random'], id); assert.ok(isOriginal(of(plain, id)), `${id} is as shipped, so it has its preview`); }
   // Classic in every colourway, saved by choosing it in the studio; storage gives keys back in another order.
   for (const { id, look } of CLASSIC_COLOURWAYS) {
