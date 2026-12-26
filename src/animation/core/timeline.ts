@@ -12,8 +12,11 @@ export interface TimelineOptions {
 /** A single rAF clock synchronizes all properties without component rerenders. */
 export class Timeline {
   private frame = 0;
+  /** Where the run stood when the clock was last set going, and when that was. */
   private started = 0;
   private elapsed = 0;
+  /** How fast time passes: 1, until the rest is hurried. */
+  private rate = 1;
   private running = false;
   private done = false;
   private value = 0;
@@ -24,13 +27,13 @@ export class Timeline {
   start(): void {
     if (this.running || this.done) return;
     this.running = true;
-    this.started = performance.now() - this.elapsed;
-    this.tick(this.started + this.elapsed);
+    this.started = performance.now() - this.elapsed / this.rate;
+    this.tick(performance.now());
   }
 
   pause(): void {
     if (!this.running || this.done) return;
-    this.elapsed = performance.now() - this.started;
+    this.elapsed = (performance.now() - this.started) * this.rate;
     this.running = false;
     cancelAnimationFrame(this.frame);
   }
@@ -43,8 +46,16 @@ export class Timeline {
     if (this.done) return;
     const p = Math.min(0.9999, clamp(progress));
     this.elapsed = p * this.options.duration;
-    if (this.running) this.started = performance.now() - this.elapsed;
+    if (this.running) this.started = performance.now() - this.elapsed / this.rate;
     try { this.sample(p); } catch (error) { this.stop(); this.options.onError(error); }
+  }
+
+  /** Play what is left within `ms`: the same motion to the same end, only sooner. */
+  hurry(ms: number): void {
+    if (this.done) return;
+    const now = performance.now(); if (this.running) this.elapsed = (now - this.started) * this.rate;
+    this.rate = Math.max(this.rate, (this.options.duration - this.elapsed) / Math.max(1, ms));
+    if (this.running) this.started = now - this.elapsed / this.rate;
   }
 
   finish(): void {
@@ -76,7 +87,7 @@ export class Timeline {
     if (!this.running || this.done) return;
     try {
       if (this.options.beforeFrame && !this.options.beforeFrame()) { this.stop(); this.options.onEnd(); return; }
-      this.elapsed = now - this.started;
+      this.elapsed = Math.max(0, now - this.started) * this.rate;
       this.sample(this.elapsed / this.options.duration);
       if (this.value >= 1) { this.stop(); this.options.onEnd(); return; }
       this.frame = requestAnimationFrame(this.tick);

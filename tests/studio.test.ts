@@ -167,6 +167,11 @@ test('Studio plays every effect through the engine, saves choices, and manages t
   assert.equal(document.querySelector('.rail-item[aria-current="page"]')!.textContent!.trim(),'Appearance');
   await act(async()=>{await wait(600);});
 
+  // The same settings changed somewhere else (a second tab, the shortcut at the table) are taken over, not undone by what is done here next.
+  await save();{const key='pokernow-customizer.library.v1',other=stored();other.settings.enabled=false;await act(async()=>{localStorage.setItem(key,JSON.stringify(other));window.dispatchEvent(new dom.window.StorageEvent('storage',{key,newValue:JSON.stringify(other)}));});}
+  assert.equal(document.querySelector('.power')!.getAttribute('aria-checked'),'false','Switched off elsewhere shows here');await nav('Settings');await click('[aria-label="Reduced motion"]');await save();assert.equal(stored().settings.enabled,false,'and stays off');
+  await click('[aria-label="Reduced motion"]');await click('.power');await save();assert.equal(stored().settings.enabled,true);
+
   // Themes: preview without applying, then apply; new, duplicate, delete with confirmation; built-ins cannot be deleted.
   await nav('Themes');
   await click('[aria-label="Preview Arcade on the table"]');

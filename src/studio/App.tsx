@@ -3,7 +3,7 @@ import { presets, getPreset } from '../animation/registry';
 import { belongs, familyOf, settle } from '../themes/family';
 import type { PreviewHandle } from '../preview/PreviewTable';
 import { liveTableSupported, type LiveTableHandle } from '../preview/LiveTable';
-import { loadLibrary, saveLibrary } from '../storage/library';
+import { fingerprint, loadLibrary, saveLibrary, subscribeLibrary } from '../storage/library';
 import { resolveThemeAssets, saveAsset } from '../storage/assets';
 import { inspectRuntime, isExtensionStudio, type RuntimeInspection } from '../storage/diagnostics';
 import { CLASSIC_COLOURWAYS, builtInTheme, builtInThemes, createDefaultLibrary, createDefaultTheme, fallbackTheme, isBuiltIn, withColourway } from '../themes/defaults';
@@ -111,15 +111,32 @@ export function App() {
   useEffect(() => {
     if (!loaded || loadFailed) return;
     if (library.themes.some((theme) => !theme.name.trim())) { setSaveStatus('blocked'); return; }
+    if (library === adopted.current) { setSaveStatus('saved'); return; }
     let disposed = false;
     setSaveStatus('saving');
     const timer = window.setTimeout(() => {
+      sent.current = [...sent.current, fingerprint(library)].slice(-6);
       saveLibrary(library).then(() => { if (!disposed) setSaveStatus('saved'); })
         .catch(() => { if (!disposed) { setSaveStatus('failed'); notify('Changes could not be saved. Check that the browser has storage space, then try again.'); } });
     }, 350);
     return () => { disposed = true; window.clearTimeout(timer); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [library, loaded, loadFailed]);
+
+  /**
+   * The same settings can change elsewhere: in a second studio tab, with the shortcut, at the table.
+   * This tab takes such a change over; otherwise the next thing done here would quietly undo it.
+   */
+  const sent = useRef<string[]>([]);
+  const adopted = useRef<Library | null>(null);
+  useEffect(() => {
+    if (!loaded || loadFailed) return;
+    return subscribeLibrary((value) => {
+      if (sent.current.includes(fingerprint(value))) return;
+      for (const theme of value.themes) if (!baselines.current.has(theme.id)) baselines.current.set(theme.id, structuredClone(theme));
+      adopted.current = value; setLibrary(value);
+    });
+  }, [loaded, loadFailed]);
 
   /* ---------------------------------------------------------- undo and redo */
   const history = useRef<{ past: Library[]; future: Library[]; last: Library | null; at: number; restoring: boolean }>({ past: [], future: [], last: null, at: 0, restoring: false });

@@ -24,11 +24,13 @@ const folds = (from, to) => ({ players: 10, you: true, run: `folds(${from},${to}
     if (style === 'push') assert.ok(turned < 60 && high < 12, `Pushed cards stay flat and do not spin: ${JSON.stringify({ chair, high, turned })}`); else assert.ok(turned > 300 && high > 60, `Thrown cards are picked up and spin: ${JSON.stringify({ chair, high, turned })}`);
   } assert.ok(found.some(({ style }) => style === 'push') && found.some(({ style }) => style === 'throw'), 'Both kinds of fold are used');
 } });
+const clear = ({ people, found }) => { assert.equal(people, 9, 'everybody there is has been looked at'); for (const [doing, deep] of Object.entries(found)) for (const [who, mm] of Object.entries(deep)) assert.ok(mm <= 3, `Nobody's arm goes through their own chips (${doing}, person/seat ${who}: ${mm} mm)`); };
 const everybody = { gone: [], chips: true, named: true };
 const CHECKS = {
   deck: { players: 10, you: true, run: 'deck()', check: (worst) => { for (const [name, deep] of Object.entries(worst)) assert.ok(deep <= 3, `The dealer's hands stay out of the deck (${name}: ${deep} mm)`); } },
   'folds-near': folds(0, 3), 'folds-far': folds(4, 6), 'folds-side': folds(7, 9),
-  chips: { players: 10, you: true, run: 'chips()', check: ({ people, found }) => { assert.equal(people, 9, 'everybody there is has been looked at'); for (const [doing, deep] of Object.entries(found)) for (const [who, mm] of Object.entries(deep)) assert.ok(mm <= 3, `Nobody's arm goes through their own chips (${doing}, person/seat ${who}: ${mm} mm)`); } },
+  // People lean in by between these two when they sit down (`src/salon/people/crowd.ts`).
+  'chips-left': { players: 10, you: true, run: 'chips(0.11, 1)', check: clear }, 'chips-right': { players: 10, you: true, along: 4, run: 'chips(0.05, -1)', check: clear },
   'plates-watching': plates(1440, 776, 10, false, false), 'plates-open': plates(1440, 776, 10, false, true), 'plates-seated': plates(1100, 700, 9, true, true), 'plates-large': plates(1920, 1000, 10, false, false),
   away: { width: 1440, height: 776, players: 9, you: true, run: 'away()', check: (seen) => assert.deepEqual(seen, {
     'two go away': { ...everybody, gone: ['first', 'second'] }, 'a third says so in the middle of a hand': { ...everybody, gone: ['first', 'second'] }, 'and goes when it is over': { ...everybody, gone: ['first', 'second', 'third'] }, 'the first comes back': { ...everybody, gone: ['second', 'third'] },
@@ -59,7 +61,7 @@ await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function look(name) {
-  const { width = 384, height = 216, players, you, run, check } = CHECKS[name], profile = await mkdtemp(path.join(tmpdir(), 'pnc-salon-')), began = Date.now();
+  const { width = 384, height = 216, players, you, along = 0, run, check } = CHECKS[name], profile = await mkdtemp(path.join(tmpdir(), 'pnc-salon-')), began = Date.now();
   const chrome = spawn(process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--remote-debugging-pipe', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-breakpad', 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
   const pending = new Map(), errors = []; let id = 0, buffer = '', session;
   const call = (method, params = {}) => new Promise((resolve, reject) => { const key = ++id; pending.set(key, { resolve, reject }); chrome.stdio[3].write(`${JSON.stringify({ id: key, method, params, ...(session ? { sessionId: session } : {}) })}\0`); });
@@ -71,7 +73,7 @@ async function look(name) {
     const { targetId } = await call('Target.createTarget', { url: 'about:blank' }); ({ sessionId: session } = await call('Target.attachToTarget', { targetId, flatten: true })); await call('Runtime.enable'); await call('Page.enable');
     await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] }); await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     await call('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/dist/preview.html?quality=low&chrome=1&players=${players}` }); await until('!!globalThis.__pncReplica');
-    await evaluate(`(()=>{const R=__pncReplica,bar=document.createElement('style');bar.textContent='.replica-toolbar,.replica-label{visibility:hidden}';document.head.append(bar);R.scenario.stop();if(!${you})for(const seat of R.scenario.state.seats)seat.you=false;R.scenario.render();const pick=document.querySelector('select');pick.value='room-salon';pick.dispatchEvent(new Event('change'));})()`);
+    await evaluate(`(()=>{const R=__pncReplica,bar=document.createElement('style');bar.textContent='.replica-toolbar,.replica-label{visibility:hidden}';document.head.append(bar);R.scenario.stop();if(!${you})for(const seat of R.scenario.state.seats)seat.you=false;const others=R.scenario.state.seats.filter(seat=>!seat.you),names=others.map(seat=>seat.name);others.forEach((seat,i)=>{seat.name=names[(i+${along})%names.length];});R.scenario.render();const pick=document.querySelector('select');pick.value='room-salon';pick.dispatchEvent(new Event('change'));})()`);
     await until('!!__pncReplica.salon()?.ready&&!!globalThis.__roomChecks'); await evaluate('__pncReplica.step(1/60,2,false)');
     const seen = await evaluate(`__roomChecks.${run}`); console.log(`${name} (${Math.round((Date.now() - began) / 1000)} s):`, JSON.stringify(seen)); check(seen); assert.deepEqual(errors, [], 'No errors on the page');
   } finally { clearTimeout(late); chrome.kill('SIGTERM'); await sleep(300); await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {}); }

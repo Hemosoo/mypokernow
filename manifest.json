@@ -1,18 +1,27 @@
 {
   "manifest_version": 3,
   "name": "PokerNow Customizer",
-  "version": "0.4.1",
-  "description": "Cinematic card animations and local visual themes. Includes a dedicated Animation Studio.",
+  "version": "0.5.0",
+  "minimum_chrome_version": "120",
+  "description": "Unofficial themes for your PokerNow table: first-person 3D, anime, neon, a puppy that deals. Changes the look, never the game.",
   "permissions": [
     "storage"
   ],
   "action": {
-    "default_title": "Open PokerNow Animation Studio",
+    "default_title": "Open the theme studio",
     "default_icon": {
       "16": "icons/16.png",
       "32": "icons/32.png",
       "48": "icons/48.png",
       "128": "icons/128.png"
+    }
+  },
+  "commands": {
+    "toggle-theme": {
+      "suggested_key": {
+        "default": "Alt+Shift+P"
+      },
+      "description": "Switch between your theme and PokerNow's own table"
     }
   },
   "background": {

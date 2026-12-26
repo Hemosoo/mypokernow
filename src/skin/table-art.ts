@@ -32,16 +32,17 @@ function materials(table: TableAppearance): Materials {
   };
 }
 
+// Drawn large from art one unit wide: an outline left to itself would be one unit wide too, and bury the shape.
 const EMBLEMS: Record<Exclude<TableEmblem, 'none'>, string> = {
   spade: '<path d="M0-26C3-19 25-5 25 8C25 16 19 20 13.5 20C8.5 20 4.5 17.5 2 13.5C3 19 5 23 9.5 26L-9.5 26C-5 23-3 19-2 13.5C-4.5 17.5-8.5 20-13.5 20C-19 20-25 16-25 8C-25-5-3-19 0-26Z"/>',
   crown: '<path d="M-24 17L-28-9L-14 3L0-17L14 3L28-9L24 17Z"/><circle cx="-28" cy="-13" r="3.4"/><circle cx="0" cy="-21" r="3.8"/><circle cx="28" cy="-13" r="3.4"/><rect x="-24" y="20" width="48" height="4.6" rx="2.3"/>',
   laurel: '<g fill="none" stroke-width="2.4" stroke-linecap="round"><path d="M-6 24C-22 18-30 4-28-14"/><path d="M6 24C22 18 30 4 28-14"/></g><g><ellipse cx="-27" cy="-9" rx="3.2" ry="7" transform="rotate(-12 -27 -9)"/><ellipse cx="-25.5" cy="3" rx="3.2" ry="7" transform="rotate(-38 -25.5 3)"/><ellipse cx="-19" cy="13.5" rx="3.2" ry="7" transform="rotate(-62 -19 13.5)"/><ellipse cx="27" cy="-9" rx="3.2" ry="7" transform="rotate(12 27 -9)"/><ellipse cx="25.5" cy="3" rx="3.2" ry="7" transform="rotate(38 25.5 3)"/><ellipse cx="19" cy="13.5" rx="3.2" ry="7" transform="rotate(62 19 13.5)"/><path d="M0-13C1.6-9.4 12.5-2.6 12.5 4C12.5 8 9.5 10 6.8 10C4.2 10 2.2 8.8 1 6.8C1.5 9.6 2.5 11.6 4.8 13L-4.8 13C-2.5 11.6-1.5 9.6-1 6.8C-2.2 8.8-4.2 10-6.8 10C-9.5 10-12.5 8-12.5 4C-12.5-2.6-1.6-9.4 0-13Z"/></g>',
-  paw: `<g transform="translate(0 -4) scale(64)">${PAW}</g>`,
-  blossom: `<g transform="scale(60)">${BLOSSOM}</g><circle r="4.2"/>`,
-  bolt: `<g transform="scale(58)">${BOLT}</g>`,
-  coin: `<g transform="scale(58)">${COIN}</g>`,
+  paw: `<g transform="translate(0 -4) scale(64)" stroke="none">${PAW}</g>`,
+  blossom: `<g transform="scale(60)" stroke="none">${BLOSSOM}</g><circle r="4.2"/>`,
+  bolt: `<g transform="scale(58)" stroke="none">${BOLT}</g>`,
+  coin: `<g transform="scale(58)" stroke="none">${COIN.replace('fill-opacity=".45"', 'fill="#000" fill-opacity=".34"')}</g>`,
   sigil: `<g transform="scale(62)" stroke-width=".07">${SIGIL}</g>`,
-  chip: `<g transform="scale(56)">${CHIP_MARK}</g>`,
+  chip: `<g transform="scale(56)" stroke="none">${CHIP_MARK}</g>`,
   yarn: `<g transform="scale(60)" stroke-width=".05"><circle r=".42" stroke="none"/><g stroke="#000" stroke-opacity=".3">${YARN.replace('<circle r=".42"/>', '')}</g></g>`,
 };
 

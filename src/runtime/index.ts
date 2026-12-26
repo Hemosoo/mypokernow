@@ -1,7 +1,10 @@
 import { noteProblem } from '../support/problems';
 import { PokerNowAdapter } from '../adapter/pokernow';
+import { windowOver } from '../adapter/pokernow/covers';
+import { CONTROLS_SELECTOR } from '../adapter/pokernow/selectors';
 import { describeUnsupported, inspectLayout, type ObservedLayout } from '../adapter/pokernow/diagnostics';
 import { AnimationCoordinator, warmArtwork, type AnimationHandle } from '../animation/core/coordinator';
+import { carries } from '../animation/core/scroll';
 import { Skin } from '../skin';
 import { Stage } from '../stage/stage';
 import { streetForEvent, type CompanionAction, type Settings, type Theme, type VisualCard, type VisualEvent } from '../types';
@@ -28,6 +31,13 @@ const showing = (card: Element): string => `${card.classList.contains('flipped')
   + `${card.querySelector('.value')?.textContent ?? ''}${card.querySelector('.suit')?.textContent ?? ''}`;
 const release = (card: HTMLElement): void => { if (card.isConnected && !card.hasAttribute(RELEASED)) card.setAttribute(RELEASED, showing(card)); };
 
+/** How long the page may go without a table we know before PokerNow's own look comes back. */
+const LOST_AFTER = 15_000;
+/** So many faults within a minute, and this page is left alone. */
+const MOST_FAULTS = 5;
+/** The pointer has to travel this far, in pixels, to count as reaching for a button rather than resting on one. */
+const REACH = 24;
+
 export type RuntimeState = 'starting' | 'ready' | 'unsupported' | 'disabled' | 'error';
 
 export interface RuntimeOptions {
@@ -53,6 +63,13 @@ export interface RuntimeOptions {
   salonPreferences?: PreferenceStore;
   /** Offers a way to report a problem from inside the room. */
   onReport?(): void;
+  /** Offers PokerNow's own table from inside the room. */
+  onOriginal?(): void;
+  /**
+   * The theme has been taken off by itself, because the page is not one it knows or because something
+   * went wrong again and again; or, with nothing, it is back on because the table can be read again.
+   */
+  onStandAside?(why: 'unknown' | 'faults' | undefined): void;
   onSalon?(state: 'loading' | 'ready' | 'failed' | 'off', detail?: string): void;
 }
 
@@ -81,7 +98,7 @@ export class Runtime {
   private companion: Companion | undefined;
   private companionModule: Promise<CompanionModule> | undefined;
   private companionRevision = 0;
-  private readonly onGeometry = (): void => { this.stage.settle(); this.companion?.geometry(); };
+  private readonly onGeometry = (event?: Event): void => { if (!carries(event, this.table)) return; this.stage.settle(); this.companion?.geometry(); };
 
   constructor(private readonly options: RuntimeOptions) {
     const document = options.document;
@@ -103,10 +120,12 @@ export class Runtime {
       allowAnyLocation: options.allowAnyLocation,
       onInvalidate: () => this.coordinator.cancelAll(),
       onPresentation: (snapshot) => { this.appearanceActive = Boolean(snapshot && this.theme); this.table = snapshot?.table; },
-      onScanEnd: () => this.releaseCards(),
-      onTable: (state) => { this.tableState = state; this.salon?.table(state); if (!this.salonShowing) this.stage.sync(state); this.companion?.table(state); },
-      onUnsupported: () => this.report('unsupported', describeUnsupported(inspectLayout(document), this.appearanceActive)),
+      onScanEnd: () => this.attempt('Cards could not be shown.', () => this.releaseCards()),
+      onTable: (state) => this.follow(state),
+      onFault: () => this.fault(),
+      onUnsupported: () => { if (!this.aside) this.report('unsupported', describeUnsupported(inspectLayout(document), this.appearanceActive)); },
       onSnapshot: (snapshot) => {
+        if (this.aside) return;
         this.accounted = new Map([...snapshot.board, ...snapshot.holes].flatMap((card) => card.source ? [[card.source, card] as const] : []));
         this.report('ready', 'The skin is active and the table is being followed. Cards already on the felt are not replayed.',
           { profile: snapshot.profile, tableCount: 1, boardCount: 1, seatCount: snapshot.seats.length, cardCount: snapshot.board.length + snapshot.holes.length });
@@ -116,6 +135,72 @@ export class Runtime {
     const view = document.defaultView ?? window;
     view.addEventListener('resize', this.onGeometry);
     view.addEventListener('scroll', this.onGeometry, { passive: true, capture: true });
+    for (const type of ['pointermove', 'pointerdown', 'keydown'] as const) view.addEventListener(type, this.onReach, { passive: true, capture: true });
+  }
+
+  /**
+   * A theme never makes anybody wait. On your own turn, going for a button (or pressing a key) ends
+   * whatever is still playing. The page's own controls are only watched here, never pressed.
+   */
+  private rested: { x: number; y: number } | undefined;
+  private readonly onReach = (event: PointerEvent | KeyboardEvent): void => {
+    const pointer = 'pointerType' in event ? event : undefined;
+    if (!this.salonShowing && !this.coordinator.busy || !this.tableState?.seats.some((seat) => seat.you && seat.deciding)) { if (pointer) this.rested = { x: pointer.clientX, y: pointer.clientY }; return; }
+    const target = event.target instanceof Element ? event.target : undefined;
+    if (!pointer) { if ((event as KeyboardEvent).repeat || target?.matches('input,textarea,select,[contenteditable="true"]')) return; }
+    else {
+      if (!target?.closest(CONTROLS_SELECTOR)) return;
+      this.rested ??= { x: pointer.clientX, y: pointer.clientY };
+      if (event.type === 'pointermove' && Math.hypot(pointer.clientX - this.rested.x, pointer.clientY - this.rested.y) < REACH) return;
+    }
+    this.coordinator.hurryAll(); this.salon?.hurry();
+  };
+
+  /** Pass on the latest reading. Each part gets it on its own, so a fault in one never keeps it from the others. */
+  private follow(state: TableState | undefined): void {
+    this.tableState = state;
+    this.recognise(Boolean(state && (state.open?.length || state.seats.some((seat) => seat.name || seat.stack !== undefined || seat.allIn))));
+    if (this.aside) return;
+    if (this.salon) try { this.salon.table(state); } catch (error) { noteProblem('The Salon could not follow the table.', error); this.loseSalon('The room lost track of the table.'); }
+    if (!this.salonShowing) this.attempt('The table effects could not follow the table.', () => { this.veil(Boolean(state && this.table?.isConnected && windowOver(this.table))); this.stage.sync(state); });
+    this.attempt('The companion could not follow the table.', () => this.companion?.table(state));
+  }
+
+  /**
+   * PokerNow's own windows come first. Our effects are drawn above the whole page, so while one is open
+   * over the table they are out of sight, and nothing is acted out that nobody could follow.
+   */
+  private veiled = false;
+  private veil(over: boolean): void {
+    if (over !== this.veiled) { this.veiled = over; this.host.style.opacity = over ? '0' : ''; if (over) this.coordinator.cancelAll(); }
+    if (over) this.stage.settle();
+  }
+
+  /** Why the theme has stepped back and left PokerNow's own page showing, if it has. */
+  private aside: 'unknown' | 'faults' | undefined;
+  private lost: ReturnType<typeof setTimeout> | undefined;
+  private faults: number[] = [];
+  private attempt(where: string, act: () => void): void { try { act(); } catch (error) { noteProblem(where, error); this.fault(); } }
+  /** Once is nothing. Again and again means that this page and this version do not go together. */
+  private fault(): void {
+    const now = Date.now(); this.faults = [...this.faults.filter((at) => now - at < 60_000), now];
+    if (this.faults.length >= MOST_FAULTS && !this.aside) setTimeout(() => this.standAside('faults'), 0);
+  }
+  /** PokerNow may change its page any day. A theme that no longer knows the table must not dress it. */
+  private recognise(known: boolean): void {
+    if (known) {
+      clearTimeout(this.lost); this.lost = undefined;
+      if (this.aside === 'unknown') { this.aside = undefined; setTimeout(() => { if (!this.disposed && !this.aside && this.theme) { this.options.onStandAside?.(undefined); this.dress(this.theme, this.settings); } }, 0); }
+    } else if (!this.lost && !this.aside && this.theme) {
+      this.lost = setTimeout(() => { this.lost = undefined; if (this.options.document.hidden) this.recognise(false); else this.standAside('unknown'); }, LOST_AFTER);
+    }
+  }
+  /** Give the page back exactly as PokerNow made it. The table is still looked for, unless it was us who failed. */
+  private standAside(why: 'unknown' | 'faults'): void {
+    if (this.disposed || this.aside || !this.theme) return;
+    this.aside = why; clearTimeout(this.lost); this.lost = undefined;
+    if (why === 'faults') this.adapter.stop();
+    this.undress(); this.options.onStandAside?.(why);
   }
 
   get state(): { theme: Theme | undefined; settings: Settings | undefined } { return { theme: this.theme, settings: this.settings }; }
@@ -123,19 +208,20 @@ export class Runtime {
   /** Apply a theme and settings; pass no theme (or disabled settings) to restore the original page. */
   configure(theme: Theme | undefined, settings: Settings | undefined): void {
     if (this.disposed) return;
+    this.aside = undefined; this.faults = []; clearTimeout(this.lost); this.lost = undefined;
+    this.dress(theme, settings);
+  }
+
+  private dress(theme: Theme | undefined, settings: Settings | undefined): void {
+    if (this.disposed || this.aside) return;
     this.coordinator.cancelAll();
     this.theme = theme && settings?.enabled ? theme : undefined;
     this.settings = settings;
     const root = this.options.document.documentElement;
     if (!this.theme || !settings) {
       this.adapter.stop();
-      this.stage.configure(undefined, settings?.effects ?? { chips: false, celebrations: false, moments: false, ambience: false, winSize: 'balanced', othersWins: true }, true);
-      this.skin.clear();
-      root.removeAttribute('data-pnc-cards');
-      this.watchCards(false);
-      this.appearanceActive = false;
-      this.releaseCompanion();
-      this.releaseSalon();
+      clearTimeout(this.lost); this.lost = undefined;
+      this.undress();
       return;
     }
     this.syncSalon(this.theme, settings);
@@ -145,9 +231,26 @@ export class Runtime {
     this.syncCinema(this.theme);
     // Cards hold for a beat on entry only while an animation could take them over.
     if (settings.reducedMotion || this.salonShowing) { root.removeAttribute('data-pnc-cards'); this.watchCards(false); }
-    else { root.setAttribute('data-pnc-cards', 'animated'); this.watchCards(true); warmArtwork(this.theme); }
+    else {
+      // Cards that are on the table already are simply there; only what comes next is held.
+      if (!root.hasAttribute('data-pnc-cards')) for (const card of this.options.document.querySelectorAll<HTMLElement>('.table .card-container')) release(card);
+      root.setAttribute('data-pnc-cards', 'animated'); this.watchCards(true); warmArtwork(this.theme);
+    }
     this.adapter.start();
     this.adapter.scan();
+  }
+
+  /** Take everything of ours off the page. */
+  private undress(): void {
+    this.coordinator.cancelAll();
+    this.stage.configure(undefined, this.settings?.effects ?? { chips: false, celebrations: false, moments: false, ambience: false, winSize: 'balanced', othersWins: true }, true);
+    this.skin.clear();
+    this.options.document.documentElement.removeAttribute('data-pnc-cards');
+    this.watchCards(false);
+    for (const card of this.options.document.querySelectorAll(`[${RELEASED}]`)) card.removeAttribute(RELEASED);
+    this.appearanceActive = false;
+    this.releaseCompanion();
+    this.releaseSalon();
   }
 
   scan(): void { if (this.theme) this.adapter.scan(); }
@@ -174,22 +277,21 @@ export class Runtime {
     if (this.salon) { this.salon.configure(theme, settings); return; }
     if (this.salonBlocked || !this.options.loadSalon || this.options.salonAssets === undefined) return;
     const revision = ++this.salonRevision, assets = this.options.salonAssets;
-    const failed = (reason: string): void => {
-      if (this.disposed || revision !== this.salonRevision) return;
-      this.salonBlocked = true; this.releaseSalon(); this.options.onSalon?.('failed', reason); this.configure(this.theme, this.settings);
-    };
+    const failed = (reason: string): void => { if (!this.disposed && revision === this.salonRevision) this.loseSalon(reason); };
     this.options.onSalon?.('loading');
     this.salonModule ??= this.options.loadSalon();
     this.salonModule.then((module) => {
       if (this.disposed || revision !== this.salonRevision || this.theme?.scene !== 'salon' || this.salon) return;
-      const salon = module.createSalon({ document: this.options.document, assets, onFail: failed, ...(this.options.salonPreferences ? { preferences: this.options.salonPreferences } : {}), ...(this.options.onReport ? { onReport: this.options.onReport } : {}),
-        onRestart: () => { if (this.disposed || revision !== this.salonRevision) return; this.releaseSalon(); this.configure(this.theme, this.settings); }, onReady: () => {
+      const salon = module.createSalon({ document: this.options.document, assets, onFail: failed, ...(this.options.salonPreferences ? { preferences: this.options.salonPreferences } : {}), ...(this.options.onReport ? { onReport: this.options.onReport } : {}), ...(this.options.onOriginal ? { onOriginal: this.options.onOriginal } : {}),
+        onRestart: () => { if (this.disposed || revision !== this.salonRevision) return; this.releaseSalon(); this.dress(this.theme, this.settings); }, onReady: () => {
         if (this.disposed || revision !== this.salonRevision) return;
-        this.salonShowing = true; this.options.onSalon?.('ready'); this.configure(this.theme, this.settings);
+        this.salonShowing = true; this.options.onSalon?.('ready'); this.dress(this.theme, this.settings);
       } });
       this.salon = salon; salon.configure(this.theme, this.settings ?? settings); salon.table(this.tableState);
     }, (error: unknown) => { this.salonModule = undefined; noteProblem('The Salon’s code could not load.', error); failed('The room could not be loaded.'); });
   }
+  /** The room cannot go on: the flat table is back until the theme is chosen again. */
+  private loseSalon(reason: string): void { this.salonBlocked = true; this.releaseSalon(); this.options.onSalon?.('failed', reason); this.dress(this.theme, this.settings); }
   private releaseSalon(): void {
     this.salonRevision++; const was = this.salon; this.salon = undefined; this.salonShowing = false;
     if (was) { was.dispose(); this.options.onSalon?.('off'); }
@@ -278,7 +380,9 @@ export class Runtime {
     const view = this.options.document.defaultView ?? window;
     view.removeEventListener('resize', this.onGeometry);
     view.removeEventListener('scroll', this.onGeometry, true);
+    for (const type of ['pointermove', 'pointerdown', 'keydown'] as const) view.removeEventListener(type, this.onReach, true);
     this.adapter.stop();
+    clearTimeout(this.lost);
     this.releaseCompanion();
     this.releaseSalon();
     if (this.ownsCinema) { setCinema(undefined); this.ownsCinema = false; }
@@ -299,7 +403,7 @@ export class Runtime {
 
   private animate(event: VisualEvent): void {
     // In the Salon the cards are real objects; nothing is animated over the page.
-    if (!this.theme || !this.settings || this.salonShowing) return;
+    if (!this.theme || !this.settings || this.salonShowing || this.aside || this.veiled) return;
     if (event.type === 'TABLE_READY' || event.type === 'HAND_VISUAL_RESET') { this.coordinator.cancelAll(); return; }
     const sources = event.cards.map((card) => card.source).filter((source): source is HTMLElement => Boolean(source));
     try {
@@ -317,7 +421,7 @@ export class Runtime {
       }
     } catch (error) {
       noteProblem('An animation could not start.', error);
-      this.coordinator.cancelAll();
+      this.coordinator.cancelAll(); this.fault();
       this.report('error', 'An animation could not start; the original cards remain available.');
     }
   }
@@ -331,7 +435,7 @@ export class Runtime {
    */
   private releaseCards(): void {
     const table = this.table;
-    if (!table || !table.isConnected) return;
+    if (!table || !table.isConnected || this.aside) return;
     const boardCards = Array.from(table.querySelectorAll<HTMLElement>('.table-cards .card-container:not(.not-visible)'));
     const turning = boardCards.some((card) => !card.classList.contains('flipped'));
     const now = Date.now();

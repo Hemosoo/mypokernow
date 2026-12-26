@@ -12,13 +12,17 @@ export class Show {
   /** Show time at which everything scheduled so far will have finished. */
   private horizon = 0;
   private beats: Beat[] = [];
+  private hurried = false;
   /** Backlog in seconds beyond which waiting politely is wrong. */
   static readonly LIMIT = 9;
 
   get backlog(): number { return Math.max(0, this.horizon - this.now); }
-  get speed(): number { return Math.min(4, Math.max(1, 1 + (this.backlog - 3.2) * 0.55)); }
+  get speed(): number { return Math.max(this.hurried ? 3.4 : 1, Math.min(4, 1 + (this.backlog - 3.2) * 0.55)); }
   get late(): boolean { return this.backlog > Show.LIMIT; }
   get idle(): boolean { return this.beats.length === 0; }
+
+  /** What has been scheduled so far is wanted sooner; the next thing that happens has its own time again. */
+  hurry(): void { if (!this.idle) this.hurried = true; }
 
   /** Play a beat after `delay` seconds of show time. */
   add(delay: number, length: number, step: (progress: number) => void, done?: () => void): Beat {
@@ -40,11 +44,11 @@ export class Show {
       beat.step(progress);
       if (progress >= 1) beat.done?.(); else still.push(beat);
     }
-    this.beats = still.concat(this.beats);
+    this.beats = still.concat(this.beats); if (this.idle) this.hurried = false;
   }
 
   /** Drop everything without finishing it. The caller lays the table out afresh. */
-  cut(): void { this.beats = []; this.horizon = this.now; }
+  cut(): void { this.hurried = false; this.beats = []; this.horizon = this.now; }
   drop(beat: Beat | undefined): void { if (beat) this.beats = this.beats.filter((other) => other !== beat); }
 }
 

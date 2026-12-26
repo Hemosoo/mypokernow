@@ -58,8 +58,8 @@ export function TopBar({ studio, saveStatus, canUndo, canRedo, onUndo, onRedo, o
   const enabled = library.settings.enabled;
   const live = enabled && extensionContext;
   const state = !enabled ? 'Off' : extensionContext ? 'Live' : 'Preview only';
-  const stateTitle = !enabled ? 'PokerNow shows its normal table. Your themes are kept.'
-    : extensionContext ? `“${theme.name}” is applied to every PokerNow table you open.`
+  const stateTitle = !enabled ? 'PokerNow shows its normal table. Your themes are kept. Alt+Shift+P at the table does the same.'
+    : extensionContext ? `“${theme.name}” is applied to every PokerNow table you open. Alt+Shift+P at the table switches it off and on.`
       : 'This is a browser preview of the studio. Open it from the extension’s toolbar icon to apply changes to PokerNow.';
   return <header className="topbar">
     <a className="brand" href="#discover" onClick={(event) => { event.preventDefault(); studio.goTo('discover'); }} aria-label="PokerNow Customizer, Discover">

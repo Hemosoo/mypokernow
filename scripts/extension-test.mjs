@@ -44,6 +44,9 @@ await context.route(/^https?:/, (route) => {
     body: '<!doctype html><html><head><meta charset="utf-8"><title>Table</title><link rel="stylesheet" href="/page.css"></head><body><div id="main-container"></div><script src="/page.js"></script></body></html>' });
 });
 const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker', { timeout: 15000 });
+// Newly added, it opens its studio by itself, once.
+const studios = () => context.pages().filter((page) => /^chrome-extension:.*index\.html$/.test(page.url())); for (const until = Date.now() + 8000; !studios().length && Date.now() < until;) await new Promise((resolve) => setTimeout(resolve, 100));
+assert.equal(studios().length, 1, 'the studio opens when the extension is installed'); assert.match(await studios()[0].locator('.welcome').innerText({ timeout: 10000 }), /unofficial[^]*Not affiliated/i); await studios()[0].close();
 return { context, worker, store: (id) => worker.evaluate(async ([key, value]) => { await chrome.storage.local.set({ [key]: value }); }, [KEY, library(id)]), close: async () => { await context.close(); await rm(profile, { recursive: true, force: true }); } };
 }
 
@@ -160,6 +163,15 @@ try {
   assert.deepEqual(left, { overlays: 0, styles: 0, clip: 'none' });
   await store('room-salon'); await scene('salon');
   console.log('Switched away and back without a reload.');
+
+  // Back to PokerNow's own table, from the room's menu: at once, all of it, and remembered. The theme is still there to come back to.
+  const kept = () => worker.evaluate(async (key) => (await chrome.storage.local.get(key))[key].settings, KEY), badge = () => worker.evaluate(() => chrome.action.getBadgeText({}));
+  await page.waitForTimeout(500); const top = await page.locator('[data-pnc-overlay="salon-menu"]').boundingBox(); await page.mouse.move(top.x + top.width / 2, top.y + 10); await page.mouse.click(top.x + top.width / 2 + 20, top.y + 17); await page.waitForTimeout(250);
+  const sheet = await page.locator('[data-pnc-overlay="salon-menu"]').boundingBox(); await page.screenshot({ path: 'artifacts/extension-original.png' }); await page.mouse.click(sheet.x + sheet.width / 2, sheet.y + sheet.height - 62);
+  await page.waitForFunction(() => !document.documentElement.hasAttribute('data-pnc-skin') && !document.documentElement.hasAttribute('data-pnc-scene'), null, { timeout: 8000 }); assert.equal((await kept()).enabled, false); assert.equal((await kept()).activeThemeId, 'room-salon'); assert.equal(await badge(), 'off');
+  await page.waitForTimeout(500); assert.deepEqual(await page.evaluate(() => [document.querySelectorAll('style[data-pnc-owned]').length, document.querySelectorAll('canvas').length, getComputedStyle(document.querySelector('.table')).clipPath]), [0, 0, 'none']); await page.screenshot({ path: 'artifacts/extension-off.png' });
+  await store('room-salon'); await scene('salon'); assert.equal(await badge(), '');
+  console.log('One button shows PokerNow\'s own table, and the theme comes back.');
 
   assert.deepEqual(outside, [], 'the extension asks nothing of any other site');
   assert.deepEqual(problems, []);

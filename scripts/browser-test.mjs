@@ -42,6 +42,8 @@ try {
  session=(await call('Target.attachToTarget',{targetId:page.targetId,flatten:true},true)).sessionId;
  await call('Target.activateTarget',{targetId:page.targetId},true);
  const evaluate=async(expression)=>{const result=await call('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(result.exceptionDetails)throw new Error(result.exceptionDetails.exception?.description??result.exceptionDetails.text);return result.result.value;};
+ // The old page answers for a moment after a reload is asked for: only a page without the mark is the new one.
+ const reload=async()=>{await evaluate('window.__before=true');await call('Page.reload');for(const end=Date.now()+30000;;){if(await evaluate('window.__before!==true&&document.readyState==="complete"').catch(()=>false))return;assert.ok(Date.now()<end,'The page loads again');await sleep(50);}};
  await call('Runtime.enable');await call('Page.enable');await call('Page.bringToFront');
  await call('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
  await call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
@@ -197,7 +199,7 @@ try {
  assert.equal(await evaluate(tip),false,'The hint stays away when the room opens again');await evaluate(`[...document.querySelectorAll('.room-page .text-button')].find(b=>b.textContent.startsWith('Reset')).click()`);await sleep(200);
  await evaluate(go('Themes'));await sleep(300);
  await evaluate(`document.querySelector('[aria-label="Use Classic"]').click()`);await sleep(400);
- await call('Page.reload');await until('document.querySelectorAll(".rail-item").length===7');await evaluate(effectsTab);await until('document.querySelectorAll(".fx-card").length>0');await sleep(300);
+ await reload();await until('document.querySelectorAll(".rail-item").length===7');await evaluate(effectsTab);await until('document.querySelectorAll(".fx-card").length>0');await sleep(300);
  // Reload selects the studio's initial street, so return to the turn, saved with Shuffle off.
  await evaluate(`document.querySelectorAll('.event-tab')[2].click()`);await sleep(150);
  assert.equal(await evaluate(`document.querySelector('[aria-label="Shuffle the turn"]').getAttribute('aria-checked')`),'false');
@@ -206,7 +208,7 @@ try {
  const settingsTab=go('Settings');
  await evaluate(settingsTab);await sleep(150);
  await evaluate(`document.querySelector('[aria-label="Reduced motion"]').click()`);await sleep(600);
- await call('Page.reload');await until('document.querySelectorAll(".rail-item").length===7');await sleep(500);
+ await reload();await until('document.querySelectorAll(".rail-item").length===7');await sleep(500);
  await evaluate(settingsTab);await sleep(150);
  assert.equal(await evaluate(`document.querySelector('[aria-label="Reduced motion"]').getAttribute('aria-checked')`),'true');
  await call('Emulation.setDeviceMetricsOverride',{width:1100,height:900,deviceScaleFactor:1,mobile:false});await sleep(200);

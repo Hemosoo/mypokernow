@@ -4,6 +4,7 @@ import { streetForEvent, type Rank, type Suit, type Theme, type VisualCard, type
 import { resolvePreset } from '../registry';
 import { cardCenter, clamp } from '../primitives/motion';
 import { cardObject } from '../primitives/objects';
+import { carries } from './scroll';
 import { Timeline } from './timeline';
 import type { AnimationHandle, PlayOptions, TimelineTrack } from './types';
 
@@ -18,6 +19,7 @@ interface Run {
   layer: HTMLElement;
   cards: VisualCard[];
   cancel: () => void;
+  hurry: (ms: number) => void;
 }
 
 function completed(onProgress?: (progress: number) => void): AnimationHandle {
@@ -111,7 +113,7 @@ export class AnimationCoordinator {
   private runs = new Set<Run>();
   private seen = new Set<string>();
   private disposed = false;
-  private readonly cancelForGeometry = (): void => this.cancelAll();
+  private readonly cancelForGeometry = (event?: Event): void => { for (const run of [...this.runs]) if (run.cards.some(({ source }) => !source || carries(event, source))) run.cancel(); };
   private readonly visibilityChanged = (): void => { if (document.visibilityState === 'hidden') this.cancelAll(); };
   private readonly motionChanged = (): void => { if (this.motionPreference?.matches) this.cancelAll(); };
   private motionPreference: MediaQueryList | undefined;
@@ -172,6 +174,8 @@ export class AnimationCoordinator {
     let timeline: Timeline | undefined, done = false, paused = false, holds = 0, progress = 0;
     // The viewer's pause and a companion's brief hold are separate: neither undoes the other.
     const settle = (): void => { if (done) return; if (paused || holds > 0) timeline?.pause(); else timeline?.start(); };
+    /** Set once the rest has to be over soon; nothing may hold it up after that. */
+    let hurried: number | undefined;
     let resolveFinished: () => void = () => {};
     const finished = new Promise<void>(resolve => { resolveFinished = resolve; });
     let watchdog = 0, pendingSeek: number | undefined;
@@ -204,7 +208,7 @@ export class AnimationCoordinator {
         resolveFinished();
       }
     };
-    const run: Run = { id: event.id, layer, cards: event.cards, cancel: release };
+    const run: Run = { id: event.id, layer, cards: event.cards, cancel: release, hurry: (ms) => handle.hurry?.(ms) };
     this.runs.add(run);
     watchdog = window.setTimeout(release, 12000);
     const handle: AnimationHandle = {
@@ -212,11 +216,12 @@ export class AnimationCoordinator {
       get progress() { return progress; },
       pause() { paused = true; settle(); },
       resume() { paused = false; settle(); },
-      hold() { holds++; settle(); },
+      hold() { if (hurried !== undefined) return; holds++; settle(); },
       unhold() { holds = Math.max(0, holds - 1); settle(); },
       // Asked before the artwork is ready, the jump waits and happens on the first frame.
       seek(value: number) { if (done) return; if (timeline) timeline.seek(value); else pendingSeek = value; },
       cancel: release,
+      hurry(ms) { if (done) return; hurried = ms; holds = 0; if (timeline) { timeline.hurry(ms); settle(); } },
       finish() {
         if (done) return;
         if (timeline) timeline.finish(); else { progress = 1; release(); }
@@ -255,6 +260,7 @@ export class AnimationCoordinator {
           onError: error => { noteProblem('Animation recovered safely.', error); release(); },
         });
         if (pendingSeek !== undefined) timeline.seek(pendingSeek);
+        if (hurried !== undefined) timeline.hurry(hurried);
         if (!paused && !holds) timeline.start();
       } catch (error) { noteProblem('Source replacement recovered safely.', error); release(); }
     }, error => { noteProblem('Artwork unavailable; original cards remain visible.', error); release(); });
@@ -262,6 +268,12 @@ export class AnimationCoordinator {
   }
 
   cancelAll(): void { for (const run of [...this.runs]) run.cancel(); }
+
+  /** Something is playing. */
+  get busy(): boolean { return this.runs.size > 0; }
+
+  /** The player wants the table now: everything that is playing ends within `ms`. */
+  hurryAll(ms = 160): void { for (const run of [...this.runs]) run.hurry(ms); }
 
   dispose(): void {
     if (this.disposed) return;

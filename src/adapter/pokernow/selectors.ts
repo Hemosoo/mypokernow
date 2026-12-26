@@ -50,4 +50,7 @@ export const selectorProfiles: readonly SelectorProfile[] = [
   },
 ];
 
+/** Where PokerNow puts your own buttons: call, raise, check, fold. */
+export const CONTROLS_SELECTOR = '.game-decisions-ctn';
+
 export const OWNED_SELECTOR = '[data-pnc-overlay], [data-pnc-owned]';

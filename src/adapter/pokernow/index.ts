@@ -1,3 +1,4 @@
+import { carries } from '../../animation/core/scroll';
 import { noteProblem } from '../../support/problems';
 import type { VisualEvent } from '../../types';
 import { VisualDiffer } from './diff';
@@ -15,6 +16,8 @@ export interface PokerNowAdapterOptions {
   onUnsupported?(): void;
   /** After every scan, once its events (if any) have been delivered. */
   onScanEnd?(): void;
+  /** Reading the page failed in a way nobody expected. */
+  onFault?(): void;
   allowFixture?: boolean;
   /** The studio's preview table lives outside a /games/ address. */
   allowAnyLocation?: boolean;
@@ -30,7 +33,8 @@ export class PokerNowAdapter {
   private pathname = '';
   private unsupportedSince = 0;
   private routeTimer: ReturnType<typeof setInterval> | undefined;
-  private readonly invalidate = () => {
+  private readonly invalidate = (event?: Event) => {
+    if (!carries(event, this.last?.table)) return;
     this.options.onInvalidate?.();
     this.differ.baseline();
     this.last = undefined;
@@ -163,6 +167,7 @@ export class PokerNowAdapter {
       for (const event of this.differ.observe(next)) this.options.onEvent(event);
     } catch (error) {
       noteProblem('The table could not be read.', error);
+      this.options.onFault?.();
       this.options.onInvalidate?.();
       this.options.onPresentation?.(undefined);
       this.options.onTable?.(undefined);

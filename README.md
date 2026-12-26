@@ -1,8 +1,10 @@
 # PokerNow Customizer
 
-A local, animation-first Chrome Manifest V3 extension with a dedicated React/TypeScript studio. PokerNow owns the game; the extension presents information already visible to the current player.
+Themes for the PokerNow table, as a Chrome extension: a first-person 3D card room, anime, neon, a puppy that deals. It changes the look and never the game: PokerNow owns that, and the extension only draws what your own screen already shows.
 
-**Live PokerNow compatibility is not yet verified.** The content adapter is implemented against guarded candidate selectors and local fixtures. It safely skips unrecognized layouts. The standalone studio and a live game are different verification targets; consult [the compatibility report](docs/COMPATIBILITY_REPORT.md).
+**This is an independent, unofficial project. It is not affiliated with, endorsed by or made by PokerNow.** It is for play chips only: no real money is involved, and it gives no odds or advice. [Privacy policy](PRIVACY.md) · [What is new](CHANGELOG.md) · [If nothing changes](docs/TROUBLESHOOTING.md)
+
+PokerNow can change its page at any time. The extension recognizes the table by what is on it, skips what it does not recognize, and takes itself off when it cannot read the table at all. The automatic tests run against a replica built from recordings of real tables, not against PokerNow's servers: see [the compatibility report](docs/COMPATIBILITY_REPORT.md).
 
 ## Run the studio
 
@@ -66,7 +68,13 @@ npm run build
 4. Choose a theme, customize it, and pick effects. Changes save automatically and apply to PokerNow at once; undo is one click away.
 5. Reload an already open PokerNow game to load the content script. Hold'em and Omaha hands on one board get the full effects. On double boards and when a hand is run twice, The Salon deals both boards; the other themes dress the cards and leave the dealing to PokerNow.
 
-There is no popup and no in-game settings panel. Switch off customization in the studio to restore the native page appearance. Browser **Remove** also removes the extension; reload any open game after unloading it.
+The studio opens by itself the first time. There is no popup. **To see PokerNow's own table**, press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> on the game (again to come back; change the keys at `chrome://extensions/shortcuts`), use the button in The Salon's menu, or the switch in the studio. The icon says *off* while it is. **Remove** in Chrome takes the extension and everything it saved away; refresh an open game afterwards.
+
+### When it gets out of the way
+
+- Reaching for one of PokerNow's buttons finishes whatever is playing at once, with the board in full view.
+- Nothing is drawn over one of PokerNow's own windows (options, ledger, chat on a small screen) while it is open.
+- If the table has not been found for 15 seconds on a page that has one, or five things go wrong within a minute, the theme takes itself off, leaves PokerNow's page as it was and says so. Refresh the page to try again.
 
 ## If nothing changes
 
@@ -237,6 +245,7 @@ npm run build
 npm run test:browser
 npm run test:salon
 npm run test:extension
+npm run test:safety
 ```
 
 `npm test` plays thousands of random hands by the rules of poker and checks that every action is noticed once and in order, and acted out to the last chip; `test:browser` plays more of them on the page itself.
@@ -246,6 +255,18 @@ npm run test:extension
 `test:salon` drives the card room frame by frame, the same way: the dealer's hands never go into the deck, nobody's arms go through their own chips in any way they sit or move, folded cards never pass through anybody, plates do not overlap or jump while the view sways, people who are away are not in their chairs, and nobody's head covers the board. Name a check to run it alone (`npm run test:salon -- plates`).
 
 `test:extension` installs the built extension in Playwright's Chromium and opens The Salon on a page served locally at a PokerNow address under a strict content policy: PokerNow's buttons take their own clicks, settings are remembered, a theme switch leaves nothing behind, a report opened from the room's menu is filled in correctly, and nothing is requested from any other site until its button is pressed.
+
+`test:safety` checks on a replica that the extension gets out of the way: scrolling the chat leaves an effect alone, a hand on a button ends it, nothing lies over PokerNow's windows or its name and links, and a page that has changed or keeps failing is left as it was. `test:soak` is for before a release: every theme on five table sizes, every switch between themes, and memory over many hands (`npm run test:soak -- tables`, `switch` or `memory`).
+
+## Release
+
+```sh
+node scripts/version.mjs 0.5.1   # manifest, package and app, together
+npm run build
+npm run package                  # checks dist and writes pokernow-customizer.zip
+```
+
+Write what is new in [CHANGELOG](CHANGELOG.md). `package` refuses a build with source maps, code from elsewhere, permissions beyond the ones listed above, versions that differ or a missing licence. Source maps go to the ignored `maps/`; `npm run build -- --debug` keeps them in `dist`.
 
 See [TEST_PLAN](docs/TEST_PLAN.md) for live verification steps, performance profiling, and release gates. Current test evidence is in [VERIFICATION](docs/VERIFICATION.md).
 

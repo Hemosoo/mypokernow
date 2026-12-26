@@ -88,13 +88,14 @@ async function folds(from: number, to: number): Promise<{ chair: number; style: 
  * Everybody at the table for the length of every way they sit and everything they do meanwhile, and then knocking and turning
  * their cards over, with as many chips as they can have in front of them: how deep an arm goes into them (millimetres). Who
  * sits where is a matter of chance, so each person is held against the chips the way they stand at your left and the way they
- * stand everywhere else, wherever they sit: `person/seat`.
+ * stand everywhere else, wherever they sit: `person/seat`. How far they lean in and where they look are chance as well,
+ * so they are given: everybody looks as far to one side as a head goes, which must not take their arms along.
  */
-async function chips(): Promise<{ people: number; found: Record<string, Record<string, number>> }> {
+async function chips(lean: number, turn: 1 | -1): Promise<{ people: number; found: Record<string, Record<string, number>> }> {
   calm(); hands(); const { crowd, director } = room(), found: Record<string, Record<string, number>> = {}; await tell(() => { for (const seat of scene().seats) seat.stack = 48650; }); await run(5);
-  const people: [number, Any, number][] = [...crowd.guests].map(([chair, guest]: [number, Any]) => [chair, guest.body, guest.face]); for (const guest of crowd.guests.values()) guest.aside = 1e9;
+  const people: [number, Any, number][] = [...crowd.guests].map(([chair, guest]: [number, Any]) => [chair, guest.body, guest.face]); for (const [chair, guest] of crowd.guests) { const { x, z, nx, nz } = director.seat(chair); Object.assign(guest, { aside: 1e9, glance: 1e9 }); guest.body.lean = lean; guest.body.gaze = new Vector3(x + turn * nz * 3 - nx * 0.6, 1.1, z - turn * nx * 3 - nz * 0.6); }
   const moved = (from: number, to: number): Column[] => { const one = director.seat(from), two = director.seat(to); return columns(from).map(({ x, z, top }) => { const dx = x - one.x, dz = z - one.z, deep = -(dx * one.nx + dz * one.nz), right = dx * one.nz - dz * one.nx; return { x: two.x - two.nx * deep + two.nz * right, z: two.z - two.nz * deep - two.nx * right, top }; }); };
-  const stacks = people.flatMap(([chair, body, face]) => [1, 5].map((like): [string, Any, Column[]] => [`${face}/${like}`, body, moved(like, chair)]));
+  const stacks = people.flatMap(([chair, body, face]) => [1, 5].map((like): [string, Any, Column[]] => [`${face}/${like} in ${chair}`, body, moved(like, chair)]));
   const look = (name: string): void => { for (const [who, body, stack] of stacks) { const deep = Math.round(inside(body, stack)); if (deep > 0) (found[name] ??= {})[who] = Math.max(found[name]![who] ?? 0, deep); } };
   for (const name of crowd.ways) { const clip = crowd.clips.get(name); for (const [, body] of people) body.play(clip, { loop: true, fade: 0.5 }); /* At the pace of a screen: bodies have weight, and overshoot if time jumps. */ await run(clip.length + 0.5, (frame) => { if (frame > 20 && frame % 6 === 0) look(name); }); }
   for (const [, body] of people) body.play(crowd.clips.get('neutral'), { loop: true, fade: 0.4 }); await run(1); for (const [chair] of people) crowd.check(chair, 0); await run(2, (frame) => { if (frame % 2 === 0) look('knock'); });

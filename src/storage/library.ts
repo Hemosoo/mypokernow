@@ -4,6 +4,10 @@ import { validateLibrary } from '../themes/schema';
 const KEY='pokernow-customizer.library.v1';
 const hasChromeStorage=()=>typeof chrome!=='undefined'&&!!chrome.storage?.local;
 const listeners=new Set<(library: Library)=>void>();
+/** What a library says, whatever order its parts come back from storage in. */
+export function fingerprint(value: unknown): string {
+ return JSON.stringify(value,(_key,part: unknown)=>part&&typeof part==='object'&&!Array.isArray(part)?Object.fromEntries(Object.entries(part).sort(([a],[b])=>(a<b?-1:a>b?1:0))):part);
+}
 export async function loadLibrary(): Promise<Library> {
  const stored=hasChromeStorage()?(await chrome.storage.local.get(KEY))[KEY]:JSON.parse(localStorage.getItem(KEY)??'null') as unknown;
  if(stored===undefined || stored===null) return createDefaultLibrary();
