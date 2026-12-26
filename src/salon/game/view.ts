@@ -57,7 +57,8 @@ export type Happening =
   | { type: 'second'; columns: number[] }
   /** These of their cards are turned over for everyone. */
   | { type: 'show'; chair: number; cards: number[] }
-  | { type: 'award'; chairs: number[]; amount: number };
+  /** `muck`: the winner nobody was left to show a hand to. Their cards go while the pot comes. */
+  | { type: 'award'; chairs: number[]; amount: number; muck?: number };
 
 /**
  * What a person watching would say just happened, in the order it must have happened. The
@@ -83,12 +84,13 @@ export function happenings(before: { state: TableState; view: View }, after: { s
     if (!here) { if (previous) events.push({ type: 'leave', chair: sitter.chair }); events.push({ type: 'join', chair: sitter.chair }); }
     const had = here ? previous!.hand : [];
     if (had.length > 0 && sitter.hand.length === 0 && !sitter.folded) mucked.push(sitter.chair);
-    // Somebody can also show a hand that had already gone: it comes back out of the discards.
-    if (!sitter.you && here && !dealt.includes(sitter.chair)) { const cards = sitter.hand.flatMap((card, index) => (card && !had[index] ? [index] : [])); if (cards.length) shown.push({ chair: sitter.chair, cards }); }
+    // A hand that was folded has gone from the table. If somebody shows it afterwards, that is seen beside their name, not acted out.
+    if (!sitter.you && !sitter.folded && here && !dealt.includes(sitter.chair)) { const cards = sitter.hand.flatMap((card, index) => (card && !had[index] ? [index] : [])); if (cards.length) shown.push({ chair: sitter.chair, cards }); }
   }
   for (const sitter of was.sitters.values()) if (!now.sitters.has(sitter.chair)) events.push({ type: 'leave', chair: sitter.chair });
+  const alone = award?.type === 'award' && !award.contested && award.winners.length === 1 ? chair(award.winners[0]!) : undefined; if (alone !== undefined && shown.some((hand) => hand.chair === alone)) shown.splice(shown.findIndex((hand) => hand.chair === alone), 1);
 
-  const mine = yours(was, now, before.state, after.state, award?.type === 'award' ? award : undefined, shown.some((hand) => !now.sitters.get(hand.chair)!.folded)); if (mine) shown.push(mine);
+  const mine = yours(was, now, before.state, after.state, award?.type === 'award' ? award : undefined, shown.length > 0); if (mine) shown.push(mine);
   // Round the table from the button's left.
   const left = (seat: number): number => (seat - (now.button ?? 0) - 1 + 20) % 10;
   const show = (): void => { for (const hand of shown.sort((a, b) => left(a.chair) - left(b.chair))) events.push({ type: 'show', ...hand }); shown.length = 0; };
@@ -118,7 +120,7 @@ export function happenings(before: { state: TableState; view: View }, after: { s
   if (allIn) show(); boards(); show();
   // Cards that went without a fold (somebody stood up, or lost the showdown) are taken in too, while others still hold theirs.
   if (!over && [...now.sitters.values()].some((sitter) => sitter.hand.length > 0)) for (const seat of mucked) events.push({ type: 'fold', chair: seat });
-  if (award?.type === 'award') events.push({ type: 'award', chairs: award.winners.map(chair), amount: award.pot });
+  if (award?.type === 'award') events.push({ type: 'award', chairs: award.winners.map(chair), amount: award.pot, ...(alone !== undefined && was.sitters.get(alone)?.hand.length ? { muck: alone } : {}) });
   said(true);
   for (const action of actions) if (action.type === 'turn') events.push({ type: 'turn', chair: chair(action.position) });
   return events;
@@ -128,12 +130,15 @@ export function happenings(before: { state: TableState; view: View }, after: { s
  * Whether your own cards go down on the table for everybody. The page shows them to you all
  * along, so this follows from the rules: you turn them over when the others do because nobody
  * can bet any more, when you win against somebody who stayed in, and when you lose and the page
- * is not still asking whether you want to show them; or when you press one of its buttons.
+ * is not still asking whether you want to show them; or when you press one of its buttons. Not
+ * once you have folded, when they are no longer on the table; nor when you win because everyone
+ * else has, as your cards go then too.
  */
 function yours(was: View, now: View, before: TableState, after: TableState, award: { contested: boolean } | undefined, others: boolean): { chair: number; cards: number[] } | undefined {
-  const you = now.spectator ? undefined : now.sitters.get(0), had = was.sitters.get(0); if (!you?.you || !you.hand.length) return undefined; const all = you.hand.map((_, index) => index);
+  const you = now.spectator ? undefined : now.sitters.get(0), had = was.sitters.get(0); if (!you?.you || you.folded || !you.hand.length) return undefined; const all = you.hand.map((_, index) => index);
+  if (award && !award.contested && you.winner) return undefined;
   const pressed = all.filter((index) => after.showing?.[index] && !before.showing?.[index]); if (pressed.length) return { chair: 0, cards: pressed };
-  if (you.folded || !had?.hand.length) return undefined;
+  if (!had?.hand.length) return undefined;
   if (award) return award.contested && (you.winner || !after.showing || after.showing.every(Boolean)) ? { chair: 0, cards: all } : undefined;
   return others && ![...was.sitters.values()].some((sitter) => sitter.winner) ? { chair: 0, cards: all } : undefined;
 }

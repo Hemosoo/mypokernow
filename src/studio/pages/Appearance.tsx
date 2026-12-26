@@ -3,7 +3,8 @@ import { artOptions, cardDataUrl } from '../../rendering/cards';
 import type { Theme } from '../../types';
 import { METALS, PALETTES, moodFromFelt, paletteFromMood, type Mood2D } from '../catalog';
 import type { AppearanceTab, Studio } from '../studio-types';
-import { ColorField, Disclosure, Icon, Range, SceneNote, Section, Setting, Toggle } from '../ui';
+import { familyOf, looksOf } from '../../themes/family';
+import { ColorField, Disclosure, Icon, Range, Section, Setting, Toggle } from '../ui';
 
 type Face = Theme['card']['face'];
 const FACES: { id: Face; name: string; note: string; style: Partial<Theme['card']> }[] = [
@@ -27,21 +28,22 @@ const MOTIFS: [Theme['table']['motif'], string][] = [['classic', 'Plain'], ['pup
   ['arcade', 'Pixel marquee'], ['rain', 'Wet street'], ['breach', 'Circuit traces'], ['anime', 'Screentone'], ['chrome', 'Carbon weave']];
 const EMBLEMS: [Theme['table']['emblem'], string][] = [['spade', 'Spade'], ['crown', 'Crown'], ['laurel', 'Laurel'], ['blossom', 'Blossom'], ['bolt', 'Bolt'], ['paw', 'Paw'],
   ['yarn', 'Yarn'], ['coin', 'Coin'], ['sigil', 'Sigil'], ['chip', 'Chip'], ['none', 'None']];
-const TRIMS = [...METALS, { name: 'Neon', trim: '#43e3ff', aura: '#8af4ff' }, { name: 'Magenta', trim: '#ff3d8b', aura: '#ffb84a' }, { name: 'Acid', trim: '#b7ff3c', aura: '#c8ff6a' }];
-const TABS: [AppearanceTab, string][] = [['cards', 'Cards'], ['table', 'Table'], ['room', 'Room'], ['board', 'Board']];
+const TRIMS = [...METALS, { name: 'Neon', trim: '#43e3ff', aura: '#8af4ff' }];
+const TABS: [AppearanceTab, string][] = [['cards', 'Cards'], ['table', 'Table'], ['room', 'Room']];
 const same = (a?: string, b?: string): boolean => (a ?? '').toLowerCase() === (b ?? '').toLowerCase();
+
+/** What belongs to the theme, and whatever it is wearing already: a theme made before may have something from elsewhere, which it keeps until its owner changes it. */
+const belonging = <T extends string, I>(options: readonly I[], ids: readonly T[], worn: T, id: (option: I) => T): I[] => options.filter((option) => ids.includes(id(option)) || id(option) === worn);
 
 export function AppearancePage({ studio }: { studio: Studio }) {
   return <div className="page appearance-page">
     <header className="page-head"><h2>Appearance</h2><p>Changes show on the table as you make them and save to <b>{studio.theme.name}</b>.</p></header>
-    <SceneNote theme={studio.theme} what="cards, chips and table"/>
     <div className="subtabs" role="tablist" aria-label="Appearance">
       {TABS.map(([id, label]) => <button type="button" role="tab" key={id} aria-selected={studio.appearanceTab === id} className={studio.appearanceTab === id ? 'on' : ''} onClick={() => studio.setAppearanceTab(id)}>{label}</button>)}
     </div>
     {studio.appearanceTab === 'cards' && <CardsTab studio={studio} />}
     {studio.appearanceTab === 'table' && <TableTab studio={studio} />}
     {studio.appearanceTab === 'room' && <RoomTab studio={studio} />}
-    {studio.appearanceTab === 'board' && <BoardTab studio={studio} />}
   </div>;
 }
 
@@ -49,13 +51,14 @@ export function AppearancePage({ studio }: { studio: Studio }) {
 
 function CardsTab({ studio }: { studio: Studio }) {
   const { theme, display, baseline } = studio;
-  const card = theme.card;
+  const card = theme.card, looks = looksOf(familyOf(theme));
+  const faces = belonging(FACES, looks.faces, card.face, (face) => face.id), backs = belonging(BACKS, looks.backs, card.back, ([id]) => id);
   const reset = (key: 'faceColor' | 'redColor' | 'blackColor' | 'borderColor' | 'backColor') =>
     baseline && !same(baseline.card[key], card[key]) ? () => studio.patchCard({ [key]: baseline.card[key] }) : undefined;
   return <>
     <Section title="Card face" id="faces-title">
       <div className="face-grid" role="radiogroup" aria-labelledby="faces-title">
-        {FACES.map((face) => {
+        {faces.map((face) => {
           const on = card.face === face.id;
           const style = { ...display.card, ...face.style, face: face.id };
           const art = (rank: 'A' | 'K' | '7', suit: 'spades' | 'hearts' | 'diamonds') => cardDataUrl({ rank, suit }, style, artOptions(display));
@@ -70,7 +73,7 @@ function CardsTab({ studio }: { studio: Studio }) {
 
     <Section title="Card back" note="What opponents’ hidden cards look like." id="backs-title">
       <div className="back-grid" role="radiogroup" aria-labelledby="backs-title">
-        {[...BACKS, ...(card.backImage ? [['image', 'Your image'] as [Theme['card']['back'], string]] : [])].map(([back, label]) => {
+        {[...backs, ...(card.backImage ? [['image', 'Your image'] as [Theme['card']['back'], string]] : [])].map(([back, label]) => {
           const on = card.back === back;
           return <button type="button" role="radio" aria-checked={on} key={back} className={`back-option ${on ? 'on' : ''}`} onClick={() => studio.patchCard({ back })}>
             <img src={cardDataUrl(undefined, { ...display.card, back }, artOptions(display))} alt="" /><span>{label}</span></button>;
@@ -79,7 +82,7 @@ function CardsTab({ studio }: { studio: Studio }) {
       <ColorField label="Back colour" value={card.backColor} onChange={(backColor) => studio.patchCard({ backColor })} onReset={reset('backColor')} />
       <div className="button-row">
         <button type="button" className="secondary-button" onClick={() => studio.uploadImage('back')}><Icon name="upload" size={15} />Upload a back image</button>
-        {card.backImage && <button type="button" className="text-button" onClick={() => studio.patchCard({ backImage: undefined, back: 'crosshatch' })}>Remove image</button>}
+        {card.backImage && <button type="button" className="text-button" onClick={() => studio.patchCard({ backImage: undefined, back: looks.backs[0]! })}>Remove image</button>}
       </div>
     </Section>
 
@@ -114,52 +117,53 @@ function TableTab({ studio }: { studio: Studio }) {
   const metal = TRIMS.find((item) => same(item.trim, table.trimColor));
   const reset = (key: 'feltColor' | 'railColor' | 'trimColor') => baseline && !same(baseline.table[key], table[key]) ? () => studio.patchTable({ [key]: baseline.table[key] }) : undefined;
   const changed = baseline && (['feltColor', 'railColor', 'trimColor', 'backgroundColor'] as const).some((key) => !same(baseline.table[key], table[key]));
+  const house = familyOf(theme) === 'house', looks = looksOf(familyOf(theme)), highlight = theme.board.highlight, shipped = baseline?.board.highlight;
+  const motifs = belonging(MOTIFS, looks.motifs, table.motif, ([id]) => id), emblems = belonging(EMBLEMS, looks.emblems, table.emblem, ([id]) => id);
+  const resetAll = changed && baseline ? <button type="button" className="text-button" onClick={() => studio.updateTheme((next) => ({ ...next, table: { ...next.table, feltColor: baseline.table.feltColor, railColor: baseline.table.railColor, trimColor: baseline.table.trimColor, backgroundColor: baseline.table.backgroundColor }, card: { ...next.card, backColor: baseline.card.backColor } }))}><Icon name="reset" size={14} />Reset colours</button> : undefined;
+  const surfaces = <div className="surfaces">
+    <TableDiagram table={table} part={part} />
+    <div className="surface-fields">
+      <ColorField label="Felt" value={table.feltColor} onChange={(feltColor) => studio.patchTable({ feltColor })} onReset={reset('feltColor')} onFocusPart={(on) => setPart(on ? 'felt' : undefined)} />
+      <ColorField label="Rail" value={table.railColor} onChange={(railColor) => studio.patchTable({ railColor })} onReset={reset('railColor')} onFocusPart={(on) => setPart(on ? 'rail' : undefined)} />
+      <ColorField label="Trim" value={table.trimColor} onChange={(trimColor) => studio.patchTable({ trimColor })} onReset={reset('trimColor')} onFocusPart={(on) => setPart(on ? 'trim' : undefined)} />
+      <ColorField label="Highlights" value={highlight} onChange={(value) => studio.patchBoard({ highlight: value })} onReset={shipped && !same(shipped, highlight) ? () => studio.patchBoard({ highlight: shipped }) : undefined} />
+    </div>
+  </div>;
   return <>
-    <Section title="Palettes" note={palette ? `${palette.name}: felt, rail, trim, room and card back chosen together.` : 'Your own colours. Pick a palette to start again from one.'} id="palettes-title"
-      action={changed && baseline ? <button type="button" className="text-button" onClick={() => studio.updateTheme((next) => ({ ...next, table: { ...next.table, feltColor: baseline.table.feltColor, railColor: baseline.table.railColor, trimColor: baseline.table.trimColor, backgroundColor: baseline.table.backgroundColor }, card: { ...next.card, backColor: baseline.card.backColor } }))}><Icon name="reset" size={14} />Reset colours</button> : undefined}>
-      <div className="palette-grid" role="radiogroup" aria-labelledby="palettes-title">
-        {PALETTES.map((item) => <button type="button" role="radio" key={item.name} aria-checked={palette?.name === item.name} className={`palette ${palette?.name === item.name ? 'on' : ''}`}
-          style={{ '--felt': item.felt, '--rail': item.rail, '--trim': item.trim, '--room': item.room } as CSSProperties}
-          onClick={() => studio.updateTheme((next) => ({ ...next, table: { ...next.table, feltColor: item.felt, railColor: item.rail, trimColor: item.trim, backgroundColor: item.room },
-            card: { ...next.card, backColor: item.back }, board: { ...next.board, color: item.felt } }))}>
-          <i aria-hidden="true" /><span>{item.name}</span></button>)}
-      </div>
-    </Section>
-
-    <Section title="Mood" note="Drag across for colour and down for depth. Felt, rail, room and card back follow one point.">
-      <MoodPad felt={table.feltColor} onChange={(mood) => studio.updateTheme((next) => ({ ...next,
-        table: { ...next.table, feltColor: mood.felt, railColor: mood.rail, backgroundColor: mood.surroundings },
-        card: { ...next.card, backColor: mood.back }, board: { ...next.board, color: mood.board } }))} />
-    </Section>
-
-    <Section title="Surfaces" note="Point at a colour to see where it goes.">
-      <div className="surfaces">
-        <TableDiagram table={table} part={part} />
-        <div className="surface-fields">
-          <ColorField label="Felt" value={table.feltColor} onChange={(feltColor) => studio.patchTable({ feltColor })} onReset={reset('feltColor')} onFocusPart={(on) => setPart(on ? 'felt' : undefined)} />
-          <ColorField label="Rail" value={table.railColor} onChange={(railColor) => studio.patchTable({ railColor })} onReset={reset('railColor')} onFocusPart={(on) => setPart(on ? 'rail' : undefined)} />
-          <ColorField label="Trim" value={table.trimColor} onChange={(trimColor) => studio.patchTable({ trimColor })} onReset={reset('trimColor')} onFocusPart={(on) => setPart(on ? 'trim' : undefined)} />
+    {house ? <>
+      <Section title="Palettes" note={palette ? `${palette.name}: felt, rail, trim, room and card back chosen together.` : 'Your own colours. Pick a palette to start again from one.'} id="palettes-title" action={resetAll}>
+        <div className="palette-grid" role="radiogroup" aria-labelledby="palettes-title">
+          {PALETTES.map((item) => <button type="button" role="radio" key={item.name} aria-checked={palette?.name === item.name} className={`palette ${palette?.name === item.name ? 'on' : ''}`}
+            style={{ '--felt': item.felt, '--rail': item.rail, '--trim': item.trim, '--room': item.room } as CSSProperties}
+            onClick={() => studio.updateTheme((next) => ({ ...next, table: { ...next.table, feltColor: item.felt, railColor: item.rail, trimColor: item.trim, backgroundColor: item.room },
+              card: { ...next.card, backColor: item.back }, board: { ...next.board, color: item.felt } }))}>
+            <i aria-hidden="true" /><span>{item.name}</span></button>)}
         </div>
-      </div>
-    </Section>
+      </Section>
+      <Disclosure title="Mix your own colours">
+        <p className="hint">Drag across for colour and down for depth. Felt, rail, room and card back follow one point.</p>
+        <MoodPad felt={table.feltColor} onChange={(mood) => studio.updateTheme((next) => ({ ...next,
+          table: { ...next.table, feltColor: mood.felt, railColor: mood.rail, backgroundColor: mood.surroundings },
+          card: { ...next.card, backColor: mood.back }, board: { ...next.board, color: mood.board } }))} />
+        {surfaces}
+        <div className="field"><span className="label" id="trim-title">Trim metal</span>
+          <div className="metal-row" role="radiogroup" aria-labelledby="trim-title">
+            {TRIMS.map((item) => <button type="button" key={item.name} role="radio" aria-checked={metal?.name === item.name} className={`metal ${metal?.name === item.name ? 'on' : ''}`}
+              style={{ '--metal': item.trim } as CSSProperties} onClick={() => studio.updateTheme((next) => ({ ...next, table: { ...next.table, trimColor: item.trim }, card: { ...next.card, aura: { ...next.card.aura, color: item.aura } } }))}>
+              <i aria-hidden="true" />{item.name}</button>)}
+          </div></div>
+      </Disclosure>
+    </> : <Section title="Colours" note="Point at a colour to see where it goes." action={resetAll}>{surfaces}</Section>}
 
-    <Section title="Trim metal" id="trim-title">
-      <div className="metal-row" role="radiogroup" aria-labelledby="trim-title">
-        {TRIMS.map((item) => <button type="button" key={item.name} role="radio" aria-checked={metal?.name === item.name} className={`metal ${metal?.name === item.name ? 'on' : ''}`}
-          style={{ '--metal': item.trim } as CSSProperties} onClick={() => studio.updateTheme((next) => ({ ...next, table: { ...next.table, trimColor: item.trim }, card: { ...next.card, aura: { ...next.card.aura, color: item.aura } } }))}>
-          <i aria-hidden="true" />{item.name}</button>)}
-      </div>
-    </Section>
-
-    <Section title="Felt pattern" note="Also marks the chips and the dealer button." id="motif-title">
+    {motifs.length > 1 && <Section title="Felt pattern" note="Also marks the chips and the dealer button." id="motif-title">
       <div className="choice-row" role="radiogroup" aria-labelledby="motif-title">
-        {MOTIFS.map(([value, label]) => <button type="button" role="radio" key={value} aria-checked={table.motif === value} className={`choice ${table.motif === value ? 'on' : ''}`} onClick={() => studio.patchTable({ motif: value })}>{label}</button>)}
+        {motifs.map(([value, label]) => <button type="button" role="radio" key={value} aria-checked={table.motif === value} className={`choice ${table.motif === value ? 'on' : ''}`} onClick={() => studio.patchTable({ motif: value })}>{label}</button>)}
       </div>
-    </Section>
+    </Section>}
 
     <Section title="Emblem and words" id="emblem-title">
       <div className="choice-row" role="radiogroup" aria-labelledby="emblem-title">
-        {EMBLEMS.map(([value, label]) => <button type="button" role="radio" key={value} aria-checked={table.emblem === value} className={`choice ${table.emblem === value ? 'on' : ''}`} onClick={() => studio.patchTable({ emblem: value })}>{label}</button>)}
+        {emblems.map(([value, label]) => <button type="button" role="radio" key={value} aria-checked={table.emblem === value} className={`choice ${table.emblem === value ? 'on' : ''}`} onClick={() => studio.patchTable({ emblem: value })}>{label}</button>)}
       </div>
       <div className="field"><label htmlFor="felt-inscription">Words on the felt</label>
         <input id="felt-inscription" maxLength={28} placeholder="For example: Friday Night Club" value={table.inscription}
@@ -245,28 +249,8 @@ function RoomTab({ studio }: { studio: Studio }) {
       <p className="hint">PNG, JPEG or WebP. Images stay in this browser and travel with exported themes.</p>
     </Section>
     <Section title="Atmosphere" tag="All themes">
-      <Setting title="Ambient particles" description={`${particles} above the felt. The felt pattern sets the style.`}>
+      <Setting title="Ambient particles" description={`${particles} above the felt.`}>
         <Toggle label="Ambient particles" checked={library.settings.effects.ambience} onChange={(ambience) => studio.setting('effects', { ...library.settings.effects, ambience })} /></Setting>
     </Section>
-  </>;
-}
-
-/* ------------------------------------------------------------------ board */
-
-function BoardTab({ studio }: { studio: Studio }) {
-  const board = studio.theme.board;
-  const baseline = studio.baseline?.board;
-  return <>
-    <Section title="Community cards" note="The glow under the board, chip highlights and win light all take the highlight colour.">
-      <ColorField label="Highlight" value={board.highlight} onChange={(highlight) => studio.patchBoard({ highlight })}
-        onReset={baseline && !same(baseline.highlight, board.highlight) ? () => studio.patchBoard({ highlight: baseline.highlight }) : undefined} />
-    </Section>
-    <Disclosure title="Effect lab" tag="Not on PokerNow">
-      <p className="hint">PokerNow decides where its cards sit and draws their plate, so these change only the studio’s effect lab, never the game.</p>
-      <ColorField label="Backplate" value={board.color} onChange={(color) => studio.patchBoard({ color })}
-        onReset={baseline && !same(baseline.color, board.color) ? () => studio.patchBoard({ color: baseline.color }) : undefined} />
-      <Range label="Card spacing" value={board.spacing} min={4} max={24} unit="px" onChange={(spacing) => studio.patchBoard({ spacing })} />
-      <Range label="Card shadows" value={board.shadow} min={0} max={1} step={0.05} format={(value) => `${Math.round(value * 100)}%`} onChange={(shadow) => studio.patchBoard({ shadow })} />
-    </Disclosure>
   </>;
 }

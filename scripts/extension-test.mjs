@@ -112,7 +112,7 @@ try {
   console.log('PokerNow\'s own windows keep the mouse to themselves.');
 
   // Mute, in the room's own small menu; the choice is kept by the extension.
-  const menu = await page.locator('[data-pnc-salon-control]').first().boundingBox();
+  const menu = await page.locator('[data-pnc-overlay="salon-menu"]').boundingBox();
   assert.ok(menu, 'the room has its own controls');
   await page.mouse.move(menu.x + menu.width / 2, menu.y + menu.height / 2); await page.mouse.click(menu.x + menu.width * 0.25, menu.y + menu.height / 2);
   const deadline = Date.now() + 6000; while (Date.now() < deadline && !(await saved())?.muted) await page.waitForTimeout(150);
@@ -129,9 +129,9 @@ try {
   console.log('A change of graphics is saved and reopens the room.');
 
   // From the room's own menu to a filled-in form: the studio opens at the report, and only the last button leaves for GitHub.
-  const bar = await page.locator('[data-pnc-salon-control]').first().boundingBox();
+  const bar = await page.locator('[data-pnc-overlay="salon-menu"]').boundingBox();
   await page.mouse.move(bar.x + bar.width / 2, bar.y + 10); await page.mouse.click(bar.x + bar.width / 2 + 20, bar.y + 17); await page.waitForTimeout(200);
-  const panel = await page.locator('[data-pnc-salon-control]').first().boundingBox(); assert.ok(panel.height > 200, 'the panel is open'); await page.screenshot({ path: 'artifacts/extension-salon-menu.png' });
+  const panel = await page.locator('[data-pnc-overlay="salon-menu"]').boundingBox(); assert.ok(panel.height > 200, 'the panel is open'); await page.screenshot({ path: 'artifacts/extension-salon-menu.png' });
   const [studio] = await Promise.all([context.waitForEvent('page', { timeout: 10000 }), page.mouse.click(panel.x + panel.width / 2, panel.y + panel.height - 27)]);
   await studio.waitForSelector('.report-dialog textarea'); assert.match(studio.url(), /^chrome-extension:\/\/[a-z]+\/index\.html$/);
   await studio.waitForFunction(() => document.querySelector('.report-dialog pre')?.textContent.includes('Graphics'));
@@ -139,8 +139,20 @@ try {
   await studio.fill('.report-dialog textarea', 'The dealer waves at nobody'); await studio.screenshot({ path: 'artifacts/extension-report.png' }); assert.equal(reports.length, 0, 'nothing leaves before the button');
   const [form] = await Promise.all([context.waitForEvent('page', { timeout: 10000 }), studio.click('.report-dialog a.primary-button')]); await form.waitForLoadState();
   const report = Object.fromEntries(reports[0].searchParams); assert.equal(reports.length, 1); assert.equal(report.what, 'The dealer waves at nobody'); assert.match(report.details, /Theme: The Salon[^]*The Salon: graphics medium, sound muted[^]*PokerNow tab: ready; tables 1/);
-  assert.match(await studio.textContent('.report-dialog'), /Nothing is sent until you do/); await form.close(); await studio.close(); await page.bringToFront();
+  assert.match(await studio.textContent('.report-dialog'), /Nothing is sent until you do/); await form.close();
   console.log('The room\'s menu opens a report, filled in, that is sent only from GitHub.');
+
+  // The studio's Room page and the room on PokerNow are one set of settings: a change made there is seen at the table at once.
+  const hinted = () => page.evaluate(() => { const host = document.querySelector('[data-pnc-overlay="salon-hint"]'), at = /translate\((-?\d+)px, ?(-?\d+)px\)/.exec(host?.style.transform ?? ''); return Boolean(at) && document.elementFromPoint(Number(at[1]) + 40, Number(at[2]) + 16) === host; });
+  const hint = async (wanted) => { await page.bringToFront(); for (const end = Date.now() + 15000; Date.now() < end && await hinted() !== wanted;) await page.waitForTimeout(200); return hinted(); };
+  assert.equal(await hint(true), true, 'the hint is beside your cards'); await studio.bringToFront();
+  await studio.click('.report-dialog [aria-label="Close"]'); const start = studio.locator('.welcome-choice', { hasText: 'Customize everything' }); if (await start.count()) await start.click();
+  assert.deepEqual(await studio.locator('.rail-main .rail-item').allInnerTexts(), ['Discover', 'Themes', 'Room']); await studio.click('.rail-item:has-text("Room")');
+  // The very first thing the page shows is what is saved, never the defaults for a moment.
+  assert.equal(await studio.getAttribute('.room-page [aria-label="Sound"]', 'aria-checked'), 'false', 'muted at the table, so muted here');
+  await studio.click('.room-page [aria-label="Hold to see your cards hint"]'); await studio.close();
+  assert.equal(await hint(false), false, 'put away from the studio, it leaves the table'); assert.equal((await saved())?.hint, false); assert.equal((await saved())?.quality, 'medium', 'and nothing else changed');
+  console.log('The studio\'s Room page changes the room on PokerNow at once.');
 
   // Another theme, live: the room leaves nothing behind and the flat table is back.
   await store('room-classic'); await page.waitForFunction(() => !document.documentElement.hasAttribute('data-pnc-scene'), null, { timeout: 15000 }); await page.waitForTimeout(400);

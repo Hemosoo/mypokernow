@@ -217,7 +217,7 @@ export function createDefaultTheme(): Theme { return structuredClone(builtInThem
 /** The theme that takes over when the one in use has gone: Classic, else any flat theme, else whatever is left. */
 export const fallbackTheme = (themes: readonly Theme[]): Theme | undefined => themes.find((theme) => theme.id === DEFAULT_THEME_ID) ?? themes.find((theme) => !theme.scene) ?? themes[0];
 export function createDefaultLibrary(): Library {
-  return { version: 13, settings: { enabled: true, reducedMotion: false, speed: 1, activeThemeId: DEFAULT_THEME_ID, effects: defaultEffects(), favorites: [], recent: [] }, themes: structuredClone(builtInThemes) };
+  return { version: 14, settings: { enabled: true, reducedMotion: false, speed: 1, activeThemeId: DEFAULT_THEME_ID, effects: defaultEffects(), favorites: [], recent: [] }, themes: structuredClone(builtInThemes) };
 }
 
 /** Identifiers and timestamp of the three themes shipped before the rooms existed. */

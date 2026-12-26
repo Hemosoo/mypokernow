@@ -27,7 +27,7 @@ export function ThemesPage({ studio }: { studio: Studio }) {
   const own = library.themes.filter((item) => !isBuiltIn(item.id));
   return <div className="page themes-page">
     <header className="page-head with-actions">
-      <div><h2>Themes</h2><p>A theme is a whole look: deck, table, room, effects and companion. Click one to preview it on the table.</p></div>
+      <div><h2>Themes</h2><p>Each one is a whole look with its own deck, table and effects. Click one to preview it on the table.</p></div>
       <div className="head-actions">
         <button type="button" className="secondary-button" onClick={studio.surpriseTheme} title="Make a new theme from a random palette, deck and set of effects"><Icon name="dice" size={15} />Surprise me</button>
         <button type="button" className="primary-button" onClick={studio.createTheme}><Icon name="plus" size={15} />New theme</button>
@@ -46,7 +46,7 @@ export function ThemesPage({ studio }: { studio: Studio }) {
         <button type="button" className="text-button" onClick={studio.openImport}><Icon name="upload" size={14} />Import</button></header>
       {own.length ? <div className="theme-grid">{own.map((item) => <ThemeCard key={item.id} item={item} studio={studio} active={item.id === theme.id} />)}</div>
         : <div className="empty-row"><p>Themes you create, duplicate or import live here, so the built-ins stay as they are.</p>
-          <button type="button" className="secondary-button small" onClick={() => studio.duplicateTheme(theme.id)}><Icon name="copy" size={14} />Duplicate {theme.name}</button></div>}
+          {!theme.scene && <button type="button" className="secondary-button small" onClick={() => studio.duplicateTheme(theme.id)}><Icon name="copy" size={14} />Duplicate {theme.name}</button>}</div>}
     </section>
   </div>;
 }
@@ -56,7 +56,7 @@ function CurrentTheme({ studio }: { studio: Studio }) {
   const [editing, setEditing] = useState(false);
   const own = !isBuiltIn(theme.id);
   const changed = modified(theme);
-  const effects = (['deal', 'flop', 'turn', 'river'] as const).map((street) => assignmentLabel(theme, street).name);
+  const effects = theme.scene ? ['Dealt, bet and pushed by hand, in 3D'] : [...new Set((['deal', 'flop', 'turn', 'river'] as const).map((street) => assignmentLabel(theme, street).name))];
   return <section className="current" aria-label="Theme in use">
     <ThemePreview theme={studio.display} className="current-art" />
     <div className="current-body">
@@ -69,9 +69,10 @@ function CurrentTheme({ studio }: { studio: Studio }) {
       {theme.id === 'room-monte-carlo' && <div className="current-palettes"><small>Palettes</small><Colourways theme={theme} studio={studio} /></div>}
       <p className="current-effects"><Icon name="spark" size={14} />{effects.join(' · ')}</p>
       <div className="button-row">
-        <button type="button" className="primary-button" onClick={() => studio.goTo('appearance')}><Icon name="brush" size={15} />Customize</button>
-        <button type="button" className="secondary-button" onClick={() => studio.duplicateTheme(theme.id)}><Icon name="copy" size={15} />Duplicate</button>
-        <button type="button" className="secondary-button" onClick={() => studio.exportTheme(theme.id)}><Icon name="download" size={15} />Export</button>
+        {theme.scene ? <button type="button" className="primary-button" onClick={() => studio.goTo('room')}><Icon name="room" size={15} />Room settings</button> : <>
+          <button type="button" className="primary-button" onClick={() => studio.goTo('appearance')}><Icon name="brush" size={15} />Customize</button>
+          <button type="button" className="secondary-button" onClick={() => studio.duplicateTheme(theme.id)}><Icon name="copy" size={15} />Duplicate</button>
+          <button type="button" className="secondary-button" onClick={() => studio.exportTheme(theme.id)}><Icon name="download" size={15} />Export</button></>}
         {!own && changed && <button type="button" className="ghost-button" onClick={() => studio.resetTheme(theme.id)}><Icon name="reset" size={15} />Restore original</button>}
       </div>
     </div>
@@ -110,8 +111,9 @@ function ThemeCard({ item, studio, active }: { item: Theme; studio: Studio; acti
         onKeyDown={(event) => { if (event.key === 'ArrowDown') { event.preventDefault(); setMenu(true); window.setTimeout(() => popover.current?.querySelector<HTMLElement>('button')?.focus(), 0); } }}><Icon name="more" size={17} /></button>
       {menu && <div ref={popover} className="card-menu" role="menu" onKeyDown={(event) => moveFocus(event, popover.current, '[role="menuitem"]')}>
         <button type="button" role="menuitem" onClick={run(() => setRenaming(true))}><Icon name="pencil" size={15} />Rename</button>
-        <button type="button" role="menuitem" onClick={run(() => studio.duplicateTheme(item.id))}><Icon name="copy" size={15} />Duplicate</button>
-        <button type="button" role="menuitem" onClick={run(() => studio.exportTheme(item.id))}><Icon name="download" size={15} />Export</button>
+        {/* A copy or a file of The Salon would only be The Salon again. */}
+        {!item.scene && <><button type="button" role="menuitem" onClick={run(() => studio.duplicateTheme(item.id))}><Icon name="copy" size={15} />Duplicate</button>
+        <button type="button" role="menuitem" onClick={run(() => studio.exportTheme(item.id))}><Icon name="download" size={15} />Export</button></>}
         {!own && <button type="button" role="menuitem" disabled={!changed} onClick={run(() => studio.resetTheme(item.id))}><Icon name="reset" size={15} />Restore original</button>}
         {own && <button type="button" role="menuitem" className="danger" onClick={run(() => setConfirm(true))}><Icon name="trash" size={15} />Delete…</button>}
       </div>}

@@ -1,26 +1,47 @@
 import { useRef, useState } from 'react';
 import { isBuiltIn } from '../themes/defaults';
+import { familyOf } from '../themes/family';
+import type { Theme } from '../types';
 import type { Page, Studio } from './studio-types';
 import { ThemeDot, ThemePreview } from './ThemePreview';
 import { Icon, Kbd, moveFocus, useDismiss, type IconName } from './ui';
 
-export const PAGES: { id: Page; label: string; icon: IconName; blurb: string }[] = [
+interface PageEntry { id: Page; label: string; icon: IconName; blurb: string }
+const PAGES: PageEntry[] = [
   { id: 'discover', label: 'Discover', icon: 'compass', blurb: 'What the customizer can do' },
   { id: 'themes', label: 'Themes', icon: 'library', blurb: 'Browse, apply and manage complete looks' },
-  { id: 'appearance', label: 'Appearance', icon: 'brush', blurb: 'Cards, table, room and board' },
+  { id: 'appearance', label: 'Appearance', icon: 'brush', blurb: 'Cards, table and room' },
   { id: 'effects', label: 'Effects', icon: 'spark', blurb: 'How cards are dealt and revealed' },
-  { id: 'companion', label: 'Companion', icon: 'paw', blurb: 'The 3D puppy who lives on your table' },
+  { id: 'companion', label: 'Puppy', icon: 'paw', blurb: 'The 3D puppy who lives on your table' },
+  { id: 'room', label: 'Room', icon: 'room', blurb: 'Sound, graphics and how you look at your cards' },
   { id: 'settings', label: 'Settings', icon: 'settings', blurb: 'PokerNow, motion, performance and data' },
 ];
 
-export function Rail({ page, onGo, onShortcuts, onReport }: { page: Page; onGo: (page: Page) => void; onShortcuts: () => void; onReport: () => void }) {
-  const item = (entry: typeof PAGES[number]) => <button type="button" key={entry.id} className={`rail-item ${page === entry.id ? 'on' : ''}`}
+/**
+ * Only the pages that do something for the theme in use. The Salon is a real room with settings
+ * of its own, so it has a Room page and no decks, colours or effects to choose; the puppy and the
+ * cat have a page where they live.
+ */
+export function pagesFor(theme: Theme): PageEntry[] {
+  const family = familyOf(theme), pet = family === 'puppy' || family === 'cat';
+  return PAGES.filter(({ id }) => id === 'companion' ? pet : id === 'room' ? family === 'salon' : id === 'appearance' || id === 'effects' ? family !== 'salon' : true)
+    .map((entry) => entry.id === 'companion' && family === 'cat' ? { ...entry, label: 'Cat', blurb: 'The 3D cat who lives on your table' } : entry);
+}
+/** The page somebody asked for, or the nearest one the theme in use has. */
+export function pageFor(page: Page, theme: Theme): Page {
+  if (pagesFor(theme).some((entry) => entry.id === page)) return page;
+  return familyOf(theme) === 'salon' ? 'room' : 'appearance';
+}
+
+export function Rail({ theme, page, onGo, onShortcuts, onReport }: { theme: Theme; page: Page; onGo: (page: Page) => void; onShortcuts: () => void; onReport: () => void }) {
+  const pages = pagesFor(theme);
+  const item = (entry: PageEntry) => <button type="button" key={entry.id} className={`rail-item ${page === entry.id ? 'on' : ''}`}
     aria-current={page === entry.id ? 'page' : undefined} onClick={() => onGo(entry.id)} title={entry.blurb}>
     <Icon name={entry.icon} size={20} /><span>{entry.label}</span></button>;
   return <nav className="rail" aria-label="Studio">
-    <div className="rail-main">{PAGES.filter((entry) => entry.id !== 'settings').map(item)}</div>
+    <div className="rail-main">{pages.filter((entry) => entry.id !== 'settings').map(item)}</div>
     <div className="rail-end">
-      {item(PAGES.find((entry) => entry.id === 'settings')!)}
+      {item(pages.find((entry) => entry.id === 'settings')!)}
       <button type="button" className="rail-item quiet" onClick={onShortcuts} title="Keyboard shortcuts (?)"><Icon name="keyboard" size={20} /><span>Keys</span></button>
       <button type="button" className="rail-item quiet" onClick={onReport} title="Report a problem or suggest an idea"><Icon name="flag" size={20} /><span>Report</span></button>
     </div>
@@ -73,7 +94,7 @@ function ThemeSwitcher({ studio }: { studio: Studio }) {
   const recent = library.settings.recent.map((id) => library.themes.find((item) => item.id === id)).filter((item): item is NonNullable<typeof item> => Boolean(item) && item!.id !== theme.id).slice(0, 3);
   const choose = (id: string) => { studio.applyTheme(id); setOpen(false); button.current?.focus(); };
   const option = (item: typeof theme) => <button type="button" role="menuitemradio" aria-checked={item.id === theme.id} key={item.id} className={`switcher-item ${item.id === theme.id ? 'on' : ''}`} onClick={() => choose(item.id)}>
-    <ThemeDot theme={item} size={26} /><span>{item.name}<small>{isBuiltIn(item.id) ? 'Built-in' : 'Yours'}{item.companion ? (item.companion.kind === 'cat' ? ' · Cat' : ' · Puppy') : ''}</small></span>{item.id === theme.id && <Icon name="check" size={15} />}</button>;
+    <ThemeDot theme={item} size={26} /><span>{item.name}<small>{isBuiltIn(item.id) ? 'Built-in' : 'Yours'}</small></span>{item.id === theme.id && <Icon name="check" size={15} />}</button>;
   return <div className="switcher">
     <button ref={button} type="button" className="switcher-button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)}
       onKeyDown={(event) => { if (event.key === 'ArrowDown') { event.preventDefault(); setOpen(true); window.setTimeout(() => popover.current?.querySelector<HTMLElement>('[role="menuitemradio"]')?.focus(), 0); } }}>

@@ -28,6 +28,10 @@ export interface Anchors {
   shown(chair: number, count: number): Vector3[];
   /** Whether everyone at the table has seen this player's cards by now, and whether the board is as far as the page says. */
   opened(chair: number): boolean; told(): boolean;
+  /** Whether every hand has been turned over by now, yours too, and it can be said who won; and whether you have shown everyone a hand that has left the table. */
+  revealed(): boolean; shared(): boolean;
+  /** Whether a player's cards have left the table: folded, or given up on winning. What the page shows of them is their plate's to show. */
+  left(chair: number): boolean;
 }
 
 /**
@@ -69,6 +73,15 @@ export class Plates {
   private walls: Tag[] = [];
   private before = 0;
   private readonly point = new Vector3();
+  /** Ground nothing else is written on: the community cards, and where bets and the pot are counted. */
+  private ground: Box[] = [];
+  private lying: Box[] = [];
+  /** Everything there is to keep clear of in the window: PokerNow's own controls, the plates, the cards in the middle and the bets. */
+  get occupied(): readonly Box[] { return [...this.controls, ...this.lying, ...this.ground]; }
+  /** Where these corners are in the window for somebody looking straight ahead. */
+  outline(corners: Vector3[], rest: PerspectiveCamera, width: number, height: number): Box | undefined {
+    const seen = corners.map((corner) => this.project(corner, rest, width, height)); if (!seen.length || seen.some((at) => at.behind)) return undefined; const xs = seen.map(({ x }) => x), ys = seen.map(({ y }) => y); return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+  }
 
   constructor(private readonly document: Document, private readonly anchors: Anchors) {
     this.style = document.createElement('style'); this.style.setAttribute('data-pnc-owned', 'salon'); this.style.textContent = hudCss();
@@ -108,10 +121,10 @@ export class Plates {
     }
     return found;
   }
-  /** Your own plate never moves with your head: it takes the first free place along the foot of the window. */
+  /** Your own plate never moves with your head: it takes the first free place along the foot of the window, clear of your cards. */
   private mine(height: number): [number, number] {
-    const size = this.own, { left, right } = this.span, places: [number, number][] = [[0.57, 10], [0.5, 10], [0.64, 10], [0.36, 10], [0.57, 118], [0.5, 170]].map(([x, up]) => [left + (right - left) * x!, height - up!]);
-    return places.find(([x, y]) => !this.controls.some((box) => x + size.w / 2 > box.left - 6 && x - size.w / 2 < box.right + 6 && y > box.top - 4 && y - size.h < box.bottom + 4)) ?? places[4]!;
+    const size = this.own, { left, right } = this.span, places: [number, number][] = [[0.57, 10], [0.5, 10], [0.64, 10], [0.36, 10], [0.57, 118], [0.5, 170], [0.84, 130], [0.3, 150]].map(([x, up]) => [left + (right - left) * x!, height - up!]);
+    return places.find(([x, y]) => ![...this.controls, ...this.palm].some((box) => x + size.w / 2 > box.left - 6 && x - size.w / 2 < box.right + 6 && y > box.top - 4 && y - size.h < box.bottom + 4)) ?? places[4]!;
   }
   /** Chairs whose chips are out of view, so their bet is written beside their plate instead. */
   private readonly unseen = new Set<number>();
@@ -120,6 +133,8 @@ export class Plates {
     if (seen) this.unseen.delete(chair); else this.unseen.add(chair); return { x: at.x, y: at.y, seen };
   }
   private own = { w: 100, h: 48 };
+  /** Where your own cards lie. */
+  private palm: Box[] = [];
   private readonly said = new Map<string, string>();
   /** Set a value the stylesheet reads, only when it is a new one. */
   private tell(position: number, name: string, value: string): void { const key = `${position}${name}`; if (this.said.get(key) === value) return; this.said.set(key, value); this.seats.get(position)?.rule.style.setProperty(name, value); }
@@ -131,11 +146,12 @@ export class Plates {
   private arrange(view: View, rest: PerspectiveCamera, width: number, height: number): void {
     const here = Array.from({ length: 10 }, (_, chair) => chair).filter((chair) => (view.sitters.has(chair) || view.open.includes(chair)) && !(chair === 0 && !view.spectator)), round = (value: number): number => Math.round(value / 6), size = (chair: number): Size => { const position = positionOf(chair, view.viewpoint), now = this.sizes.get(position) ?? BLANK; return { ...now, ...this.room(position, now) }; };
     const plan = JSON.stringify([width, height, this.dealt, view.viewpoint, view.spectator, view.second.size > 0, round(rest.position.y * 100), here.map((chair) => { const { half, h, most } = size(chair); return [chair, round(half), round(h), round(most)]; }), this.controls.map((box) => [box.left, box.top, box.right, box.bottom].map(round)), round(this.span.left), round(this.span.right)]); if (plan === this.plan) return; this.plan = plan;
-    const look = (at: Vector3): { x: number; y: number; depth: number; behind: boolean } => this.project(at, rest, width, height), around = (corners: Vector3[], spare = 0): Box[] => { const seen = corners.map(look); if (!seen.length || seen.some((at) => at.behind)) return []; const xs = seen.map(({ x }) => x), ys = seen.map(({ y }) => y); return [{ left: Math.min(...xs) - spare, right: Math.max(...xs) + spare, top: Math.min(...ys) - spare, bottom: Math.max(...ys) + spare }]; };
-    const light: Box[] = [], taken: Box[] = [...this.controls, ...around(this.anchors.board()), ...around(this.anchors.hand(), 4)]; if (!view.spectator) { const [x, y] = this.mine(height); taken.push({ left: x - this.own.w / 2, right: x + this.own.w / 2, top: y - this.own.h, bottom: y }); }
+    const look = (at: Vector3): { x: number; y: number; depth: number; behind: boolean } => this.project(at, rest, width, height), around = (corners: Vector3[], spare = 0): Box[] => { const box = this.outline(corners, rest, width, height); return box ? [{ left: box.left - spare, right: box.right + spare, top: box.top - spare, bottom: box.bottom + spare }] : []; };
+    const light: Box[] = [], taken: Box[] = [...this.controls, ...around(this.anchors.board()), ...(this.palm = around(this.anchors.hand(), 4))]; if (!view.spectator) { const [x, y] = this.mine(height); taken.push({ left: x - this.own.w / 2, right: x + this.own.w / 2, top: y - this.own.h, bottom: y }); }
     // Room for a bet in front of everyone, whether there is one yet or not: a plate must not have to move for it.
     for (const chair of Array.from({ length: 10 }, (_, index) => index)) if (view.sitters.has(chair)) { const at = look(this.anchors.bet(chair)); if (!at.behind) light.push({ left: at.x - 26, right: at.x + 26, top: at.y - 14, bottom: at.y + 14 }); }
     const pot = look(this.anchors.pot()); if (!pot.behind) light.push({ left: pot.x - 42, right: pot.x + 42, top: pot.y - 16, bottom: pot.y + 46 });
+    this.ground = [...around(this.anchors.board()), ...light];
     // Those you see best choose first: across the table, then round to your sides.
     const order = here.map((chair) => ({ chair, near: look(this.anchors.edge(chair, 0)) })).sort((a, b) => Number(a.near.behind) - Number(b.near.behind) || Math.abs(a.near.x - width / 2) - Math.abs(b.near.x - width / 2));
     const seekers = order.map(({ chair, near }) => { const { half, h, most, line } = size(chair), inward: 1 | -1 = (near.behind ? this.anchors.edge(chair, 0).x < 0 : near.x < width / 2) ? 1 : -1, depth = look(this.anchors.edge(chair, 0.5)).depth, scale = Math.min(1.12, Math.max(0.8, 2 / Math.max(0.6, depth))); return { scale, inward, left: half * scale, right: half * scale, up: h * scale, over: line * scale, spare: { left: inward < 0 ? most * scale : 0, right: inward > 0 ? most * scale : 0 }, seat: { side: inward > 0 ? -1 as const : 1 as const, round: chair === 0 ? 5 : inward > 0 ? 5 - chair : chair - 6 }, was: this.homes.get(chair)?.seen, at: (t: number) => { const at = look(this.anchors.edge(chair, t)); return at.behind ? undefined : { x: at.x, y: at.y }; } }; });
@@ -153,23 +169,37 @@ export class Plates {
     const ray = new Vector3((seen.x / width) * 2 - 1, 1 - (seen.y / height) * 2, 0.5).unproject(rest).sub(rest.position).normalize(), level = this.anchors.edge(0, 1).y, far = ray.y < -0.02 ? (level - rest.position.y) / ray.y : 2.6; return rest.position.clone().addScaledVector(ray, Math.min(3.2, far));
   }
 
-  /** What lies face up on the page and what is said about it, by seat, with the boards under 0. */
+  /** Seats whose cards are no longer on the table. */
+  private readonly without = new Set<number>();
+  /** What lies face up on the page and what is said about it, by seat, with the boards under 0. What somebody shows once their cards have left the table gives nothing away. */
   private showing(): Map<number, number> {
-    const found = new Map<number, number>(); for (const item of this.document.querySelectorAll('.table .table-cards .card-container.flipped,.table .table-player:not(.you-player) :is(.table-player-cards:not(.hide-cards) .card-container.flipped,.player-hand-message-ctn,.win-odds-container)')) { const seat = Number(/table-player-(\d+)/.exec(item.closest('.table-player')?.className ?? '')?.[1] ?? 0); found.set(seat, (found.get(seat) ?? 0) + 1); }
+    const found = new Map<number, number>(); for (const item of this.document.querySelectorAll('.table .table-cards .card-container.flipped,.table .table-player:not(.you-player,.fold) :is(.table-player-cards:not(.hide-cards) .card-container.flipped,.player-hand-message-ctn,.win-odds-container)')) { const seat = this.seatOf(item); if (!this.without.has(seat)) found.set(seat, (found.get(seat) ?? 0) + 1); }
     return found;
   }
+  /** Seats the page has a result for: it has named them the winner, or put a figure beside their stack. */
+  private results(): Set<number> { return new Set([...this.document.querySelectorAll('.table .table-player.winner,.table .table-player-stack-prize')].map((item) => this.seatOf(item))); }
+  private seatOf(item: Element): number { return Number(/table-player-(\d+)/.exec(item.closest('.table-player')?.className ?? '')?.[1] ?? 0); }
   private known = new Map<number, number>();
+  private named = new Set<number>();
   private late: number | undefined;
+  private overdue: number | undefined;
   /** The room has just read the page: whatever is on it now, the table is about to act out. */
-  read(): void { this.known = this.showing(); this.late = undefined; }
+  read(): void { this.known = this.showing(); this.named = this.results(); this.late = this.overdue = undefined; }
   /**
    * Seats where the page has turned something up that the room has not read yet. It reads a
    * moment later, and for that moment nothing may be given away. Should it never come to
    * that, what the page shows is shown.
    */
-  private unread(): Set<number> {
+  private unread(now: number): Set<number> {
     const found = new Set<number>(); for (const [seat, count] of this.showing()) if (count > (this.known.get(seat) ?? 0)) found.add(seat);
-    if (!found.size) { this.late = undefined; return found; } const now = this.document.defaultView!.performance.now(); this.late ??= now; if (now - this.late > PATIENCE) found.clear(); return found;
+    if (!found.size) { this.late = undefined; return found; } this.late ??= now; if (now - this.late > PATIENCE) found.clear(); return found;
+  }
+  /** Those whose result everybody at the table can see by now. Once it is out, it stays out. */
+  private readonly out = new Set<number>();
+  private settled(now: number, unread: boolean): Set<number> {
+    const { out } = this, results = this.results(); for (const seat of out) if (!results.has(seat)) out.delete(seat); const fresh = [...results].filter((seat) => !out.has(seat)); if (!fresh.length) { this.overdue = undefined; return out; }
+    const news = fresh.some((seat) => !this.named.has(seat)); if (news) this.overdue ??= now; if (news ? now - this.overdue! <= PATIENCE : unread || !this.anchors.revealed()) return out;
+    for (const seat of fresh) out.add(seat); return out;
   }
 
   /** `turned`: which way you have turned your head from the table, 1 right and -1 left, if further than eyes wander. */
@@ -235,7 +265,9 @@ export class Plates {
       if (!busy) spot.seen = Math.min(1, spot.seen + dt / GONE);
     }
     for (const plate of wanted) { const { x, y, aside, late, scale, seen } = this.spots.get(plate.chair)!; plate.x = x + aside.x + late.x; plate.y = y + aside.y + late.y; plate.scale = scale; this.tell(positionOf(plate.chair, view.viewpoint), '--pnc-seen', seen.toFixed(2)); }
-    const unread = this.unread(), told = !unread.size && this.anchors.told(); for (const { chair } of wanted) { const position = positionOf(chair, view.viewpoint); this.tell(position, '--pnc-open', !unread.has(position) && this.anchors.opened(chair) ? '1' : '0'); this.tell(position, '--pnc-told', told ? '1' : '0'); }
+    this.lying = wanted.map(({ chair }) => drawn(chair)); this.without.clear(); for (const { chair } of wanted) if (this.anchors.left(chair)) this.without.add(positionOf(chair, view.viewpoint));
+    const clock = this.document.defaultView!.performance.now(), unread = this.unread(clock), told = !unread.size && this.anchors.told(), settled = this.settled(clock, unread.size > 0), flag = (on: boolean): string => (on ? '1' : '0');
+    for (const { chair, yours } of wanted) { const position = positionOf(chair, view.viewpoint); this.tell(position, '--pnc-open', flag(!unread.has(position) && this.anchors.opened(chair))); this.tell(position, '--pnc-told', flag(told)); this.tell(position, '--pnc-won', flag(settled.has(position))); this.tell(position, '--pnc-gone', flag(this.without.has(position))); if (yours) this.tell(position, '--pnc-shared', flag(this.anchors.shared())); }
     for (const { chair, x: sx, y: foot, scale, order } of wanted) {
       const position = positionOf(chair, view.viewpoint), seat = this.seats.get(position)!, bet = this.bets.get(position)!, { low } = this.sizes.get(position) ?? BLANK, sy = foot - low * scale; this.move(seat, sx - ox - 4, sy - oy - 8, scale, false, false, order);
       const chips = this.chips(chair, camera, width, height);

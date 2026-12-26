@@ -10,6 +10,7 @@ import { Director, type Cast } from './game/director';
 import { ease } from './engine/head';
 import { Speaker } from './audio/speaker';
 import type { Sound } from './audio/foley';
+import { Hint } from './hud/hint';
 import { Menu } from './hud/menu';
 import { Plates } from './hud/plates';
 import { plateSpot, pointing } from './game/seating';
@@ -64,6 +65,9 @@ class SalonScene implements Salon {
   private prefs: Preferences = DEFAULTS;
   private speaker: Speaker | undefined;
   private menu: Menu | undefined;
+  private hint: Hint | undefined;
+  /** Seconds your cards have been lying in front of you with nothing going on. */
+  private lain = 0;
   private reduced = false;
   private request = 0;
   private last = 0;
@@ -93,6 +97,7 @@ class SalonScene implements Salon {
 
   private async open(): Promise<void> {
     this.prefs = clean(await this.options.preferences?.read().catch(() => undefined)); if (this.disposed) return;
+    const settled = this.options.preferences?.subscribe?.((value) => { const next = clean(value); if (JSON.stringify(next) !== JSON.stringify(this.prefs)) this.adopt(next); }); if (settled) this.undo.push(settled);
     let renderer: WebGLRenderer;
     try { renderer = new WebGLRenderer({ canvas: this.canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false }); }
     catch { this.fail('This browser cannot draw 3D (WebGL is unavailable).'); return; }
@@ -118,7 +123,7 @@ class SalonScene implements Salon {
     const director = new Director(this.options.document, room.scene, manifest, this.assets.anisotropy, { cast, cue }); this.director = director;
     const crowd = new Crowd(this.assets, manifest, room.scene, () => director, this.tier.rich ? 1024 : 512, cue); this.crowd = crowd;
     const { top } = manifest.table; this.pointer = new Pointer(this.options.document, room.scene, top + 0.0012, this.assets.anisotropy, (chair) => { const standing = Boolean(director.view?.spectator); return { ...pointing(seats[chair]!, chair, standing), from: this.atRest(this.head!).position }; });
-    this.plates = new Plates(this.options.document, { edge: (chair, t) => { const at = plateSpot(seats[chair]!, chair, t); return new Vector3(at.x, top + 0.052 * (1 - Math.min(1, t * 4)) + 0.004, at.z); }, bet: (chair) => director.anchor('bet', chair), pot: () => director.anchor('pot'), board: () => director.boardArea(), hand: () => director.handArea(), shown: (chair, count) => director.shownGround(chair, count), opened: (chair) => director.opened(chair), told: () => director.told() });
+    this.plates = new Plates(this.options.document, { edge: (chair, t) => { const at = plateSpot(seats[chair]!, chair, t); return new Vector3(at.x, top + 0.052 * (1 - Math.min(1, t * 4)) + 0.004, at.z); }, bet: (chair) => director.anchor('bet', chair), pot: () => director.anchor('pot'), board: () => director.boardArea(), hand: () => director.handArea(), shown: (chair, count) => director.shownGround(chair, count), opened: (chair) => director.opened(chair), told: () => director.told(), revealed: () => director.revealed(), shared: () => director.shared(), left: (chair) => director.left(chair) });
     this.post = new Post(renderer, this.tier); room.shadows(this.tier.shadow);
     this.resize();
     room.update(0); room.capture(renderer); await crowd.open(); if (this.disposed) return;
@@ -142,14 +147,17 @@ class SalonScene implements Salon {
     this.undo.push(() => this.view.removeEventListener('resize', resize), () => this.options.document.removeEventListener('visibilitychange', visible));
     this.draw(0.016);
     this.plates.show();
+    this.hint = new Hint(this.options.document, { hold: () => this.take(), release: (held) => this.letGo(held), dismiss: () => this.prefer({ ...this.prefs, hint: false }) });
     this.menu = new Menu(this.options.document, this.prefs, { change: (next) => this.prefer(next), straighten: () => this.head?.reset(), tier: () => this.tier.name, ...(this.options.onReport ? { report: this.options.onReport } : {}) });
     this.options.onReady();
     if (!this.options.document.hidden) this.run();
   }
 
-  configure(_theme: Theme, settings: Settings): void { this.reduced = settings.reducedMotion; if (this.head) this.head.still = this.reduced || !this.prefs.sway; }
-  private prefer(next: Preferences): void {
-    const rebuild = next.quality !== this.prefs.quality; if (next.show !== this.prefs.show) this.lowered = false; this.prefs = next; this.options.preferences?.write(next); this.speaker?.configure(next); if (this.head) this.head.still = this.reduced || !next.sway;
+  configure(_theme: Theme, settings: Settings): void { this.reduced = settings.reducedMotion || Boolean(this.view.matchMedia?.('(prefers-reduced-motion: reduce)').matches); if (this.head) this.head.still = this.reduced || !this.prefs.sway; }
+  private prefer(next: Preferences): void { this.options.preferences?.write(next); this.adopt(next); }
+  /** Live by these settings from now on, whoever chose them. */
+  private adopt(next: Preferences): void {
+    const rebuild = next.quality !== this.prefs.quality; if (next.show !== this.prefs.show) this.lowered = false; if (next.hint && !this.prefs.hint) this.hint?.renew(); this.prefs = next; this.menu?.sync(next); this.speaker?.configure(next); if (this.head) this.head.still = this.reduced || !next.sway;
     if (rebuild) this.options.onRestart?.();
   }
   /** Set when you put your cards down yourself; the next hand comes up again. */
@@ -171,6 +179,11 @@ class SalonScene implements Salon {
       held.rotation.setFromRotationMatrix(this.basis.makeBasis(X, up, facing)).multiply(this.fan.setFromAxisAngle(Z, -side * 0.11)); card.raise(this.peel, held);
     });
   }
+  /** Beside your cards, once they lie still: how to look at them. */
+  private advise(dt: number, director: Director, plates: Plates, head: Head, up: boolean): void {
+    const { hint } = this; if (!hint) return; const width = this.view.innerWidth, height = this.view.innerHeight, ground = this.prefs.hint && !up && this.peel < 0.04 && !head.turned ? director.heroGround() : []; this.lain = ground.length ? this.lain + dt : 0;
+    hint.update(this.lain > 0.5 ? plates.outline(ground, this.atRest(head), width, height) : undefined, plates.occupied, { width, height }, this.reduced);
+  }
   private readonly held: Pose = { position: new Vector3(), rotation: new Quaternion() };
   private readonly toEye = new Vector3();
   private readonly toTop = new Vector3();
@@ -184,9 +197,10 @@ class SalonScene implements Salon {
   }
   /** Take hold of your cards: a click lifts them until the next, holding lifts them until you let go. */
   private grab(x: number, y: number): boolean {
-    if (!this.overCards(x, y)) return false;
+    if (!this.overCards(x, y)) return false; this.take(); return true;
+  }
+  private take(): void {
     const kept = this.prefs.show && !this.lowered; this.lifted = !this.peeking && !kept; if (kept) this.lowered = true; this.peeking = !kept; if (!kept) this.speaker?.play('slide', 0, HOLD.z, 0.4);
-    return true;
   }
   private letGo(held: number): void { if (!this.lifted || held > 350) this.peeking = false; }
   private lifted = false;
@@ -247,7 +261,7 @@ class SalonScene implements Salon {
       this.reachOut += ((up ? 1 : 0) - this.reachOut) * ease(up ? 8 : 6, dt); this.crowd?.peek(this.reachOut, camera.position, director.hero().length);
       this.peel += ((up && this.reachOut > 0.72 ? 1 : 0) - this.peel) * ease(up ? 8 : 12, dt);
       head.attend(this.peeking ? { yaw: 0, pitch: -0.2, lean: 0.34 } : undefined);
-      this.point(dt, director.view); director.update(dt); this.holdUp(director.hero(), camera.position); this.crowd?.update(dt, camera.position); camera.updateMatrixWorld(); this.speaker?.listen(camera); plates?.update(director.view, camera, this.atRest(head), this.view.innerWidth, this.view.innerHeight, this.time, head.turned);
+      this.point(dt, director.view); director.update(dt); this.holdUp(director.hero(), camera.position); this.crowd?.update(dt, camera.position); camera.updateMatrixWorld(); this.speaker?.listen(camera); plates?.update(director.view, camera, this.atRest(head), this.view.innerWidth, this.view.innerHeight, this.time, head.turned); if (plates) this.advise(dt, director, plates, head, up);
     }
     room.update(this.reduced ? 0 : this.time); if (!visible) return;
     renderer.info.reset();
@@ -257,7 +271,7 @@ class SalonScene implements Salon {
 
   private fail(reason: string): void {
     if (this.failed || this.disposed) return;
-    this.failed = true; this.halt(); this.menu?.dispose(); this.speaker?.dispose(); this.plates?.hide(); this.host.style.display = 'none';
+    this.failed = true; this.halt(); this.menu?.dispose(); this.hint?.dispose(); this.speaker?.dispose(); this.plates?.hide(); this.host.style.display = 'none';
     this.options.onFail(reason);
   }
 
@@ -269,12 +283,12 @@ class SalonScene implements Salon {
   debug(): SalonDebug {
     const info = this.renderer?.info.render;
     return { ready: this.frames > 0, quality: this.tier.name, scale: this.governor.scale, frames: this.frames, fps: Math.round(1000 / this.average), calls: info?.calls ?? 0, triangles: info?.triangles ?? 0,
-      yaw: this.camera.rotation.y, pitch: this.camera.rotation.x, chips: this.director?.chips.count ?? 0, people: this.crowd?.count ?? 0, cards: (this.director?.boardCards().length ?? 0) + (this.director?.hero().length ?? 0), backlog: this.director?.show.backlog ?? 0, sound: this.speaker?.running ?? false, muted: this.prefs.muted, peel: this.peel, piles: this.director?.counted() ?? {}, pointer: this.pointer?.says ?? { chair: undefined, text: '' }, acted: [...this.acted], open: this.director?.shownHands ?? [] };
+      yaw: this.camera.rotation.y, pitch: this.camera.rotation.x, chips: this.director?.chips.count ?? 0, people: this.crowd?.count ?? 0, cards: (this.director?.boardCards().length ?? 0) + (this.director?.hero().length ?? 0), backlog: this.director?.show.backlog ?? 0, sound: this.speaker?.running ?? false, muted: this.prefs.muted, peel: this.peel, piles: this.director?.counted() ?? {}, pointer: this.pointer?.says ?? { chair: undefined, text: '' }, acted: [...this.acted], open: this.director?.shownHands ?? [], hint: this.hint?.says };
   }
 
   dispose(): void {
     if (this.disposed) return;
-    this.disposed = true; this.halt(); this.look?.dispose(); this.menu?.dispose(); this.speaker?.dispose();
+    this.disposed = true; this.halt(); this.look?.dispose(); this.menu?.dispose(); this.hint?.dispose(); this.speaker?.dispose();
     for (const undo of this.undo.splice(0)) undo();
     this.plates?.dispose(); this.crowd?.dispose(); this.pointer?.dispose(); this.director?.dispose(); this.post?.dispose(); this.assets.dispose();
     this.renderer?.renderLists.dispose(); this.renderer?.dispose(); this.renderer?.forceContextLoss();

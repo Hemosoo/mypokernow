@@ -1,4 +1,5 @@
 import { presets } from '../animation/registry';
+import { familyOf, movesOf, suits } from '../themes/family';
 import type { AnimationPreset } from '../animation/registry';
 import type { Street, Theme } from '../types';
 
@@ -21,33 +22,7 @@ const MOODS: Record<string, Mood> = {
   'flop.hologram': 'showstopper', 'reveal.hologram': 'showstopper', 'flop.decrypt': 'showstopper', 'reveal.decrypt': 'showstopper',
 };
 export const moodOf = (preset: AnimationPreset): Mood => preset.companion ? 'puppy' : MOODS[preset.id] ?? 'clean';
-/** Effects at or under this length count as fast. */
-export const FAST_MS = 1250;
-export type EffectFilter = 'all' | 'cinematic' | 'minimal' | 'companion' | 'favorites' | 'fast';
-export const EFFECT_FILTERS: { id: EffectFilter; label: string }[] = [
-  { id: 'all', label: 'All' }, { id: 'cinematic', label: 'Cinematic' }, { id: 'minimal', label: 'Minimal' },
-  { id: 'companion', label: 'Companion' }, { id: 'favorites', label: 'Favorites' }, { id: 'fast', label: 'Fast' },
-];
 export const MOOD_LABEL: Record<Mood, string> = { showstopper: 'Cinematic', clean: 'Minimal', puppy: 'Companion' };
-export function matchesFilter(preset: AnimationPreset, filter: EffectFilter, favorites: string[]): boolean {
-  if (filter === 'cinematic') return moodOf(preset) === 'showstopper';
-  if (filter === 'minimal') return moodOf(preset) === 'clean';
-  if (filter === 'companion') return moodOf(preset) === 'puppy';
-  if (filter === 'favorites') return favorites.includes(preset.id);
-  if (filter === 'fast') return preset.duration <= FAST_MS;
-  return true;
-}
-export type EffectSort = 'featured' | 'shortest' | 'longest' | 'name';
-/** The house order: cinematic first, then minimal, then the companion's own. */
-export function sortEffects(list: AnimationPreset[], sort: EffectSort): AnimationPreset[] {
-  const order: Mood[] = ['showstopper', 'clean', 'puppy'];
-  const copy = [...list];
-  if (sort === 'shortest') return copy.sort((a, b) => a.duration - b.duration);
-  if (sort === 'longest') return copy.sort((a, b) => b.duration - a.duration);
-  if (sort === 'name') return copy.sort((a, b) => presetName(a).localeCompare(presetName(b)));
-  return copy.sort((a, b) => order.indexOf(moodOf(a)) - order.indexOf(moodOf(b)));
-}
-
 /** Short display names; a few registry names carry their technique in the title. */
 export const presetName = (preset: AnimationPreset): string =>
   preset.id === 'reveal.slam' ? 'Slam' : preset.id === 'reveal.crystallization' ? 'Crystallization' : preset.name;
@@ -59,8 +34,16 @@ export const clipUrl = (id: string): string => `./media/${id}.webm`;
 export const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)}s`;
 export const presetsFor = (street: Street): AnimationPreset[] => presets.filter((preset) => preset.supportedEvents.includes(street));
 
-/** The effect a street will run, for display. Random shows as Shuffle. */
+/** What a theme can play on a street: its own moves, its usual one first, or every effect the house shares, the cinematic ones first. */
+export function choicesFor(theme: Theme, street: Street): AnimationPreset[] {
+  const own = movesOf(familyOf(theme), street), all = presetsFor(street);
+  return own ? own.map((id) => all.find((preset) => preset.id === id)).filter((preset): preset is AnimationPreset => Boolean(preset))
+    : all.filter((preset) => suits(preset, theme)).sort((a, b) => Number(moodOf(b) === 'showstopper') - Number(moodOf(a) === 'showstopper'));
+}
+
+/** The effect a street will run, for display. Random shows as Shuffle; in The Salon nothing runs, the dealer does it. */
 export function assignmentLabel(theme: Theme, street: Street): { name: string; preset?: AnimationPreset; shuffle: boolean } {
+  if (theme.scene) return { name: 'By the dealer’s hand', shuffle: false };
   const id = theme.animations[street].preset;
   if (id === 'random') return { name: 'Shuffle', shuffle: true };
   const preset = presets.find((item) => item.id === id);
@@ -116,7 +99,7 @@ export const METALS: { name: string; trim: string; aura: string }[] = [
 ];
 
 
-/** Coordinated table palettes: felt, rail, trim, room, card back and board plate chosen together. */
+/** Coordinated table palettes for Classic, Neon, Chrome and themes made from them: felt, rail, trim, room, card back and board plate chosen together. */
 export interface Palette { name: string; felt: string; rail: string; trim: string; room: string; back: string }
 export const PALETTES: Palette[] = [
   { name: 'Emerald', felt: '#0e5a41', rail: '#1c1613', trim: '#d4b274', room: '#0a0e0c', back: '#0c3a2c' },
@@ -125,14 +108,9 @@ export const PALETTES: Palette[] = [
   { name: 'Graphite', felt: '#20252b', rail: '#0d0e10', trim: '#cfd5dd', room: '#060708', back: '#101216' },
   { name: 'Lagoon', felt: '#0f5257', rail: '#0f1a1c', trim: '#d9c49a', room: '#061012', back: '#0b3a3e' },
   { name: 'Plum', felt: '#432255', rail: '#170d1c', trim: '#d6b0d8', room: '#0b060d', back: '#2f173c' },
-  { name: 'Walnut', felt: '#2f6b52', rail: '#6b3f24', trim: '#e8b86a', room: '#170f0a', back: '#c8794a' },
   { name: 'Ember', felt: '#7a3a12', rail: '#1d120c', trim: '#f0c27a', room: '#0e0805', back: '#5a280b' },
   { name: 'Night city', felt: '#121a3a', rail: '#07070d', trim: '#43e3ff', room: '#05040c', back: '#140d2e' },
   { name: 'Dusk', felt: '#2d3c5a', rail: '#2b1a1c', trim: '#e9b2bf', room: '#110c12', back: '#8e3a55' },
-  { name: 'Arcade', felt: '#1a3fae', rail: '#2a1a4a', trim: '#ffcc1a', room: '#06060f', back: '#2337c9' },
-  { name: 'Wet asphalt', felt: '#17181f', rail: '#33343d', trim: '#ff3d8b', room: '#07060c', back: '#141a2a' },
-  { name: 'Graphite rig', felt: '#1b1d20', rail: '#0c0d0e', trim: '#b7ff3c', room: '#040505', back: '#0b0c0d' },
-  { name: 'Café', felt: '#2f6668', rail: '#5e3c28', trim: '#f0b46a', room: '#130e0b', back: '#b4574f' },
 ];
 
 /** Same look, ignoring names and timestamps: used to tell whether a built-in has been changed. */

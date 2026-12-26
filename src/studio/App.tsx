@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { presets, getPreset, suits } from '../animation/registry';
+import { presets, getPreset } from '../animation/registry';
+import { belongs, familyOf, settle } from '../themes/family';
 import type { PreviewHandle } from '../preview/PreviewTable';
 import { liveTableSupported, type LiveTableHandle } from '../preview/LiveTable';
 import { loadLibrary, saveLibrary } from '../storage/library';
@@ -14,15 +15,16 @@ import { ReportDialog } from './Report';
 import { ImportDialog, SimpleHome, Welcome } from './Simple';
 import type { ReportKind } from '../support/report';
 import type { CompanionAction, Library, Street, Theme } from '../types';
-import { PALETTES, STREETS, assignmentLabel, presetName, presetsFor, streetLower } from './catalog';
+import { PALETTES, STREETS, assignmentLabel, choicesFor, presetName, streetLower } from './catalog';
 import { CommandMenu, ShortcutSheet, type Command } from './CommandMenu';
-import { Rail, PAGES, TopBar } from './shell';
+import { Rail, TopBar, pageFor, pagesFor } from './shell';
 import { Stage } from './Stage';
 import { Discover } from './pages/Discover';
 import { ThemesPage } from './pages/Themes';
 import { AppearancePage } from './pages/Appearance';
 import { EffectsPage } from './pages/Effects';
 import { CompanionPage } from './pages/Companion';
+import { RoomPage } from './pages/Room';
 import { SettingsPage } from './pages/Settings';
 import type { AppearanceTab, NowPlaying, Page, Studio } from './studio-types';
 import { Icon } from './ui';
@@ -31,7 +33,7 @@ const uid = () => crypto.randomUUID();
 const defaults = (id: string): Record<string, number> => Object.fromEntries((getPreset(id)?.parameters ?? []).map((parameter) => [parameter.key, parameter.default]));
 const prefersReducedMotion = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** Pages that work beside the table, and how wide their panel starts. */
-const PANEL: Partial<Record<Page, number>> = { themes: 660, appearance: 400, effects: 500, companion: 400 };
+const PANEL: Partial<Record<Page, number>> = { themes: 660, appearance: 400, effects: 500, companion: 400, room: 400 };
 const PANEL_KEY = 'pnc.studio.panels';
 const store = {
   read<T>(key: string, fallback: T): T { try { const value = localStorage.getItem(key); return value ? JSON.parse(value) as T : fallback; } catch { return fallback; } },
@@ -42,7 +44,7 @@ export function App() {
   const [library, setLibrary] = useState<Library>(createDefaultLibrary);
   const [loaded, setLoaded] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [page, setPage] = useState<Page>('discover');
+  const [wantedPage, setPage] = useState<Page>('discover');
   const [appearanceTab, setAppearanceTab] = useState<AppearanceTab>('cards');
   const [street, setStreet] = useState<Street>('flop');
   const [players, setPlayers] = useState(6);
@@ -78,6 +80,8 @@ export function App() {
   const baselines = useRef(new Map<string, Theme>());
 
   const activeTheme = library.themes.find((theme) => theme.id === library.settings.activeThemeId) ?? fallbackTheme(library.themes)!;
+  // The pages there are follow the theme in use, so changing it can change which one is open.
+  const page = pageFor(wantedPage, activeTheme);
   const previewing = previewId && previewId !== activeTheme.id ? library.themes.find((theme) => theme.id === previewId) : undefined;
   const shown = previewing ?? activeTheme;
   const resolvedTheme = themeResolution?.source === shown ? themeResolution.theme : themeResolution?.theme;
@@ -187,7 +191,7 @@ export function App() {
   /* ---------------------------------------------------------- theme edits */
   function updateTheme(update: (theme: Theme) => Theme) {
     setLibrary((current) => ({ ...current, themes: current.themes.map((theme) => theme.id === current.settings.activeThemeId
-      ? { ...update(theme), updatedAt: new Date().toISOString() } : theme) }));
+      ? { ...settle(update(theme)), updatedAt: new Date().toISOString() } : theme) }));
   }
   const patchCard = (patch: Partial<Theme['card']>) => updateTheme((theme) => ({ ...theme, card: { ...theme.card, ...patch } }));
   const patchTable = (patch: Partial<Theme['table']>) => updateTheme((theme) => ({ ...theme, table: { ...theme.table, ...patch } }));
@@ -200,6 +204,7 @@ export function App() {
   /* ---------------------------------------------------------- playback */
   function play(nextStreet: Street, presetId?: string) {
     if (!stageOn.current) return;
+    if (activeTheme.scene) presetId = undefined;
     handRun.current += 1;
     setStreet(nextStreet);
     setPaused(false);
@@ -208,7 +213,8 @@ export function App() {
     setPendingPreview({ street: nextStreet, presetId });
   }
   function equipPreset(id: string, target: Street) {
-    if (id !== 'random') { const preset = getPreset(id); if (!preset || !preset.supportedEvents.includes(target)) return; }
+    const family = familyOf(activeTheme), preset = getPreset(id);
+    if (id === 'random' ? family !== 'house' : !preset?.supportedEvents.includes(target) || !belongs(id, family, target)) return;
     updateTheme((theme) => ({ ...theme, animations: { ...theme.animations, [target]: { preset: id, parameters: id === 'random' ? {} : defaults(id) } } }));
     setNowPlaying((current) => current && current.presetId === id ? { ...current, trial: false } : current);
   }
@@ -254,7 +260,7 @@ export function App() {
   }
   function togglePlayback() {
     if (!playing) play(street);
-    else if ((nowPlaying?.hand || nowPlaying?.win) && previewMode === 'live') stopPlayback();
+    else if ((nowPlaying?.hand || nowPlaying?.win || shown.scene) && previewMode === 'live') stopPlayback();
     else if (paused) { preview.current?.resume(); setPaused(false); }
     else { preview.current?.pause(); setPaused(true); }
   }
@@ -264,7 +270,8 @@ export function App() {
     play(nowPlaying?.street ?? street, nowPlaying?.trial ? nowPlaying.presetId : undefined);
   }
   function cyclePreset(direction: 1 | -1) {
-    const options = presetsFor(street);
+    const options = choicesFor(activeTheme, street);
+    if (options.length < 2) return;
     const current = options.findIndex((preset) => preset.id === (nowPlaying?.trial ? nowPlaying.presetId : activeTheme.animations[street].preset));
     const next = options[(current + direction + options.length) % options.length];
     if (next) play(street, next.id);
@@ -274,9 +281,9 @@ export function App() {
     const on = favorites.includes(id);
     setting('favorites', on ? favorites.filter((item) => item !== id) : [...favorites, id].slice(-64));
   }
-  function setParameter(key: string, value: number) {
+  function setParameter(key: string, value: number, target: Street) {
     updateTheme((theme) => ({ ...theme, animations: { ...theme.animations,
-      [street]: { ...theme.animations[street], parameters: { ...theme.animations[street].parameters, [key]: value } } } }));
+      [target]: { ...theme.animations[target], parameters: { ...theme.animations[target].parameters, [key]: value } } } }));
   }
   function companionAct(action: CompanionAction): boolean {
     const handle = preview.current;
@@ -374,13 +381,13 @@ export function App() {
       return undefined;
     } catch (error) { return explain(error); }
   }
-  /** A new theme with a coordinated palette and a random deck, pattern and set of effects. */
+  /** A new theme with a coordinated palette and a random deck, pattern and set of effects, all from the house. */
   function surpriseTheme() {
     const pick = <T,>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)]!;
     const palette = pick(PALETTES);
-    const look = pick(builtInThemes.filter((theme) => !theme.companion && !theme.scene));
+    const look = pick(builtInThemes.filter((theme) => familyOf(theme) === 'house'));
     const now = new Date().toISOString();
-    const effect = (item: Street) => { const options = presetsFor(item).filter((preset) => suits(preset, look)); return { preset: pick(options).id, parameters: {} }; };
+    const effect = (item: Street) => ({ preset: pick(choicesFor(look, item)).id, parameters: {} });
     const theme: Theme = { ...structuredClone(look), id: uid(), name: nextName(`${palette.name} ${pick(['Lounge', 'Club', 'Room', 'Salon', 'Parlour'])}`), description: undefined, createdAt: now, updatedAt: now,
       table: { ...look.table, feltColor: palette.felt, railColor: palette.rail, trimColor: palette.trim, backgroundColor: palette.room, motif: look.table.motif },
       card: { ...look.card, backColor: palette.back, aura: { ...look.card.aura, color: palette.trim } },
@@ -419,7 +426,7 @@ export function App() {
     street, setStreet, playing, nowPlaying, motionAllowed,
     updateTheme, patchCard, patchTable, patchBoard, patchCompanion, setting, baseline,
     equipPreset, tryPreset: (id, item) => play(item, id), playStreet: (item) => play(item), playHand: () => { void playHand(); }, playWin: (step) => { void playWin(step); },
-    toggleFavorite, setParameter, resetParameters: () => equipPreset(activeTheme.animations[street].preset, street),
+    toggleFavorite, setParameter, resetParameters: (target) => equipPreset(activeTheme.animations[target].preset, target),
     applyTheme, previewTheme: setPreviewId, createTheme, duplicateTheme, renameTheme, deleteTheme, resetTheme,
     useColourway, exportTheme: (id) => { void downloadTheme(id); }, openImport: () => setImportOpen(true), surpriseTheme,
     uploadImage: (target) => (target === 'back' ? uploadBackInput : uploadTableInput).current?.click(),
@@ -436,26 +443,26 @@ export function App() {
     { id: 'redo', group: 'Actions', title: 'Redo', icon: 'redo', keys: '⇧⌘Z', run: redo },
     { id: 'new', group: 'Actions', title: 'New theme', icon: 'plus', run: createTheme },
     { id: 'surprise', group: 'Actions', title: 'Surprise me: a random new theme', icon: 'dice', run: surpriseTheme },
-    { id: 'export', group: 'Actions', title: `Export “${activeTheme.name}”`, icon: 'download', run: () => { void downloadTheme(activeTheme.id); } },
+    ...(activeTheme.scene ? [] : [{ id: 'export', group: 'Actions', title: `Export “${activeTheme.name}”`, icon: 'download', run: () => { void downloadTheme(activeTheme.id); } } satisfies Command]),
     { id: 'import', group: 'Actions', title: 'Import a theme', icon: 'upload', run: () => importInput.current?.click() },
     { id: 'report', group: 'Actions', title: 'Report a problem', icon: 'flag', keywords: 'bug help support feedback broken error contact', run: () => setReport('problem') },
     { id: 'idea', group: 'Actions', title: 'Suggest an idea', icon: 'flag', keywords: 'feedback request feature support contact', run: () => setReport('idea') },
     { id: 'shortcuts', group: 'Actions', title: 'Keyboard shortcuts', icon: 'keyboard', keys: '?', run: () => setSheet(true) },
-    ...presets.map((preset): Command => {
-      const target = preset.supportedEvents.includes(street) ? street : preset.supportedEvents[0]!;
+    // Only what the theme in use can play, on a street it can play it on.
+    ...presets.filter((preset) => STREETS.some((item) => choicesFor(activeTheme, item).includes(preset))).map((preset): Command => {
+      const target = [street, ...STREETS].find((item) => choicesFor(activeTheme, item).includes(preset))!;
       return { id: `fx-${preset.id}`, group: 'Effects', title: presetName(preset), detail: `Try on the ${streetLower(target)}`, icon: preset.companion ? 'paw' : 'spark',
         keywords: `${preset.description} ${preset.supportedEvents.join(' ')}`, run: () => { setPage('effects'); setStreet(target); window.setTimeout(() => play(target, preset.id), 0); } };
     }),
     ...library.themes.map((theme): Command => ({ id: `theme-${theme.id}`, group: 'Themes', title: theme.name, detail: theme.id === activeTheme.id ? 'In use' : 'Use this theme',
       swatch: theme.table.feltColor, keywords: theme.description, run: () => applyTheme(theme.id) })),
-    ...PAGES.map((item): Command => ({ id: `go-${item.id}`, group: 'Go to', title: item.label, detail: item.blurb, icon: item.icon, run: () => goTo(item.id) })),
+    ...pagesFor(activeTheme).map((item): Command => ({ id: `go-${item.id}`, group: 'Go to', title: item.label, detail: item.blurb, icon: item.icon, run: () => goTo(item.id) })),
     { id: 'set-motion', group: 'Settings', title: library.settings.reducedMotion ? 'Turn off reduced motion' : 'Turn on reduced motion', icon: 'settings', run: () => setting('reducedMotion', !library.settings.reducedMotion) },
     { id: 'set-enabled', group: 'Settings', title: library.settings.enabled ? 'Turn customization off on PokerNow' : 'Turn customization on for PokerNow', icon: 'power', run: () => setting('enabled', !library.settings.enabled) },
-    ...(['chips', 'celebrations', 'moments', 'ambience'] as const).map((key): Command => ({ id: `set-${key}`, group: 'Settings',
+    // The Salon has its own chips, light and air.
+    ...(activeTheme.scene ? [] : ['chips', 'celebrations', 'moments', 'ambience'] as const).map((key): Command => ({ id: `set-${key}`, group: 'Settings',
       title: `${library.settings.effects[key] ? 'Turn off' : 'Turn on'} ${({ chips: 'moving chips', celebrations: 'winner celebrations', moments: 'table moments', ambience: 'ambient particles' })[key]}`, icon: 'settings',
       run: () => setting('effects', { ...library.settings.effects, [key]: !library.settings.effects[key] }) })),
-    { id: 'puppy', group: 'Settings', title: activeTheme.companion ? 'Remove the table puppy' : 'Add the table puppy', icon: 'paw',
-      run: () => patchCompanion(activeTheme.companion ? undefined : { kind: 'puppy', animations: true, intensity: 'normal', scale: 'medium', coat: 'golden', collar: 'ruby' }) },
   // eslint-disable-next-line react-hooks/exhaustive-deps
   ], [library, activeTheme, street, previewMode, playing, nowPlaying, withStage]);
 
@@ -479,8 +486,8 @@ export function App() {
     else if (key === '[') cyclePreset(-1);
     else if (key.toLowerCase() === 'h') void playHand();
     else if (key.toLowerCase() === 'r') replay();
-    else if (key.toLowerCase() === 'f') { const id = nowPlaying?.trial ? nowPlaying.presetId : activeTheme.animations[street].preset; if (id && id !== 'random') toggleFavorite(id); }
-    else if (key.toLowerCase() === 'c' && !event.repeat && previewMode === 'live') setOriginal(true);
+    else if (key.toLowerCase() === 'f') { const id = nowPlaying?.trial ? nowPlaying.presetId : activeTheme.animations[street].preset; if (id && id !== 'random' && familyOf(activeTheme) === 'house') toggleFavorite(id); }
+    else if (key.toLowerCase() === 'c' && !event.repeat && previewMode === 'live' && !shown.scene) setOriginal(true);
   };
   useEffect(() => {
     const down = (event: KeyboardEvent) => keys.current(event);
@@ -511,6 +518,7 @@ export function App() {
     {page === 'appearance' && <AppearancePage studio={studio} />}
     {page === 'effects' && <EffectsPage studio={studio} />}
     {page === 'companion' && <CompanionPage studio={studio} />}
+    {page === 'room' && <RoomPage studio={studio} />}
     {page === 'settings' && <SettingsPage studio={studio} />}
   </>;
 
@@ -530,7 +538,7 @@ export function App() {
     <TopBar studio={studio} saveStatus={saveStatus} canUndo={history.current.past.length > 0} canRedo={history.current.future.length > 0}
       onUndo={undo} onRedo={redo} onSearch={() => setMenu(true)} />
     <div className="workspace">
-      <Rail page={page} onGo={goTo} onShortcuts={() => setSheet(true)} onReport={() => setReport('problem')} />
+      <Rail theme={activeTheme} page={page} onGo={goTo} onShortcuts={() => setSheet(true)} onReport={() => setReport('problem')} />
       {loadFailed && <div className="recovery-banner" role="alert"><div><strong>Your saved workspace could not be opened.</strong><p>Defaults are shown. Restore them to start saving again.</p></div>
         <button type="button" className="primary-button" onClick={() => { setLibrary(createDefaultLibrary()); setLoadFailed(false); notify('A fresh local workspace is ready.'); }}>Restore defaults</button></div>}
       {withStage ? <main className={`split ${collapsed ? 'collapsed' : ''}`} style={{ '--panel-w': `${panelWidth}px` } as CSSProperties}>
@@ -550,7 +558,7 @@ export function App() {
             const up = () => { element.removeEventListener('pointermove', move); element.removeEventListener('pointerup', up); };
             element.addEventListener('pointermove', move); element.addEventListener('pointerup', up);
           }} />}
-        {!collapsed && <section className="panel" ref={panel} aria-label={PAGES.find((item) => item.id === page)?.label}>
+        {!collapsed && <section className="panel" ref={panel} aria-label={pagesFor(activeTheme).find((item) => item.id === page)?.label}>
           <button type="button" className="icon-button panel-hide" onClick={() => setCollapsed(true)} aria-label="Hide the panel" title="Hide the panel"><Icon name="panel" size={17} /></button>
           {pageContent}
         </section>}

@@ -6,7 +6,7 @@ import type { RuntimeStatus } from '../storage/diagnostics';
 import { fallbackTheme } from '../themes/defaults';
 import type { Library, Theme } from '../types';
 import type { CompanionModule } from '../puppy/types';
-import type { PreferenceStore } from '../salon/preferences';
+import { roomPreferences } from '../storage/room';
 import type { SalonModule } from '../salon/types';
 import { keepProblems, noteProblem, problemStore } from '../support/problems';
 import { VERSION } from '../version';
@@ -40,15 +40,12 @@ const loadCompanion = (): Promise<CompanionModule> => import(/* @vite-ignore */ 
 const loadSalon = (): Promise<SalonModule> => import(/* @vite-ignore */ chrome.runtime.getURL('salon.js')) as Promise<SalonModule>;
 let salonAssets: string | undefined;
 try { salonAssets = chrome.runtime.getURL('salon').replace(/\/$/, ''); } catch { salonAssets = undefined; }
-// Sound and graphics belong to this computer, so they are kept beside the theme library, not in it.
-const SALON_KEY = 'pnc.salon';
-const salonPreferences: PreferenceStore = { read: async () => (await chrome.storage.local.get(SALON_KEY))[SALON_KEY], write: (value) => { void chrome.storage.local.set({ [SALON_KEY]: value }).catch(() => {}); } };
 /** Open the studio at its report window. A tab from before an update has lost its extension, and only a refresh brings it back. */
 function report(): void {
   try { void chrome.runtime.sendMessage({ type: 'pnc.report.open' }).catch(() => {}); }
   catch { clearNotice(); clearNotice = showNotice(document, 'The extension was updated while this table was open. Refresh the page, then try again.'); }
 }
-const runtime = new Runtime({ document, fontBase, onStatus: publish, loadCompanion, loadSalon, salonAssets, salonPreferences, onReport: report, onSalon: (state, reason) => {
+const runtime = new Runtime({ document, fontBase, onStatus: publish, loadCompanion, loadSalon, salonAssets, salonPreferences: roomPreferences, onReport: report, onSalon: (state, reason) => {
   if (state === 'off') return; if (state === 'failed') noteProblem('The Salon could not open.', reason); clearNotice(); salonWarning = state === 'failed' ? salonNotice(reason ?? '') : '';
   if (salonWarning) clearNotice = showNotice(document, salonWarning);
 } });

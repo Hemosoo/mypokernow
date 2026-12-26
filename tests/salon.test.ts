@@ -1,10 +1,5 @@
 import { readFileSync } from 'node:fs';
 import { riffle } from '../src/salon/game/riffle';
-import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { SceneNote } from '../src/studio/ui';
-import { builtInThemes } from '../src/themes/defaults';
-import type { Theme } from '../src/types';
 import { bed, SOUNDS, strike } from '../src/salon/audio/foley';
 import { part, type Box, type Tag } from '../src/salon/hud/spread';
 import { castFor } from '../src/salon/game/casting';
@@ -201,7 +196,7 @@ test('rain, fire and room tone loop without a jump and sit at a matched, quiet l
 
 test('room preferences survive anything found in storage', () => {
   assert.deepEqual(clean(undefined), DEFAULTS); assert.deepEqual(clean('nonsense'), DEFAULTS);
-  assert.deepEqual(clean({ quality: 'cinema', sound: 7, ambience: Number.NaN, muted: 'yes', sway: false, show: true, extra: 1 }), { quality: 'auto', sound: 1, ambience: DEFAULTS.ambience, muted: false, sway: false, show: true });
+  assert.deepEqual(clean({ quality: 'cinema', sound: 7, ambience: Number.NaN, muted: 'yes', sway: false, show: true, extra: 1 }), { quality: 'auto', sound: 1, ambience: DEFAULTS.ambience, muted: false, sway: false, show: true, hint: true }); assert.equal(clean({ hint: false }).hint, false);
 });
 
 test('a name always gets the same face, and nobody shares one while there are faces left', () => {
@@ -236,12 +231,6 @@ test('plates side by side that sway into each other, or into a control of the pa
       const drift = Math.max(...tags.map((tag, k) => Math.hypot(tag.x - (was?.[k]![0] ?? tag.x), tag.y - (was?.[k]![1] ?? tag.y)))); if (before) at.forEach((now, k) => { const leap = Math.hypot(now.x - before![k]!.x, now.y - before![k]!.y); assert.ok(leap <= drift * 2.5 + 0.6, `a leap of ${leap.toFixed(1)} px at ${i} where the view moved ${drift.toFixed(1)}`); }); before = at.map(({ x, y }) => ({ x, y })); was = tags.map(({ x, y }) => [x, y]);
     }
   }
-});
-
-test('the studio says which choices a room of its own does not use, and says nothing on other themes', () => {
-  const words = (theme: Theme): string => renderToStaticMarkup(createElement(SceneNote, { theme, what: 'cards, chips and table' }));
-  assert.match(words(builtInThemes.find((theme) => theme.id === 'room-salon')!), /The Salon has its own cards, chips and table/);
-  for (const theme of builtInThemes) if (!theme.scene) assert.equal(words(theme), '');
 });
 
 test('cards that vanish without a fold are taken in, and only then', () => {
@@ -477,4 +466,39 @@ test('the dealer riffles twice without a jump between the rounds', () => {
     assert.ok(now.apart > -0.001 && now.tilt >= 0); before = now;
   }
   assert.ok(Math.abs(before.apart) < 0.001 && before.home > 0.999, 'and ends square');
+});
+
+import { beside } from '../src/salon/hud/hint';
+import { roomPreferences } from '../src/storage/room';
+test('what is said about your cards goes beside them, wherever there is room, and stays where it is', () => {
+  const window = { width: 1200, height: 800 }, cards = { left: 500, right: 600, top: 600, bottom: 670 }, size = { w: 200, h: 70 }, right = { left: 670, right: 900, top: 560, bottom: 640 }, left = { left: 380, right: 480, top: 620, bottom: 700 }, over = { left: 480, right: 700, top: 500, bottom: 560 };
+  assert.deepEqual(beside(cards, size, [], window), { side: 'right', x: 614, y: 600 }); assert.equal(beside(cards, size, [right], window)!.side, 'left'); assert.equal(beside(cards, size, [right, left], window)!.side, 'over');
+  assert.equal(beside(cards, size, [right, left, over], window), undefined, 'with no room it is not said at all'); assert.equal(beside(cards, size, [], window, 'left')!.side, 'left', 'it does not jump back once it has a place'); assert.equal(beside(cards, size, [left], window, 'left')!.side, 'right');
+  assert.equal(beside({ left: 900, right: 1000, top: 600, bottom: 670 }, size, [], window)!.side, 'left', 'never past the edge of the window');
+});
+
+test('a hand that has left the table is not acted out when it is shown', () => {
+  const back = [undefined, undefined], queens = [{ rank: 'Q', suit: 'spades' }, { rank: 'Q', suit: 'diamonds' }] as SeatState['hand'], mine = [{ rank: 'A', suit: 'hearts' }, { rank: 'J', suit: 'hearts' }] as SeatState['hand'];
+  const three = table([seat(1, { you: true, hand: mine }), seat(4, { hand: back }), seat(6, { folded: true })], { pot: 90 });
+  assert.deepEqual(step(three, table([seat(1, { you: true, hand: mine }), seat(4, { hand: back }), seat(6, { folded: true, hand: queens })], { pot: 90 })), [], 'folded, and shown after all');
+  const folded = table([seat(1, { you: true, folded: true, hand: mine }), seat(4, { hand: back }), seat(6, { hand: back })], { pot: 90, showing: [false, false] });
+  assert.deepEqual(step(folded, { ...folded, showing: [true, true] }), [], 'yours too');
+  // Everyone else folds: the winner's cards go as the pot is pushed, and are never laid open.
+  const last = table([seat(1, { you: true, folded: true, hand: mine }), seat(4, { hand: back }), seat(6, { folded: true })], { pot: 90 });
+  assert.deepEqual(step(last, table([seat(1, { you: true, folded: true, hand: mine }), seat(4, { hand: queens, winner: true, stack: 1090 }), seat(6, { folded: true })])), [{ type: 'award', chairs: [3], amount: 90, muck: 3 }]);
+  const yours = table([seat(1, { you: true, hand: mine }), seat(4, { folded: true }), seat(6, { folded: true })], { pot: 90 });
+  assert.deepEqual(step(yours, table([seat(1, { you: true, hand: mine, winner: true, stack: 1090 }), seat(4, { folded: true }), seat(6, { folded: true })], { showing: [false, false] })), [{ type: 'award', chairs: [0], amount: 90, muck: 0 }]);
+  const called = table([seat(1, { you: true, hand: mine }), seat(4, { hand: back }), seat(6, { folded: true })], { pot: 90 });
+  assert.deepEqual(types(step(called, table([seat(1, { you: true, hand: mine, winner: true, stack: 1090 }), seat(4, { hand: queens }), seat(6, { folded: true })]))), ['show', 'show', 'award'], 'against somebody who stayed in, hands are turned over as ever');
+});
+
+test('the room settings are one thing everywhere, and nobody is told of their own changes', async () => {
+  const kept: Record<string, unknown> = {}, ears = new Set<(changes: Record<string, { newValue?: unknown }>, area: string) => void>(), told: boolean[] = [], root = globalThis as { chrome?: unknown }, was = root.chrome;
+  const put = async (items: Record<string, unknown>): Promise<void> => { Object.assign(kept, structuredClone(items)); await Promise.resolve(); for (const ear of ears) ear(Object.fromEntries(Object.entries(items).map(([key, newValue]) => [key, { newValue }])), 'local'); };
+  root.chrome = { storage: { local: { get: async (key: string) => ({ [key]: kept[key] }), set: put }, onChanged: { addListener: (ear: never) => ears.add(ear), removeListener: (ear: never) => ears.delete(ear) } } };
+  try {
+    assert.deepEqual(await roomPreferences.read(), DEFAULTS); const stop = roomPreferences.subscribe((value) => told.push(value.muted));
+    roomPreferences.write({ ...DEFAULTS, sound: 0.2 }); roomPreferences.write({ ...DEFAULTS, sound: 0.3 }); await new Promise((resolve) => setTimeout(resolve, 5)); assert.deepEqual(told, [], 'its own changes come back to it unheard'); assert.equal((await roomPreferences.read()).sound, 0.3);
+    await put({ 'pnc.salon': { ...DEFAULTS, muted: true } }); assert.deepEqual(told, [true], 'somebody else\'s do not'); await put({ other: 1 }); assert.equal(told.length, 1); stop(); assert.equal(ears.size, 0);
+  } finally { root.chrome = was; }
 });

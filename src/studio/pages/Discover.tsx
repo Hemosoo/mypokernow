@@ -3,7 +3,8 @@ import { getPreset } from '../../animation/registry';
 import { builtInThemes } from '../../themes/defaults';
 import type { Street } from '../../types';
 import { BeforeAfter, useCompareSource } from '../BeforeAfter';
-import { MOOD_LABEL, clipUrl, moodOf, posterUrl, presetName, seconds } from '../catalog';
+import { familyOf } from '../../themes/family';
+import { MOOD_LABEL, STREETS, choicesFor, clipUrl, moodOf, posterUrl, presetName, seconds } from '../catalog';
 import type { Studio } from '../studio-types';
 import { ThemePreview } from '../ThemePreview';
 import { playable, ThemeThumb, useHoverPlay } from '../ThemeThumb';
@@ -13,6 +14,12 @@ import { Icon } from '../ui';
 const FEATURED: { id: string; street: Street }[] = [
   { id: 'flop.grand', street: 'flop' }, { id: 'reveal.showdown', street: 'river' }, { id: 'reveal.crystallization', street: 'turn' }, { id: 'deal.orbit', street: 'deal' },
 ];
+/** The effects shelf shows what the theme in use can play: the house's best, or a world's own moves. The Salon plays none. */
+function shelfFor(theme: Theme): { id: string; street: Street }[] {
+  const family = familyOf(theme); if (family === 'salon') return []; if (family === 'house') return FEATURED;
+  const own = STREETS.flatMap((street) => choicesFor(theme, street).map((preset) => ({ id: preset.id, street })));
+  return own.filter((item, index) => own.findIndex((other) => other.id === item.id) === index);
+}
 const VISITED = 'pnc.studio.visited';
 const seen = (): boolean => { try { return localStorage.getItem(VISITED) === '1'; } catch { return false; } };
 
@@ -45,6 +52,7 @@ export function Discover({ studio }: { studio: Studio }) {
   useEffect(() => { try { localStorage.setItem(VISITED, '1'); } catch { /* A convenience only. */ } }, []);
   const recent = library.settings.recent.map((id) => library.themes.find((item) => item.id === id)).filter((item): item is NonNullable<typeof item> => Boolean(item) && item!.id !== theme.id).slice(0, 3);
   const tryEffect = (id: string, street: Street) => { studio.goTo('effects'); studio.setStreet(street); window.setTimeout(() => studio.tryPreset(id, street), 0); };
+  const effects = shelfFor(theme), pet = theme.companion?.kind;
   const previewTheme = (id: string) => { studio.goTo('themes'); if (id !== theme.id) studio.previewTheme(id); };
 
   return <div className="discover">
@@ -52,9 +60,10 @@ export function Discover({ studio }: { studio: Studio }) {
       <ThemePreview theme={studio.display} detail="table" className="continue-art" />
       <div className="continue-text"><small>Continue with</small><b>{theme.name}</b></div>
       <div className="continue-actions">
-        <button type="button" className="secondary-button" onClick={() => studio.goTo('appearance')}><Icon name="brush" size={15} />Appearance</button>
-        <button type="button" className="secondary-button" onClick={() => studio.goTo('effects')}><Icon name="spark" size={15} />Effects</button>
-        {theme.companion && <button type="button" className="secondary-button" onClick={() => studio.goTo('companion')}><Icon name="paw" size={15} />Companion</button>}
+        {theme.scene ? <button type="button" className="secondary-button" onClick={() => studio.goTo('room')}><Icon name="room" size={15} />Room settings</button> : <>
+          <button type="button" className="secondary-button" onClick={() => studio.goTo('appearance')}><Icon name="brush" size={15} />Appearance</button>
+          <button type="button" className="secondary-button" onClick={() => studio.goTo('effects')}><Icon name="spark" size={15} />Effects</button></>}
+        {pet && <button type="button" className="secondary-button" onClick={() => studio.goTo('companion')}><Icon name="paw" size={15} />{pet === 'cat' ? 'Cat' : 'Puppy'}</button>}
       </div>
       {recent.length > 0 && <div className="continue-recent"><small>Recent</small>{recent.map((item) => <button type="button" key={item.id} className="chip-button" onClick={() => studio.applyTheme(item.id)} title={`Use ${item.name}`}>{item.name}</button>)}</div>}
     </section>}
@@ -66,7 +75,7 @@ export function Discover({ studio }: { studio: Studio }) {
         <p>Themes, card art, cinematic deals and a table puppy or cat, for the game you already play. Drag the line to compare the same hand with and without.</p>
         <div className="hero-actions">
           <button type="button" className="primary-button large" onClick={() => studio.goTo('themes')}>Browse themes<Icon name="chevron" size={16} /></button>
-          <button type="button" className="ghost-button large" onClick={() => studio.goTo('appearance')}>Customize {theme.name}</button>
+          <button type="button" className="ghost-button large" onClick={() => studio.goTo(theme.scene ? 'room' : 'appearance')}>{theme.scene ? `Set up ${theme.name}` : `Customize ${theme.name}`}</button>
         </div>
         <ul className="promise">
           <li><Icon name="check" size={15} />The game, cards and results never change</li>
@@ -87,7 +96,7 @@ export function Discover({ studio }: { studio: Studio }) {
     {guide && <section className="quickstart" aria-label="Getting started">
       <ol>
         <li><span>1</span><div><b>Pick a theme</b><p>Each one is a complete look: deck, felt, room and effects.</p></div></li>
-        <li><span>2</span><div><b>Make it yours</b><p>Change any card, colour or effect. Everything saves as you go.</p></div></li>
+        <li><span>2</span><div><b>Make it yours</b><p>Change its cards, colours and effects. Everything saves as you go.</p></div></li>
         <li><span>3</span><div><b>Play on PokerNow</b><p>Open a game. Switch it off any time with the PokerNow switch, top right.</p></div></li>
       </ol>
       <button type="button" className="icon-button" aria-label="Hide getting started" onClick={() => setGuide(false)}><Icon name="close" size={16} /></button>
@@ -107,18 +116,21 @@ export function Discover({ studio }: { studio: Studio }) {
       </div>
     </section>
 
-    <section className="shelf" aria-labelledby="shelf-effects">
-      <header className="shelf-head"><h2 id="shelf-effects">Cinematic effects</h2><button type="button" className="text-button" onClick={() => studio.goTo('effects')}>All effects<Icon name="chevron" size={14} /></button></header>
-      <div className="effect-row">{FEATURED.map((item) => <FeaturedEffect key={item.id} id={item.id} street={item.street} motion={studio.motionAllowed} onTry={() => tryEffect(item.id, item.street)} />)}</div>
-    </section>
+    {effects.length > 0 && <section className="shelf" aria-labelledby="shelf-effects">
+      <header className="shelf-head"><h2 id="shelf-effects">{familyOf(theme) === 'house' ? 'Cinematic effects' : `How ${theme.name} plays`}</h2><button type="button" className="text-button" onClick={() => studio.goTo('effects')}>All effects<Icon name="chevron" size={14} /></button></header>
+      <div className="effect-row">{effects.map((item) => <FeaturedEffect key={item.id} id={item.id} street={item.street} motion={studio.motionAllowed} onTry={() => tryEffect(item.id, item.street)} />)}</div>
+    </section>}
 
     <section className="companion-promo" aria-labelledby="promo-title">
       <PromoClip motion={studio.motionAllowed} />
       <div className="promo-copy">
-        <span className="eyebrow">Companion</span>
+        <span className="eyebrow">Puppy and Cat Café</span>
         <h2 id="promo-title">A puppy or a cat who deals for you</h2>
         <p>The puppy trots to the deck, paws out each card, noses the flop across the felt and fetches the turn. The cat flicks out the deal, bats a ball of yarn across the flop and pounces on the river. Both nap when someone tanks and always rest clear of cards, chips and names.</p>
-        <button type="button" className="primary-button" onClick={() => studio.goTo('companion')}><Icon name="paw" size={15} />Meet the companions</button>
+        <div className="button-row">
+          <button type="button" className="primary-button" onClick={() => previewTheme('room-puppy')}><Icon name="paw" size={15} />See Puppy</button>
+          <button type="button" className="secondary-button" onClick={() => previewTheme('room-cat')}><Icon name="paw" size={15} />See Cat Café</button>
+        </div>
       </div>
     </section>
   </div>;

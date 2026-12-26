@@ -2,6 +2,7 @@ import { ZodError } from 'zod';
 import { presets } from '../animation/registry';
 import type { Street, Theme } from '../types';
 import { signatureAnimations } from './defaults';
+import { belongs, familyOfMotif, looksOf, STREETS, type Family } from './family';
 import { importTheme } from './transfer';
 import { validateTheme } from './schema';
 
@@ -13,12 +14,14 @@ import { validateTheme } from './schema';
  * in prose or a code block, missing optional fields, or a colour in short form.
  */
 
-const STREETS: Street[] = ['deal', 'flop', 'turn', 'river'];
-const FACES = ['classic', 'modern', 'midnight', 'neon', 'sakura', 'pixel', 'holo', 'cipher', 'puppy', 'cat', 'cel', 'couture'];
-const BACKS = ['crosshatch', 'diamonds', 'solid', 'paws', 'circuit', 'petals', 'pixel', 'holo', 'glyph', 'yarn', 'burst', 'sunset', 'chrome'];
-const EMBLEMS = ['spade', 'crown', 'laurel', 'paw', 'blossom', 'bolt', 'coin', 'sigil', 'chip', 'yarn', 'none'];
-const MOTIFS = ['classic', 'puppy', 'cat', 'neon', 'sakura', 'arcade', 'rain', 'breach', 'anime', 'chrome'];
-const effectsFor = (street: Street): string => presets.filter((preset) => preset.supportedEvents.includes(street) && !preset.companion).map((preset) => preset.id).join(', ');
+/** The worlds the prompt offers. The puppy's and the cat's come with a character, so those start from a copy of their theme instead. */
+const WORLDS: Family[] = ['house', 'anime', 'rain', 'breach', 'arcade'];
+const effectsFor = (street: Street): string => presets.filter((preset) => preset.supportedEvents.includes(street) && belongs(preset.id, 'house')).map((preset) => preset.id).join(', ');
+const quoted = (list: readonly string[], join = ', '): string => list.map((item) => `"${item}"`).join(join);
+function world(family: Family): string {
+  const { motifs, faces, backs, emblems } = looksOf(family), given = faces.filter((face) => face !== 'native');
+  return `- motif ${quoted(motifs, ' or ')}: face ${quoted(given, ' or ')}; back ${quoted(backs, ' or ')}; emblem ${quoted(emblems, ' or ')}.${family === 'house' ? ' Choose freely among these.' : ' It has animations of its own: leave "animations" out.'}`;
+}
 
 /** A prompt to paste into an AI assistant, followed by what you would like. Built from the real lists, so it never drifts. */
 export function aiPrompt(): string {
@@ -29,8 +32,7 @@ Reply with ONE JSON object and nothing else. Use exactly these fields:
   "name": "Short theme name (max 80 characters)",
   "description": "One line about the look (max 140 characters)",
   "card": {
-    "face": one of ${FACES.map((x) => `"${x}"`).join(', ')},
-    "back": one of ${BACKS.map((x) => `"${x}"`).join(', ')},
+    "face": see below, "back": see below,
     "backColor": "#rrggbb", "faceColor": "#rrggbb" (the card paper), "redColor": "#rrggbb" (hearts and diamonds),
     "blackColor": "#rrggbb" (spades and clubs), "borderColor": "#rrggbb",
     "borderRadius": 0 to 14, "shadow": 0 to 1,
@@ -40,10 +42,9 @@ Reply with ONE JSON object and nothing else. Use exactly these fields:
     "feltColor": "#rrggbb", "railColor": "#rrggbb", "backgroundColor": "#rrggbb" (the room around the table),
     "trimColor": "#rrggbb" (the metal inlay, chips and accents),
     "inscription": "Up to 28 letters, numbers and simple punctuation written on the felt, or empty",
-    "emblem": one of ${EMBLEMS.map((x) => `"${x}"`).join(', ')},
-    "motif": one of ${MOTIFS.map((x) => `"${x}"`).join(', ')} (the felt pattern, chip marks and room particles)
+    "motif": see below (the felt pattern, chip marks and room particles), "emblem": see below
   },
-  "board": { "color": "#rrggbb", "highlight": "#rrggbb", "spacing": 0 to 32, "shadow": 0 to 1 },
+  "board": { "highlight": "#rrggbb" (the glow under the community cards and the light on wins) },
   "animations": {
     "deal": { "preset": one of ${effectsFor('deal')} },
     "flop": { "preset": "random" or one of ${effectsFor('flop')} },
@@ -52,11 +53,13 @@ Reply with ONE JSON object and nothing else. Use exactly these fields:
   }
 }
 
-"random" plays a different effect each hand, chosen from those that suit the motif. Prefer it unless the theme calls for one in particular.
+The motif decides what goes together. Use only the face, back and emblem listed with the motif you choose:
+${WORLDS.map(world).join('\n')}
+
+"random" plays a different effect each hand. Prefer it unless the theme calls for one in particular.
 
 Rules: every colour is a 6-digit hex code. Keep text on cards readable: the paper and the ink colours need strong contrast,
-and red and black suits must look clearly different. Pick colours that belong together. "puppy" and "cat" faces and motifs
-belong to rooms with a companion; prefer the others.
+and red and black suits must look clearly different. Pick colours that belong together.
 
 The theme I would like: `;
 }
@@ -77,6 +80,15 @@ const pick = (source: unknown, keys: string[], colours: string[] = []): Loose =>
   return out;
 };
 
+const ALL = (['house', 'anime', 'rain', 'breach', 'arcade', 'puppy', 'cat'] as const).map(looksOf);
+/** A deck, back or emblem that does not go with its motif becomes one that does. A word that is no choice at all is left for the check to name. */
+function matching(card: Loose, table: Loose): void {
+  const motif = ALL.flatMap((looks) => looks.motifs).find((item) => item === (table.motif ?? 'classic')); if (!motif) return;
+  const looks = looksOf(familyOfMotif(motif));
+  const fit = (part: Loose, key: string, list: 'faces' | 'backs' | 'emblems'): void => { const value = part[key]; if (ALL.some((each) => (each[list] as unknown[]).includes(value)) && !(looks[list] as unknown[]).includes(value)) part[key] = looks[list][0]; };
+  fit(card, 'face', 'faces'); fit(card, 'back', 'backs'); fit(table, 'emblem', 'emblems');
+}
+
 /**
  * A bare theme (as an AI writes it) made whole: identifiers and dates added,
  * optional parts filled from the house defaults, unknown fields dropped, and any
@@ -89,6 +101,7 @@ export function completeTheme(value: unknown): Theme {
   if (isObject(card.aura)) card.aura = { enabled: card.aura.enabled !== false, color: hex(card.aura.color ?? '#d4b274'), strength: card.aura.strength ?? 0.4 };
   const table = pick(value.table, ['feltColor', 'railColor', 'backgroundColor', 'trimColor', 'inscription', 'emblem', 'motif'], ['feltColor', 'railColor', 'backgroundColor', 'trimColor']);
   const board = pick(value.board, ['color', 'highlight', 'spacing', 'shadow'], ['color', 'highlight']);
+  matching(card, table);
   const house = signatureAnimations();
   const given = isObject(value.animations) ? value.animations : {};
   const animations = Object.fromEntries(STREETS.map((street) => {

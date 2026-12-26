@@ -1,15 +1,16 @@
-import { useEffect, useRef, useState, type FocusEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FocusEvent } from 'react';
 import { colourwayOf, createDefaultLibrary, isBuiltIn, isOriginal } from '../themes/defaults';
 import type { Settings, Theme } from '../types';
 import { liveTableSupported } from '../preview/LiveTable';
+import { getPreset, resolvePreset } from '../animation/registry';
 import { resolveThemeAssets } from '../storage/assets';
 import { ThemePreview } from './ThemePreview';
 
 /**
  * Theme thumbnails that behave like a video site's: a still frame of the theme on
- * a real table, its length in the corner, and on hover (or keyboard focus) the
- * recording itself fades in and plays, muted, with a progress bar along the bottom.
- * Leaving stops it and goes back to the still.
+ * a real table, its length in the corner, and on hover (or keyboard focus) it fades
+ * in and plays, muted, with a progress bar along the bottom. Leaving stops it and
+ * goes back to the still. Every theme says its length, however it is played.
  *
  * Recordings come from scripts/capture-themes.mjs: the built-in themes exactly as
  * shipped, and Classic in each colourway. A theme someone changed, or made, has no
@@ -73,10 +74,23 @@ export function useHoverPlay(enabled: boolean, delay = 350) {
 
 /** The part of the 1280 × 720 table a recording shows (scripts/capture-themes.mjs), so a live preview is framed the same. */
 const VIEW = { x: 90, y: 6, width: 1100 };
-interface Table { configure(theme: Theme, settings: Settings): void; rest(street: 'flop'): void; tour(): Promise<void> }
+interface Table { configure(theme: Theme, settings: Settings): void; rest(street: 'flop'): void; tour(again?: () => void): Promise<void> }
+
+/** What a live preview takes besides its effects, in ms: putting the table ready and turning up the cards (three on the flop), then a moment to look at them. Measured. */
+const AROUND = { flop: 670 + 900, river: 345 + 900 } as const;
+/** A theme as its live preview plays it: a street that shuffles settles on one effect, so that its length is known before it starts. */
+function rehearse(theme: Theme): { theme: Theme; length: number } {
+  const animations = { ...theme.animations }; let length = 0;
+  for (const street of ['flop', 'river'] as const) {
+    const assigned = animations[street], preset = assigned.preset === 'random' ? resolvePreset('random', street, Math.random, [], theme) : getPreset(assigned.preset); if (!preset) continue;
+    animations[street] = { preset: preset.id, parameters: assigned.preset === 'random' ? {} : assigned.parameters };
+    const { duration = preset.duration, speed = 1 } = animations[street].parameters; length += AROUND[street] + duration / speed;
+  }
+  return { theme: { ...theme, animations }, length: length / 1000 };
+}
 
 /** A theme with no recording, played by the real table in a frame that exists only while it is watched. */
-function LiveThumb({ theme, ready, onReady }: { theme: Theme; ready: boolean; onReady: () => void }) {
+function LiveThumb({ theme, ready, onReady, onAgain }: { theme: Theme; ready: boolean; onReady: () => void; onAgain: () => void }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [scale, setScale] = useState(0);
   useEffect(() => {
@@ -90,7 +104,7 @@ function LiveThumb({ theme, ready, onReady }: { theme: Theme; ready: boolean; on
       const replica = table(); if (!live || !replica) return;
       replica.configure(structuredClone(dressed), createDefaultLibrary().settings); replica.rest('flop');
       await pause(500); if (!live) return;
-      onReady(); void replica.tour();
+      onReady(); void replica.tour(() => { if (live) onAgain(); });
     })();
     return () => { live = false; window.clearTimeout(timer); };
     // The frame is made afresh for each theme (its key), so this runs once for it.
@@ -103,21 +117,28 @@ function LiveThumb({ theme, ready, onReady }: { theme: Theme; ready: boolean; on
 export function ThemeThumb({ theme, playing, motion, className = '' }: { theme: Theme; playing: boolean; motion: boolean; className?: string }) {
   const clip = motion ? themeClip(theme) : undefined;
   const poster = themePoster(theme);
-  const length = useLength(theme);
+  const recorded = useLength(theme);
   const [ready, setReady] = useState(false);
   const [time, setTime] = useState(0);
   const [failed, setFailed] = useState(false);
   const live = motion && !clip && liveTableSupported();
   const watching = Boolean((clip || live) && playing);
   useEffect(() => { if (!watching) { setReady(false); setTime(0); } }, [watching]);
-  const duration = length ?? 0;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const rehearsal = useMemo(() => (live ? rehearse(theme) : undefined), [live, theme.id, theme.updatedAt]);
+  const duration = (live ? rehearsal?.length : recorded) ?? 0;
+  // A recording tells its own time; a live table is timed from the start of each pass.
+  const since = useRef(0);
+  useEffect(() => {
+    if (!watching || !live || !ready) return; since.current = performance.now();
+    const timer = window.setInterval(() => setTime(Math.min(duration, (performance.now() - since.current) / 1000)), 200); return () => window.clearInterval(timer);
+  }, [watching, live, ready, duration]);
   return <span className={`thumb ${watching && ready ? 'playing' : ''} ${className}`}>
     {poster && !failed ? <img className="thumb-still" src={poster} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setFailed(true)} /> : <ThemePreview theme={theme} />}
-    {watching && live && <LiveThumb key={`${theme.id} ${theme.updatedAt}`} theme={theme} ready={ready} onReady={() => setReady(true)} />}
+    {watching && live && rehearsal && <LiveThumb key={`${theme.id} ${theme.updatedAt}`} theme={rehearsal.theme} ready={ready} onReady={() => setReady(true)} onAgain={() => { since.current = performance.now(); setTime(0); }} />}
     {watching && clip && <video key={clip} ref={startMuted} className={ready ? 'ready' : ''} src={clip} poster={poster} autoPlay muted loop playsInline preload="auto" aria-hidden="true"
       onPlaying={() => setReady(true)} onTimeUpdate={(event) => setTime(event.currentTarget.currentTime)} />}
-    {live && <span className="thumb-time" aria-hidden="true">Live</span>}
-    {clip && duration > 0 && <span className="thumb-time" aria-hidden="true">{clock(watching && ready ? duration - time : duration)}</span>}
-    {watching && clip && ready && duration > 0 && <span className="thumb-progress" aria-hidden="true"><i style={{ width: `${Math.min(100, (time / duration) * 100)}%` }} /></span>}
+    {(clip || live) && duration > 0 && <span className="thumb-time" aria-hidden="true">{clock(watching && ready ? duration - time : duration)}</span>}
+    {watching && ready && duration > 0 && <span className="thumb-progress" aria-hidden="true"><i style={{ width: `${Math.min(100, (time / duration) * 100)}%` }} /></span>}
   </span>;
 }

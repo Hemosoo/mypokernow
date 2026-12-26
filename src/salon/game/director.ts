@@ -93,6 +93,8 @@ export class Director {
   private readonly exposed = new Set<number>();
   /** And those about to be: put down, if you were looking at them, and turned over. */
   private readonly laying = new Set<number>();
+  /** Chairs whose cards have left the table without a fold: they won because everyone else folded. */
+  private readonly gone = new Set<number>();
   private readonly follower = new Follower();
   /** Show time until which each player's hands are busy with what they last did, and until which hands are still being turned over and read. */
   private readonly busy = new Map<number, number>();
@@ -192,9 +194,14 @@ export class Director {
     const { two } = this, w = (CARD.width * boardScale(two)) / 2, h = (CARD.height * boardScale(two)) / 2, from = boardSpot(0, 0, two), to = boardSpot(4, two ? 1 : 0, two);
     return [[from.x - w, from.z - h], [to.x + w, from.z - h], [from.x - w, to.z + h], [to.x + w, to.z + h]].map(([x, z]) => new Vector3(x, this.top, z));
   }
-  /** And of your own cards. */
+  /** The corners of the ground your own cards cover while they lie face down in front of you; none while they are anywhere else. */
+  heroGround(): Vector3[] {
+    const cards = this.hero(), wide = CARD.width / 2, high = CARD.height / 2; if (!cards.length || this.showing || cards.some((card) => !card.mesh.visible || card.mesh.position.y > this.top + 0.02)) return [];
+    return cards.flatMap((_, index) => { const { x, z, turn } = this.holeAt(0, index, cards.length), c = Math.cos(turn), s = Math.sin(turn); return [[-wide, -high], [wide, -high], [wide, high], [-wide, high]].map(([dx, dz]) => new Vector3(x + dx! * c + dz! * s, this.top, z - dx! * s + dz! * c)); });
+  }
   /** The corners of the mat a hand of this size lies on once it is open. */
   shownGround(chair: number, count: number): Vector3[] { const { x, z, wide, high } = shownArea(this.seat(chair), chair, count, CARD), side = wide / 2 + MAT.margin, far = high / 2 + MAT.margin; return [[-side, -far], [side, -far], [-side, far + MAT.strip], [side, far + MAT.strip]].map(([dx, dz]) => new Vector3(x + dx!, this.top, z + dz!)); }
+  /** And of your own cards. */
   handArea(): Vector3[] { const at = reach(this.seat(0), cardsOf(0)); return this.last?.view.spectator ? [] : [[-0.1, -0.07], [0.14, -0.07], [-0.1, 0.07], [0.14, 0.07]].map(([x, z]) => new Vector3(at.x + x!, this.top, at.z + z!)); }
 
   /** Points the page's own labels can be pinned to. */
@@ -206,21 +213,26 @@ export class Director {
   /* ---- the table exactly as it is, at once ---- */
   layout(): void {
     const view = this.last?.view;
-    this.show.cut(); this.due = undefined; for (const card of this.everyCard()) card.remove(); this.holes.clear(); this.board = []; this.second.clear(); this.loose.clear(); this.uncovering.clear(); this.chips.clear(); this.amounts.clear(); this.turnOver(); this.occupied = this.staking = this.reading = 0; this.busy.clear(); if (this.last) this.expose(this.last);
+    this.show.cut(); this.due = undefined; for (const card of this.everyCard()) card.remove(); this.holes.clear(); this.board = []; this.second.clear(); this.loose.clear(); this.uncovering.clear(); this.chips.clear(); this.amounts.clear(); this.turnOver(); this.occupied = this.staking = this.reading = 0; this.busy.clear(); if (this.last) { this.vacate(this.last); this.expose(this.last); }
     if (!view) return; this.two = view.second.size > 0; this.threw = Boolean(view.sitters.get(0)?.you && view.sitters.get(0)!.folded);
     for (const sitter of view.sitters.values()) { this.dealAtOnce(sitter); this.stand(`stack:${sitter.chair}`, sitter.stack, sitter.chair); this.stand(`bet:${sitter.chair}`, sitter.bet, sitter.chair); }
     const lay = (identity: CardIdentity | undefined, index: number, row: number): Card => { const card = new Card(this.stock, this.cloth), at = boardSpot(index, row, this.two); card.open(); card.show(identity); card.turned = true; card.size(boardScale(this.two)); card.place(lying(at.x, at.z, 0, 1, this.top)); return card; };
     this.board = view.board.map((identity, index) => lay(identity, index, 0)); for (const [column, identity] of view.second) this.second.set(column, lay(identity, column, 1));
     this.stand('pot', view.pot); this.placePuck(view.button);
   }
-  private turnOver(): void { this.hand++; this.settled = undefined; this.staked.clear(); this.won.clear(); this.exposed.clear(); this.laying.clear(); }
+  private turnOver(): void { this.hand++; this.settled = undefined; this.staked.clear(); this.won.clear(); this.exposed.clear(); this.laying.clear(); this.gone.clear(); }
   /** Coming back to a table where hands are already open: yours is too, if it is still in and the others' are. */
   private expose({ state, view }: { state: TableState; view: View }): void {
-    const you = view.spectator ? undefined : view.sitters.get(0); if (!you) return; const open = !you.folded && you.hand.length > 0 && [...view.sitters.values()].some((sitter) => !sitter.you && !sitter.folded && sitter.hand.some(Boolean)) && (you.winner || ![...view.sitters.values()].some((sitter) => sitter.winner) || !state.showing);
+    const you = view.spectator ? undefined : view.sitters.get(0); if (!you || you.folded || this.gone.has(0)) return; const open = you.hand.length > 0 && [...view.sitters.values()].some((sitter) => !sitter.you && !sitter.folded && sitter.hand.some(Boolean)) && (you.winner || ![...view.sitters.values()].some((sitter) => sitter.winner) || !state.showing);
     you.hand.forEach((_, index) => { if (open || state.showing?.[index]) this.exposed.add(index); });
   }
-  /** How many cards should be lying in front of somebody. */
-  private holding(sitter: Sitter): number { return sitter.folded && (sitter.you ? this.threw && !this.exposed.size : !sitter.hand.some(Boolean)) ? 0 : sitter.hand.length; }
+  /** Coming back when somebody has just won because everyone else folded: their cards have gone by now, unless they lie open. */
+  private vacate({ state, view }: { state: TableState; view: View }): void {
+    const sitters = [...view.sitters.values()], winners = sitters.filter((sitter) => sitter.winner), [one] = winners; if (!one || winners.length > 1 || !sitters.every((sitter) => sitter === one || sitter.folded || !sitter.hand.length)) return;
+    if (one.you ? state.showing && !state.showing.every(Boolean) : !one.hand.some(Boolean)) this.gone.add(one.chair);
+  }
+  /** How many cards should be lying in front of somebody. None once they have folded, even if they show them after all. */
+  private holding(sitter: Sitter): number { return this.gone.has(sitter.chair) || (sitter.folded && (!sitter.you || this.threw)) ? 0 : sitter.hand.length; }
   private dealAtOnce(sitter: Sitter): void {
     if (!this.holding(sitter)) return;
     const open = sitter.hand.map((identity, index) => (sitter.you ? this.exposed.has(index) : Boolean(identity))), shown = open.some(Boolean);
@@ -255,8 +267,8 @@ export class Director {
       case 'deal': if (this.settled) this.turnOver(); return this.dealer(delay, (at) => this.deal(event.chairs, event.each, view, at));
       case 'board': return this.dealer(delay, (at) => this.street(Array.from({ length: event.to - event.from }, (_, index) => event.from + index), 0, view, at), true);
       case 'second': return this.dealer(delay, (at) => this.street(event.columns, 1, view, at), true);
-      case 'show': return this.showdown(event.chair, event.cards, view, delay);
-      case 'award': return this.dealer(delay, (at) => this.award(event.chairs, event.amount, view, at), true);
+      case 'show': return this.gone.has(event.chair) ? delay : this.showdown(event.chair, event.cards, view, delay);
+      case 'award': return this.dealer(delay, (at) => { const done = this.award(event.chairs, event.amount, view, at); if (event.muck !== undefined) this.giveUp(event.muck, at); return done; }, true);
       case 'clear': return this.dealer(delay, (at) => this.clear(at), true);
       case 'all-in': cast?.allIn?.(event.chair, delay); return delay;
       case 'turn': return delay;
@@ -434,6 +446,8 @@ export class Director {
     this.show.at(delay + 0.2, () => this.pay());
     return delay + (chairs.length > 1 ? 3.7 : 2.4);
   }
+  /** Nobody is left to show anything to: the winner's cards go while the pot is on its way, so that the next hand need not wait for them. */
+  private giveUp(chair: number, delay: number): void { const { hand } = this, at = this.free(chair, delay); this.gone.add(chair); this.hold(chair, at, 0.9); this.show.at(at, () => { if (this.hand === hand) this.fold(chair); }); }
   private pay(): void {
     const { due } = this, view = this.last?.view; this.due = undefined; if (!due || !view) return;
     const { chairs, before } = due, first = this.settled, late = Boolean(first);
@@ -541,9 +555,15 @@ export class Director {
     this.show.at(at + SHOW.grab + SHOW.turn * 0.75, () => this.hooks.cue?.('flip', this.seat(chair).x, this.seat(chair).z)); return at + SHOW.stagger;
   }
   /** Whether everybody at the table has seen this player's cards. */
-  opened(chair: number): boolean { const cards = this.holes.get(chair), hand = this.last?.view.sitters.get(chair)?.hand; return !cards?.length || cards.every((card, index) => card.turned || !hand?.[index]) || this.show.idle; }
+  opened(chair: number): boolean { const cards = this.holes.get(chair), sitter = this.last?.view.sitters.get(chair), hand = sitter?.hand; return !cards?.length || Boolean(sitter?.folded) || this.gone.has(chair) || cards.every((card, index) => card.turned || !hand?.[index]) || this.show.idle; }
   /** Whether the cards in the middle are the ones the page is already talking about. */
-  told(): boolean { const view = this.last?.view; return !view || this.show.idle || (this.boardCards().length === view.board.length + view.second.size && this.boardCards().every((card) => card.turned) && [...this.holes.keys()].every((chair) => chair === 0 || !view.sitters.get(chair)?.hand.some(Boolean) || this.opened(chair))); }
+  told(): boolean { const view = this.last?.view; return !view || this.show.idle || (this.boardCards().length === view.board.length + view.second.size && this.boardCards().every((card) => card.turned) && [...this.holes.keys()].every((chair) => (chair === 0 && !view.spectator) || !view.sitters.get(chair)?.hand.some(Boolean) || this.opened(chair))); }
+  /** And whether every hand that is shown has been turned over by now, yours too: until then nobody can know who has won. */
+  revealed(): boolean { return this.show.idle || (this.told() && !this.laying.size && !this.uncovering.size); }
+  /** Whether this player's cards are no longer on the table, though the hand is not over: whatever the page still shows of them belongs to their plate. */
+  left(chair: number): boolean { return this.gone.has(chair) || Boolean(this.last?.view.sitters.get(chair)?.folded); }
+  /** Whether you have shown everyone a hand of yours that has left the table. */
+  shared(): boolean { return Boolean(this.last?.view.sitters.get(0)?.you && this.left(0) && this.last.state.showing?.some(Boolean)); }
 
   private toss(card: Card, delay: number, to: Point, length: number): void {
     const start = card.mesh.position.clone(), turned = card.mesh.quaternion.clone(), n = this.seed++, target = { position: new Vector3(), rotation: card.mesh.quaternion.clone() }, large = card.scale;
@@ -619,7 +639,7 @@ export class Director {
 
   /** Hands that lie open lie on a mat of their own; and once everybody has seen what there is to see, the five cards that win are picked out. */
   private present(dt: number): void {
-    const view = this.last?.view; if (!view) return; const told = this.told();
+    const view = this.last?.view; if (!view) return; const told = this.revealed();
     for (let chair = 0; chair < CHAIRS; chair++) {
       const cards = this.holes.get(chair), sitter = view.sitters.get(chair), open = sitter && cards?.length && this.open(chair);
       this.mats.lay(chair, open ? { ...shownArea(this.seat(chair), chair, cards.length, CARD), name: sitter.you ? 'YOU' : sitter.name } : undefined);

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { builtInThemes, catTheme, createDefaultLibrary, puppyTheme } from '../src/themes/defaults';
-import { counterpart, presetSpecies } from '../src/animation/presets/puppy';
+import { presetSpecies } from '../src/animation/presets/puppy';
 import { validateLibrary, validateTheme } from '../src/themes/schema';
 import { choreograph, planFor, planForEvent, type PlanKind } from '../src/puppy/plan';
 import type { Companion, CompanionModule, StageDirector } from '../src/puppy/types';
@@ -50,9 +50,8 @@ test('Cat Café is a valid built-in theme with the cat, a cat deck, yarn table a
   assert.deepEqual(theme.companion, { kind: 'cat', animations: true, intensity: 'normal', scale: 'medium', collar: 'sapphire', catCoat: 'grey', eyes: 'amber' });
   assert.equal(theme.card.face, 'cat'); assert.equal(theme.card.back, 'yarn'); assert.equal(theme.table.motif, 'cat'); assert.equal(theme.table.emblem, 'yarn');
   assert.deepEqual(Object.values(theme.animations).map((a) => a.preset), ['deal.cat', 'flop.cat', 'turn.cat', 'river.cat']);
-  for (const id of ['deal.cat', 'flop.cat', 'turn.cat', 'river.cat']) { assert.equal(presetSpecies(id), 'cat'); assert.equal(counterpart(id, 'puppy'), id.replace('.cat', '.puppy')); }
+  for (const id of ['deal.cat', 'flop.cat', 'turn.cat', 'river.cat']) { assert.equal(presetSpecies(id), 'cat'); }
   assert.equal(presetSpecies('flop.grand'), undefined);
-  assert.equal(counterpart('flop.grand', 'cat'), 'flop.grand', 'house effects are never swapped');
 });
 
 test('library v4 adds the Puppy room once, keeps the owner\'s themes and choice, and respects a later deletion', () => {
@@ -61,7 +60,7 @@ test('library v4 adds the Puppy room once, keeps the owner\'s themes and choice,
   v3.themes = v3.themes.filter((theme) => theme.id !== 'room-puppy');
   v3.settings.activeThemeId = 'room-neon';
   const upgraded = validateLibrary(v3);
-  assert.equal(upgraded.version, 13);
+  assert.equal(upgraded.version, 14);
   assert.equal(upgraded.themes.filter((theme) => theme.id === 'room-puppy').length, 1);
   assert.equal(upgraded.settings.activeThemeId, 'room-neon', 'the active theme is not switched');
   // A theme missing `motif` (saved before this release) reads as classic.

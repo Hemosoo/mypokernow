@@ -60,7 +60,7 @@ export function CommandMenu({ commands, onClose }: { commands: Command[]; onClos
           }} />
         <Kbd>Esc</Kbd></div>
       <ul ref={list} id="menu-results" role="listbox" aria-label="Results">
-        {!results.length && <li className="menu-empty">Nothing matches “{query}”. Try “puppy”, “rouge” or “motion”.</li>}
+        {!results.length && <li className="menu-empty">Nothing matches “{query}”. Try “flop”, “theme” or “motion”.</li>}
         {results.map((command, index) => {
           const heading = command.group !== group ? (group = command.group) : '';
           return [heading && <li key={`h-${heading}`} className="menu-group" role="presentation">{heading}</li>,

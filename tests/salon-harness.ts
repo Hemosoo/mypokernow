@@ -142,4 +142,28 @@ async function heads(two: boolean): Promise<{ covered: number; looked: number }>
   return { covered, looked };
 }
 
-page.__roomChecks = { deck, folds, chips, plates, away, heads };
+/** When it shows who has won, where cards go that nobody has to see, and what is said beside your own. */
+async function results(): Promise<Record<string, unknown>> {
+  calm(); hands(); const { director } = room(), state = scene(), you: Any = state.seats.find((seat: Any) => seat.you), others: Any[] = state.seats.filter((seat: Any) => !seat.you), foe = others[3], seen: Record<string, unknown> = {};
+  const el = (seat: Any): HTMLElement => document.querySelector(`.table-player-${seat.position}`)!, value = (seat: Any, name: string): string => getComputedStyle(el(seat)).getPropertyValue(name), chairOf = (seat: Any): number => [...director.view.sitters.values()].find((sitter: Any) => sitter.position === seat.position)!.chair, cards = (seat: Any): Any[] => director.holes.get(chairOf(seat)) ?? [], acted = (): string[] => replica().salon().acted, hint = (): Any => replica().salon().hint;
+  const lit = (seat: Any): boolean => value(seat, '--pnc-won') === '1' && !/, 0\)/.test(getComputedStyle(el(seat).querySelector('.table-player-infos-ctn')!).boxShadow.split('px')[0]!), figure = (seat: Any): number => Number(getComputedStyle(el(seat).querySelector('.table-player-stack-prize') ?? document.body).maxWidth.replace('px', ''));
+  const board = (...all: string[]): void => { state.board = all.map(up); };
+  await tell(() => { state.pot = 160; board('Ts', '5c', 'Kc', '9d', '2s'); }); await run(7);
+  // Beside your cards it says how to look at them, clear of everything else, and not while you do.
+  const box = hint(), over = room().plates.occupied.filter((one: Any) => box.x < one.right && box.x + box.w > one.left && box.y < one.bottom && box.y + box.h > one.top).length; room().take(); await run(1); const held = hint().shown; room().letGo(1000); await run(2.5); seen.hint = { shown: box.shown, over, held, after: hint().shown };
+  // You win against somebody who has to show as well, all in the same instant.
+  others.forEach((seat) => { if (seat !== foe) Object.assign(seat, { folded: true, cards: [] }); }); await tell(); await run(5);
+  Object.assign(foe, { cards: [up('Qs'), up('Jd')], handMessage: 'King High' }); Object.assign(you, { winner: true, gained: 160, stack: you.stack + 160 }); Object.assign(state, { pot: 0, potGone: true }); replica().scenario.render(); replica().step(1 / 60, 1, false); const instant = lit(you) || figure(you) > 0; await sleep(90);
+  let early = false, late = 0, known = 0; await run(6, () => { const open = [you, foe].every((seat) => cards(seat).length === 2 && cards(seat).every((card) => card.turned)); if (value(you, '--pnc-won') === '1' && !open) early = true; if (open) { known++; if (value(you, '--pnc-won') !== '1') late++; } }); await sleep(500); seen.showdown = { instant, early, soon: known > 30 && late < 20, lit: lit(you), figure: figure(you) > 0 };
+  // Somebody shows what they folded: beside their name, not on the table.
+  const before = acted().length; await tell(() => { others[1].cards = [up('9h'), {}]; }); replica().step(1 / 60, 1, false); const moving = document.getAnimations().filter((one: Any) => /^pnc-late/.test(one.animationName) && el(others[1]).contains(one.effect.target)).length; await run(2); await sleep(400);
+  seen.after = { acted: acted().slice(before), cards: cards(others[1]).length, moving: moving > 3, seen: getComputedStyle(el(others[1]).querySelector('.table-player-cards')!).opacity };
+  // Everybody folds to somebody: their cards go while the pot comes. What they show then is beside their name too.
+  await tell(() => { replica().scenario.clear(); hands(); Object.assign(state, { board: ['Ts', '5c', 'Kc'].map(up), pot: 200, potGone: false }); for (const seat of state.seats) Object.assign(seat, { winner: false, gained: undefined, folded: false, handMessage: undefined }); }); await run(12);
+  await tell(() => { for (const seat of state.seats) if (seat !== foe) Object.assign(seat, { folded: true, cards: seat.you ? seat.cards : [] }); }); await run(6); const from = acted().length;
+  await tell(() => { Object.assign(foe, { winner: true, gained: 200, stack: foe.stack + 200 }); Object.assign(state, { pot: 0, potGone: true }); }); let gone = Infinity, paid = Infinity; const stack = replica().salon().piles[`stack:${chairOf(foe)}`]; await run(5, (frame) => { if (!cards(foe).length) gone = Math.min(gone, frame / 30); if (replica().salon().piles[`stack:${chairOf(foe)}`] > stack) paid = Math.min(paid, frame / 30); }); const went = acted().slice(from).map((what) => what.split(' ')[0]);
+  await tell(() => { foe.cards = [up('Qs'), up('Qd')]; }); await run(2); await sleep(400); seen.alone = { went, first: gone < paid, soon: gone < 1, shows: acted().slice(from).filter((what) => what.startsWith('show')).length, cards: cards(foe).length, seen: getComputedStyle(el(foe).querySelector('.table-player-cards')!).opacity };
+  return seen;
+}
+
+page.__roomChecks = { deck, folds, chips, plates, away, heads, results };

@@ -2,7 +2,8 @@ import { z } from 'zod';
 import type { Library, Street, Theme } from '../types';
 import { getPreset } from '../animation/registry';
 import { SHOWPIECE_UPGRADES } from '../animation/presets/showpiece';
-import { BUILT_IN_TIMESTAMP, builtInTheme, builtInThemes, CLASSIC_COLOURWAYS, DEFAULT_THEME_ID, defaultEffects, fallbackTheme, FIXED_UNTIL_V13, freshen, inHouseOrder, LEGACY_BUILT_IN, RETIRED_ROOMS, ROOMS_SINCE_V10, ROOMS_SINCE_V11, ROOMS_SINCE_V4, ROOMS_SINCE_V5, ROOMS_SINCE_V6, ROOMS_SINCE_V8, wornColourway } from './defaults';
+import { comeHome, settle } from './family';
+import { BUILT_IN_TIMESTAMP, builtInTheme, builtInThemes, CLASSIC_COLOURWAYS, DEFAULT_THEME_ID, defaultEffects, fallbackTheme, FIXED_UNTIL_V13, freshen, inHouseOrder, isBuiltIn, LEGACY_BUILT_IN, RETIRED_ROOMS, ROOMS_SINCE_V10, ROOMS_SINCE_V11, ROOMS_SINCE_V4, ROOMS_SINCE_V5, ROOMS_SINCE_V6, ROOMS_SINCE_V8, wornColourway } from './defaults';
 
 const hex = z.string().regex(/^#[0-9a-f]{6}$/i, 'Use a 6-digit colour code such as #1a7f4b');
 const asset = z.string().regex(/^asset:[a-zA-Z0-9-]{1,80}$/).optional();
@@ -44,7 +45,7 @@ export const themeSchema = z.object({
 const effectsSchema = z.object({ chips: z.boolean(), celebrations: z.boolean(), moments: z.boolean(), ambience: z.boolean(),
   winSize: z.enum(['quiet', 'balanced', 'loud']).default('balanced'), othersWins: z.boolean().default(true) }).strict();
 export const librarySchema = z.object({
-  version: z.literal(13),
+  version: z.literal(14),
   settings: z.object({ enabled: z.boolean(), reducedMotion: z.boolean(), speed: finite(0.25, 3), activeThemeId: z.string().min(1).max(100), effects: effectsSchema,
     favorites: z.array(z.string().regex(/^[a-z0-9.-]{1,80}$/)).max(64).default([]),
     recent: z.array(z.string().regex(/^[a-zA-Z0-9-]{1,100}$/)).max(12).default([]),
@@ -73,8 +74,9 @@ export function migrateTheme(value: unknown): unknown {
   return theme;
 }
 
+/** Checks a theme, then sees to it that it plays only what belongs to it (src/themes/family.ts). */
 export function validateTheme(value: unknown): Theme {
-  const theme = themeSchema.parse(migrateTheme(value));
+  const theme: Theme = themeSchema.parse(migrateTheme(value));
   for (const street of ['deal', 'flop', 'turn', 'river'] as Street[]) {
     const assigned = theme.animations[street];
     if (assigned.preset === 'random') {
@@ -88,7 +90,7 @@ export function validateTheme(value: unknown): Theme {
       if (!schema || parameter < schema.min || parameter > schema.max) throw new Error(`Invalid ${preset.name} parameter: ${key}`);
     }
   }
-  return theme;
+  return settle(theme);
 }
 
 /**
@@ -259,6 +261,16 @@ function surprise(theme: unknown): unknown {
   return { ...theme, animations };
 }
 
+/**
+ * Version 14: every theme keeps to its own world. A built-in room wearing a deck, pattern or companion
+ * from another gets its own back; its owner's colours, words and pictures stay. Themes they made keep
+ * their look, and only an effect from another world goes. Anything unreadable is left for the check after.
+ */
+function sendHome(value: unknown): unknown {
+  const read = themeSchema.safeParse(migrateTheme(value)); if (!read.success) return value;
+  const theme: Theme = read.data; return isBuiltIn(theme.id) ? comeHome(theme) : settle(theme);
+}
+
 export function migrateLibrary(value: unknown): unknown {
   let library = migrateLibraryV1(value);
   if (isObject(library) && library.version === 2 && Array.isArray(library.themes)) library = { ...library, version: 3, themes: library.themes.map(upgradeAssignments) };
@@ -272,6 +284,7 @@ export function migrateLibrary(value: unknown): unknown {
   if (isObject(library) && library.version === 10 && Array.isArray(library.themes)) library = addNewRooms(library, ROOMS_SINCE_V11, 11);
   if (isObject(library) && library.version === 11 && Array.isArray(library.themes)) library = raiseSalon(library);
   if (isObject(library) && library.version === 12 && Array.isArray(library.themes)) library = { ...library, version: 13, themes: library.themes.map(surprise) };
+  if (isObject(library) && library.version === 13 && Array.isArray(library.themes)) library = { ...library, version: 14, themes: library.themes.map(sendHome) };
   return library;
 }
 

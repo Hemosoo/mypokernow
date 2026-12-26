@@ -57,10 +57,10 @@ function yarnBall(context: AnimationContext, plan: Choreography): TimelineTrack[
   })];
 }
 
-function puppyPreset(id: string, name: string, kind: PlanKind, events: AnimationPreset['supportedEvents'], duration: number, description: string, species: CompanionKind = 'puppy'): AnimationPreset {
+function puppyPreset(id: string, name: string, kind: PlanKind, events: AnimationPreset['supportedEvents'], duration: number, description: string): AnimationPreset {
   return {
     id, name, category: events[0] === 'deal' ? 'deal' : events[0] === 'flop' ? 'flop' : 'reveal', supportedEvents: events, duration, reducedMotion: 'immediate', companion: true,
-    description: `${description} In other rooms the ${species} drops in just for this, then ${species === 'cat' ? 'slinks' : 'trots'} off.`, parameters: puppyParameters(duration),
+    description, parameters: puppyParameters(duration),
     build(context) {
       const plan = planFor(context.event, kind);
       if (!plan) return [];
@@ -81,16 +81,14 @@ function puppyPreset(id: string, name: string, kind: PlanKind, events: Animation
 export const isCompanionPreset = (id: string | undefined): boolean => Boolean(id && /^(deal|flop|turn|river)\.(puppy|cat)$/.test(id));
 /** Which character performs a companion preset. */
 export const presetSpecies = (id: string | undefined): CompanionKind | undefined => !id || !isCompanionPreset(id) ? undefined : id.endsWith('.cat') ? 'cat' : 'puppy';
-/** The same street's move for the other character, so a room can switch companion. */
-export const counterpart = (id: string, kind: CompanionKind): string => isCompanionPreset(id) ? id.replace(/\.(puppy|cat)$/, `.${kind}`) : id;
 
 export const puppyPresets: AnimationPreset[] = [
   puppyPreset('deal.puppy', 'Puppy Deal', 'deal', ['deal'], 2800, 'The puppy trots to the deck and paws each card out to its player.'),
   puppyPreset('flop.puppy', 'Puppy Flop', 'flop', ['flop'], 3000, 'The puppy noses the flop onto the felt, paws the cards apart and watches them turn.'),
   puppyPreset('turn.puppy', 'Puppy Fetch', 'mouth', ['turn', 'river'], 2600, 'The puppy carries the card over in its mouth and drops it into place.'),
   puppyPreset('river.puppy', 'Puppy Paw', 'paw', ['turn', 'river'], 2600, 'The puppy slides the card along the felt with a paw, flicks it over and celebrates.'),
-  puppyPreset('deal.cat', 'Cat Deal', 'cat-deal', ['deal'], 2800, 'The cat sits up by the deck and flicks each card out to its player with a paw.', 'cat'),
-  puppyPreset('flop.cat', 'Yarn Ball Flop', 'cat-flop', ['flop'], 3300, 'The cat paws the flop out face down, then bats a ball of yarn along the row: each card flips as the ball rolls over it.', 'cat'),
-  puppyPreset('turn.cat', 'Cat Push', 'cat-push', ['turn', 'river'], 2800, 'The cat slowly pushes the card into place with one paw, staring at you, then flicks it over.', 'cat'),
-  puppyPreset('river.cat', 'Pounce', 'cat-pounce', ['turn', 'river'], 2900, 'The cat slides the card in, crouches, wiggles and pounces; the card flips under its paws.', 'cat'),
+  puppyPreset('deal.cat', 'Cat Deal', 'cat-deal', ['deal'], 2800, 'The cat sits up by the deck and flicks each card out to its player with a paw.'),
+  puppyPreset('flop.cat', 'Yarn Ball Flop', 'cat-flop', ['flop'], 3300, 'The cat paws the flop out face down, then bats a ball of yarn along the row: each card flips as the ball rolls over it.'),
+  puppyPreset('turn.cat', 'Cat Push', 'cat-push', ['turn', 'river'], 2800, 'The cat slowly pushes the card into place with one paw, staring at you, then flicks it over.'),
+  puppyPreset('river.cat', 'Pounce', 'cat-pounce', ['turn', 'river'], 2900, 'The cat slides the card in, crouches, wiggles and pounces; the card flips under its paws.'),
 ];

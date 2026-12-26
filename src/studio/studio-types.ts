@@ -2,9 +2,9 @@ import type { RuntimeInspection } from '../storage/diagnostics';
 import type { ReportKind } from '../support/report';
 import type { CompanionAction, Library, Street, Theme } from '../types';
 
-/** The studio's destinations. Settings sits apart from the creative ones. */
-export type Page = 'discover' | 'themes' | 'appearance' | 'effects' | 'companion' | 'settings';
-export type AppearanceTab = 'cards' | 'table' | 'room' | 'board';
+/** The studio's destinations. Which of them there are depends on the theme in use (pagesFor in shell.tsx). */
+export type Page = 'discover' | 'themes' | 'appearance' | 'effects' | 'companion' | 'room' | 'settings';
+export type AppearanceTab = 'cards' | 'table' | 'room';
 
 /** What is on the stage right now, for the player bar and the effect list. */
 export interface NowPlaying {
@@ -54,8 +54,9 @@ export interface Studio {
   /** Play one step of the win celebration on the stage. */
   playWin: (step: 1 | 2 | 3 | 4 | 5) => void;
   toggleFavorite: (id: string) => void;
-  setParameter: (key: string, value: number) => void;
-  resetParameters: () => void;
+  /** Tune the effect on a street, or put it back to how it comes. */
+  setParameter: (key: string, value: number, street: Street) => void;
+  resetParameters: (street: Street) => void;
 
   applyTheme: (id: string) => void;
   /** Dress Classic in a colourway and put it in use. */
