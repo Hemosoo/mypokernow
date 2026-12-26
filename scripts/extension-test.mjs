@@ -148,6 +148,7 @@ try {
   assert.equal(await hint(true), true, 'the hint is beside your cards'); await studio.bringToFront();
   await studio.click('.report-dialog [aria-label="Close"]'); const start = studio.locator('.welcome-choice', { hasText: 'Customize everything' }); if (await start.count()) await start.click();
   assert.deepEqual(await studio.locator('.rail-main .rail-item').allInnerTexts(), ['Discover', 'Themes', 'Room']); await studio.click('.rail-item:has-text("Room")');
+  // The very first thing the page shows is what is saved, never the defaults for a moment.
   assert.equal(await studio.getAttribute('.room-page [aria-label="Sound"]', 'aria-checked'), 'false', 'muted at the table, so muted here');
   await studio.click('.room-page [aria-label="Hold to see your cards hint"]'); await studio.close();
   assert.equal(await hint(false), false, 'put away from the studio, it leaves the table'); assert.equal((await saved())?.hint, false); assert.equal((await saved())?.quality, 'medium', 'and nothing else changed');

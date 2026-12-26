@@ -14,16 +14,18 @@ const CONTROLS: [string, string][] = [
  * table, kept in the same place. A change made in either shows in the other, and in the preview, at once.
  */
 export function RoomPage({ studio }: { studio: Studio }) {
-  const [prefs, setPrefs] = useState<Preferences>(DEFAULTS);
-  const [known, setKnown] = useState(false);
+  // Nothing to change until the settings there are have been read: a change made to the defaults instead would be saved over them.
+  const [prefs, setPrefs] = useState<Preferences>();
   useEffect(() => {
-    let here = true; void roomPreferences.read().then((value) => { if (here) { setPrefs(value); setKnown(true); } });
+    let here = true; void roomPreferences.read().then((value) => { if (here) setPrefs(value); });
     const stop = roomPreferences.subscribe((value) => { if (here) setPrefs(value); }); return () => { here = false; stop(); };
   }, []);
+  const head = <header className="page-head"><h2>Room</h2><p>{studio.theme.name} is a real 3D room with its own cards, chips and dealer. This is what you can change about it, here or from the menu at the table.</p></header>;
+  if (!prefs) return <div className="page room-page" aria-busy="true">{head}</div>;
   const set = (change: Partial<Preferences>): void => { const next = { ...prefs, ...change }; setPrefs(next); roomPreferences.write(next); };
   const changed = (Object.keys(DEFAULTS) as (keyof Preferences)[]).some((key) => prefs[key] !== DEFAULTS[key]);
-  return <div className="page room-page" aria-busy={!known}>
-    <header className="page-head"><h2>Room</h2><p>{studio.theme.name} is a real 3D room with its own cards, chips and dealer. This is what you can change about it, here or from the menu at the table.</p></header>
+  return <div className="page room-page">
+    {head}
 
     <Section title="Sound">
       <Setting title="Sound"><Toggle label="Sound" checked={!prefs.muted} onChange={(on) => set({ muted: !on })} /></Setting>
