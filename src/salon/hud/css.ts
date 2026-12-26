@@ -6,6 +6,8 @@
 export const SCENE_ATTRIBUTE = 'data-pnc-scene';
 /** Repeated on purpose: these rules must outrank the skin's own, which stays on for the controls. */
 export const ROOT = `html[${SCENE_ATTRIBUTE}="salon"]${`[${SCENE_ATTRIBUTE}]`.repeat(4)}`;
+/** The row of small signals under a plate: how much smaller than on the flat table, and how far it reaches up over the plate's edge, in rem. */
+export const BADGE = { scale: 0.78, lap: 0.16 } as const;
 const PUT_AWAY = 'clip-path:inset(50%) !important;pointer-events:none !important;animation:none !important';
 
 export const hudCss = (): string => `
@@ -22,7 +24,7 @@ ${ROOT} .seats{pointer-events:none}
 ${ROOT}[data-pnc-salon-hover],${ROOT}[data-pnc-salon-hover] body{cursor:pointer}
 
 /* Name plates: small, quiet, and pinned to the people. */
-${ROOT} .table .table-player{left:0 !important;top:0 !important;right:auto !important;bottom:auto !important;width:8px !important;height:8px !important;margin:0 !important;transition:none !important;border:0 !important;background:none !important;outline:0 !important;box-shadow:none !important;pointer-events:none;will-change:transform;filter:none}
+${ROOT} .table .table-player{left:0 !important;top:0 !important;right:auto !important;bottom:auto !important;width:8px !important;height:8px !important;margin:0 !important;transition:none !important;border:0 !important;background:none !important;outline:0 !important;box-shadow:none !important;pointer-events:none;will-change:transform;filter:none;opacity:var(--pnc-seen,1) !important}
 ${ROOT} .table .table-player::before,${ROOT} .table .table-player::after{display:none !important}
 ${ROOT} .table .table-player .table-player-infos-ctn{position:absolute;left:4px;bottom:0;top:auto;width:max-content !important;height:auto !important;min-width:3.4rem;max-width:calc(9rem + var(--pnc-emoji,0)*1.16rem);translate:-50% 0;padding:.2rem .5rem .24rem calc(.5rem + var(--pnc-emoji,0)*1.16rem);border-radius:.42rem;overflow:visible;pointer-events:auto;cursor:pointer;outline:0 !important;
 background:linear-gradient(180deg,rgba(20,13,10,.62),rgba(10,7,6,.74)) !important;box-shadow:inset 0 0 0 .03rem rgba(226,184,110,.26),0 .2rem .7rem rgba(0,0,0,.45) !important;backdrop-filter:blur(5px);transition:box-shadow .3s ease,background .3s ease}
@@ -55,11 +57,16 @@ ${ROOT} .table .table-player-cards .card-container .card,${ROOT} .table .table-p
 ${ROOT} .table .table-player.you-player.fold .table-player-cards:not(.hide-cards){clip-path:none !important;display:flex !important;gap:.12rem;position:absolute !important;left:4px !important;right:auto !important;top:auto !important;bottom:2.6rem !important;translate:-50% 0;width:max-content !important;height:auto !important;transform:none !important;opacity:.72;filter:none}
 ${ROOT} .table .table-player.you-player.fold .table-player-cards .card-container{position:relative !important;left:0 !important;top:0 !important;margin:0 !important;transform:none !important;rotate:0deg;width:1.34rem !important;height:1.86rem !important}
 
-/* What PokerNow says about a player (Fold, Away, Waiting) sits over their name, and its small signals beside it. */
+/* What PokerNow says about a player (Fold, Away, Waiting) sits over their name, and its small signals hang under it: a row of their own, so that no plate is wider for them. */
 ${ROOT} .table .table-player .table-player-status-icon{position:absolute !important;left:4px !important;right:auto !important;top:auto !important;bottom:1.6rem !important;translate:-50% 0;width:max-content !important;height:auto !important;margin:0 !important;padding:.06rem .34rem !important;border:0;border-radius:1rem;transform:none !important;font-size:.36rem !important;line-height:1.35 !important;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:rgba(255,232,192,.86) !important;background:rgba(12,8,6,.62) !important;pointer-events:none;animation:none !important}
 ${ROOT} .table .table-player .table-player-status-icon::before,${ROOT} .table .table-player .table-player-status-icon::after{display:none !important}
 ${ROOT} .table .table-player.you-player .table-player-status-icon{bottom:1.95rem !important}
-${ROOT} .table .table-player .player-table-signals-container{position:absolute !important;left:4px !important;right:auto !important;top:auto !important;bottom:0 !important;translate:calc(-50% + var(--pnc-in,1) * (50% + var(--pnc-half,1.9rem) + var(--pnc-shown,0px) + .3rem)) 0;width:max-content !important;height:auto !important;margin:0 !important;transform:none !important}
+${ROOT} .table .table-player .player-table-signals-container{position:absolute !important;left:4px !important;right:auto !important;top:auto !important;bottom:0 !important;translate:-50% calc(100% - ${BADGE.lap}rem);scale:${BADGE.scale};transform-origin:50% 0;display:flex;gap:.2rem;width:max-content !important;height:auto !important;margin:0 !important;transform:none !important;z-index:1}
+${ROOT} .table .table-player.fold:not(.winner) .player-table-signals-container{opacity:.6}
+${ROOT} .table .table-player .player-table-signals-container .signal{margin:0 !important}
+${ROOT} .table .table-player .player-table-signals-container .numbers-signal{background-color:rgba(22,15,11,.94) !important;box-shadow:inset 0 0 0 .05rem rgba(226,184,110,.34);color:#e2d3b8 !important}
+${ROOT} .table .table-player .player-table-signals-container .numbers-signal.green{color:#93dfb1 !important}
+${ROOT} .table .table-player .player-table-signals-container .numbers-signal.red{color:#f4aa99 !important}
 
 /* The emoji a player wears is part of their plate, before the name. PokerNow hangs it under a seat's flat box, which here is over the person's face, and for you below the window. It is made smaller whole, so it does not matter what it is drawn with; --pnc-emoji is 1 while there is one. */
 ${ROOT} .table .table-player .emoji-container{position:absolute !important;left:4px !important;right:auto !important;top:auto !important;bottom:0 !important;margin:0 !important;transform:none !important;transform-origin:0 100%;translate:calc(.26rem - var(--pnc-half,1.9rem)) -.15rem;scale:.7;transition:opacity .3s ease}
@@ -69,9 +76,8 @@ ${ROOT} .table .table-player.you-player .emoji-container{translate:calc(.42rem -
 ${ROOT} .table .emoji-selector-cotainer{pointer-events:auto;transform-origin:0 100%}
 ${ROOT} .table .emoji-container .emoji-selector-cotainer{scale:1.4286}
 ${ROOT} .table .table-player>.emoji-selector-cotainer{top:auto !important;bottom:2.6rem !important}
-/* The chances PokerNow shows once everyone is all in: beside the plate, above its badges. */
+/* The chances PokerNow shows once everyone is all in: beside the plate. */
 ${ROOT} .table .table-player .win-odds-container{left:4px !important;right:auto !important;top:auto !important;bottom:.3rem !important;margin:0 !important;transform:none !important;translate:calc(-50% + var(--pnc-in,1) * (50% + var(--pnc-half,1.9rem) + var(--pnc-shown,0px) + .3rem)) 0;pointer-events:none}
-${ROOT} .table .table-player:has(.player-table-signals-container .signal) .win-odds-container{bottom:1.24rem !important}
 
 /* Your own plate stays put at the foot of the view; you do not need to look at yourself. */
 ${ROOT} .table .table-player.you-player .table-player-infos-ctn{min-width:4.4rem;padding:.28rem .7rem .34rem calc(.7rem + var(--pnc-emoji,0)*1.16rem)}

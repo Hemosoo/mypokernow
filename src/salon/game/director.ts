@@ -4,21 +4,27 @@ import type { Mark, TableState } from '../../adapter/pokernow/table-state';
 import type { TableAction } from '../../stage/actions';
 import { Follower } from '../../stage/follow';
 import type { SalonManifest, Station } from '../engine/assets';
-import { Card, CARD, CardStock, lying } from '../props/cards';
+import { Card, CARD, CardStock, lying, type Pose } from '../props/cards';
 import { ChipField, piles, type ChipPose } from '../props/chips';
 import type { Sound } from '../audio/foley';
 import { VALUES } from './chips';
 import { BACK, BET, BET_AFTER, PUSH_LEAD, SHOW, TAP } from './beats';
-import { clearWay, flying, GRAB, nextFold, pushing, throwing, TURNS, type FoldStyle } from './folds';
+import { clearWay, COCK, flying, GRAB, nextFold, pushing, SHORTEST, throwing, TILT, TURNS, type FoldStyle, type Push } from './folds';
 import { MAT, Mats } from '../props/mats';
-import { betAside, betOf, boardScale, boardSpot, cardsOf, CHAIRS, LAYOUT, shownArea, reach, shownScale, shownSpot, SNAP, snapped, stackOf, STREET } from './seating';
+import { betAside, betOf, boardScale, boardSpot, cardsOf, CHAIRS, leaving, LAYOUT, shownArea, reach, shownScale, shownSpot, SNAP, snapped, stackOf, STREET, muckOf } from './seating';
 import { arrives, clearing, collection, delivery, NUDGE, shoved, swept, type Clearing, type Collection, type Delivery, type Point } from './slide';
 import { out, Show, smooth } from './show';
 import { divide, shares, stated, type Claim } from './split';
 import { happenings, viewOf, type Happening, type Sitter, type View } from './view';
 
+/** A shuffle with the next hand already waiting for it, in seconds. */
+const QUICK_MIX = 1.15;
+const UP = new Vector3(0, 1, 0);
+const HALF = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), Math.PI);
 /** What the table asks of whoever is sitting at it. Every call says how long from now the moment is. */
 export interface Cast {
+  /** The top card as it lies on the deck in the dealer's hand at this moment. */
+  topCard(): Pose | undefined;
   /** Deal one card to each of these chairs in turn, the first after `begin`, one every `gap` seconds. */
   deal(chairs: number[], begin: number, gap: number): void;
   /** The flop: cards leave the deck after `delay` for the first of these places, are turned over there, and drawn across to the rest. */
@@ -36,8 +42,10 @@ export interface Cast {
   bet(chair: number, delay: number, big: boolean): void;
   /** Take back chips that nobody called. */
   back(chair: number, delay: number): void;
-  /** Take the cards lying at `from` and send them to `to`, in one of three ways. */
-  fold(chair: number, delay: number, style: FoldStyle, from: Point, to: Point): void;
+  /** The hand this player would push cards with from here to there, given where their own chips stand. */
+  pushes(chair: number, from: Point, to: Point, chips: readonly Point[]): Push | undefined;
+  /** Take the cards lying at `from` and send them to `to`, pushed (the way `pushes` said) or thrown. */
+  fold(chair: number, delay: number, style: FoldStyle, from: Point, to: Point, by?: Push): void;
   /** Turn your cards over, from where they lie to where everyone can read them. */
   show(chair: number, delay: number, from: Point, to: Point): void;
   check(chair: number, delay: number): void;
@@ -89,7 +97,7 @@ export class Director {
   /** Show time until which each player's hands are busy with what they last did, and until which hands are still being turned over and read. */
   private readonly busy = new Map<number, number>();
   private reading = 0;
-  private lastFold: FoldStyle | undefined;
+  private folds: FoldStyle[] = [];
   /** Show time until which the dealer's hands are spoken for: whatever needs them next waits its turn. */
   private occupied = 0;
   /** Show time at which the last bet on its way will have arrived, and the last cards thrown in will have come to rest. */
@@ -155,7 +163,7 @@ export class Director {
     const events = happenings(before, next, actions);
     if (events === 'reset') { this.slips.lost++; this.layout(); return; }
     // How long the dealer may take over the deck: a proper wash between hands, one riffle when the next is already being dealt, none when you are being waited for.
-    this.mix = !events.some((event) => event.type === 'deal') ? 1.9 : [...next.view.sitters.values()].some((sitter) => sitter.you && sitter.deciding) ? 0 : 0.95;
+    this.mix = !events.some((event) => event.type === 'deal') ? 1.9 : [...next.view.sitters.values()].some((sitter) => sitter.you && sitter.deciding) ? 0 : QUICK_MIX;
     let delay = 0;
     for (const event of events) delay = this.play(event, next.view, delay);
     this.reveal(next.view);
@@ -258,6 +266,8 @@ export class Director {
   /** Something only the dealer can do: it starts when their hands are free, and they are not free again until it is done. */
   private dealer(delay: number, act: (at: number) => number, patient = false): number { const { now } = this.show, done = act(Math.max(delay, this.occupied - now, ...(patient ? [this.staking - now, this.reading - now] : []))); this.occupied = now + done; return done; }
   /** When somebody's hands are free for what they do next, and keeping them for it. A dealer who is patient also waits for the last of these. */
+  /** Whether somebody still has something to do or to get here: cards, a bet, a gesture, the pot. */
+  engaged(chair: number): boolean { return Boolean(this.holes.get(chair)?.length || this.chips.get(`bet:${chair}`).length || (this.busy.get(chair) ?? 0) > this.show.now || (this.due && !this.show.idle)); }
   private free(chair: number, delay: number): number { return Math.max(delay, (this.busy.get(chair) ?? 0) - this.show.now); }
   private hold(chair: number, at: number, length: number): void { const until = this.show.now + at + length; this.busy.set(chair, until); this.staking = Math.max(this.staking, until - 0.18); }
 
@@ -293,12 +303,25 @@ export class Director {
     return at + BACK.reach + BACK.draw * 0.6;
   }
 
-  private carry(card: Card, from: { x: number; z: number; turn: number; flip: number; y?: number }, to: { x: number; z: number; turn: number; flip: number; y?: number }, delay: number, length: number, lift: number, spins: number, done?: () => void, ease = out): void {
+  private carry(card: Card, from: { x: number; z: number; turn: number; flip: number; y?: number }, to: { x: number; z: number; turn: number; flip: number; y?: number }, delay: number, length: number, lift: number, spins: number, done?: () => void, ease = out, off?: (pose: Pose) => void): void {
     const pose = { position: card.mesh.position.clone(), rotation: card.mesh.quaternion.clone() };
     this.show.add(delay, length, (t) => {
       const p = ease(t), y = (from.y ?? this.top) + ((to.y ?? this.top) - (from.y ?? this.top)) * p + Math.sin(Math.min(1, t * 1.08) * Math.PI) * lift;
-      card.mesh.visible = true; card.place(lying(from.x + (to.x - from.x) * p, from.z + (to.z - from.z) * p, from.turn + (to.turn - from.turn + spins * Math.PI * 2) * p, from.flip + (to.flip - from.flip) * smooth(t), y, pose));
+      card.mesh.visible = true; lying(from.x + (to.x - from.x) * p, from.z + (to.z - from.z) * p, from.turn + (to.turn - from.turn + spins * Math.PI * 2) * p, from.flip + (to.flip - from.flip) * smooth(t), y, pose); off?.(pose); card.place(pose);
     }, done);
+  }
+  /**
+   * A card taken from the deck starts exactly as the top one lies in the dealer's hand, and
+   * slides off flat: it keeps that height and tilt until it has cleared the deck, and only
+   * then joins the way it is going.
+   */
+  private offDeck(): (pose: Pose) => void {
+    let top: Pose | undefined, apart: Vector3 | undefined; const first = new Vector3(), before = new Quaternion();
+    return (pose) => {
+      if (!apart) { top = this.hooks.cast?.topCard?.(); first.copy(pose.position); apart = top ? top.position.clone().sub(pose.position) : new Vector3(); /* A back looks the same either way up: whichever needs no half turn. */ if (top && Math.abs(top.rotation.dot(pose.rotation)) < Math.abs(before.copy(top.rotation).multiply(HALF).dot(pose.rotation))) top.rotation.multiply(HALF); }
+      if (!top) return; const gone = Math.hypot(pose.position.x - first.x, pose.position.z - first.z), left = leaving(gone); if (left <= 0) return;
+      pose.position.addScaledVector(apart, left); before.copy(top.rotation); pose.rotation.slerp(before, left);
+    };
   }
 
   private deal(chairs: number[], each: number, view: View, delay: number): number {
@@ -311,7 +334,7 @@ export class Director {
       const card = new Card(this.stock, this.cloth), at = begin + n * gap, to = this.holeAt(chair, round, count), index = round; card.mesh.visible = false;
       if (sitter.you) card.show(sitter.hand[round]);
       this.holes.get(chair)!.push(card); order.push(chair);
-      this.carry(card, { ...LAYOUT.deck, turn: 0.25, flip: 0, y: this.top + 0.075 }, { ...to, flip: 0, y: this.top + index * CARD.thickness * 1.6 }, at, 0.46, 0.012, chair % 2 ? 1 : -1);
+      this.carry(card, { ...LAYOUT.deck, turn: 0.25, flip: 0, y: this.top + 0.075 }, { ...to, flip: 0, y: this.top + index * CARD.thickness * 1.6 }, at, 0.46, 0.012, chair % 2 ? 1 : -1, undefined, out, this.offDeck());
       this.show.at(at, () => cue?.('slide', to.x * 0.5, to.z * 0.5)); n++;
     }
     cast?.deal?.(order, begin, gap);
@@ -331,19 +354,19 @@ export class Director {
     // What would have come, once somebody has won: only for the curious, so it is dealt out quickly.
     const idle = Boolean(this.due || this.settled);
     const made = columns.map((column) => { const card = new Card(this.stock, this.cloth); card.mesh.visible = false; card.open(); card.show(row ? view.second.get(column) : view.board[column]); if (row) this.second.set(column, card); else this.board[column] = card; return card; }), spots = columns.map((column) => boardSpot(column, row, two));
-    const burnt = (start: number, length: number, ease = out): Point => { const burn = new Card(this.stock, this.cloth), to = { x: LAYOUT.burn.x + wander(this.seed++, 0.004), z: LAYOUT.burn.z }; burn.mesh.visible = false; this.loose.add(burn); this.carry(burn, { ...LAYOUT.deck, turn: 0, flip: 0, y: this.top + 0.05 }, { ...to, turn: wander(this.seed, 0.1), flip: 0, y: this.top + columns[0]! * 0.0008 }, start, length, 0.008, 0, undefined, ease); return to; };
+    const burnt = (start: number, length: number, ease = out): Point => { const burn = new Card(this.stock, this.cloth), to = { x: LAYOUT.burn.x + wander(this.seed++, 0.004), z: LAYOUT.burn.z }; burn.mesh.visible = false; this.loose.add(burn); this.carry(burn, { ...LAYOUT.deck, turn: 0, flip: 0, y: this.top + 0.05 }, { ...to, turn: wander(this.seed, 0.1), flip: 0, y: this.top + columns[0]! * 0.0008 }, start, length, 0.008, 0, undefined, ease, this.offDeck()); return to; };
     if (idle) {
       cast?.snap?.(spots[0]!, delay + room, undefined, two); const at = delay + room + SNAP.take;
-      made.forEach((card, i) => { const home = spots[i]!, start = at + i * 0.09; this.show.add(start, SNAP.bring, (t) => card.size(1.05 + (scale - 1.05) * smooth(t))); this.carry(card, { ...LAYOUT.deck, turn: 0.25, flip: 0, y: this.top + 0.055 }, { ...home, turn: wander(this.seed + i, 0.012), flip: 1 }, start, SNAP.bring, 0.03, 0, () => { card.turned = true; }); this.show.at(start + SNAP.bring * 0.7, () => cue?.('flip', home.x, home.z, 0.6)); });
+      made.forEach((card, i) => { const home = spots[i]!, start = at + i * 0.09; this.show.add(start, SNAP.bring, (t) => card.size(1.05 + (scale - 1.05) * smooth(t))); this.carry(card, { ...LAYOUT.deck, turn: 0.25, flip: 0, y: this.top + 0.055 }, { ...home, turn: wander(this.seed + i, 0.012), flip: 1 }, start, SNAP.bring, 0.03, 0, () => { card.turned = true; }, out, this.offDeck()); this.show.at(start + SNAP.bring * 0.7, () => cue?.('flip', home.x, home.z, 0.6)); });
       return at + made.length * 0.09 + SNAP.bring;
     }
     if (made.length < 3) {
       let at = delay + room + SNAP.take;
       made.forEach((card, i) => {
-        const home = spots[i]!, burn = row === 0 ? burnt(at, SNAP.burn, smooth) : undefined, start = at + (burn ? SNAP.burn + SNAP.back : 0), from = LAYOUT.deck, tilt = wander(this.seed + i, 0.01), pose = { position: card.mesh.position.clone(), rotation: card.mesh.quaternion.clone() }; cast?.snap?.(home, at, burn, two);
+        const home = spots[i]!, burn = row === 0 ? burnt(at, SNAP.burn, smooth) : undefined, start = at + (burn ? SNAP.burn + SNAP.back : 0), from = LAYOUT.deck, tilt = wander(this.seed + i, 0.01), pose = { position: card.mesh.position.clone(), rotation: card.mesh.quaternion.clone() }, off = this.offDeck(); cast?.snap?.(home, at, burn, two);
         this.show.add(start, SNAP.bring, (t) => {
           const { along, high, turned } = snapped(t); card.mesh.visible = true; card.size(1.05 + (scale - 1.05) * along);
-          card.place(lying(from.x + (home.x - from.x) * along, from.z + (home.z - from.z) * along, 0.25 * (1 - along) + tilt * along, 2 - turned, this.top + 0.055 * (1 - along) + high, pose));
+          lying(from.x + (home.x - from.x) * along, from.z + (home.z - from.z) * along, 0.25 * (1 - along) + tilt * along, 2 - turned, this.top + 0.055 * (1 - along) + high, pose); off(pose); card.place(pose);
         }, () => { card.turned = true; });
         this.show.at(start, () => cue?.('slide', from.x, from.z, 0.8)); this.show.at(start + SNAP.bring * 0.7, () => cue?.('flip', home.x, home.z)); at = start + SNAP.bring + 0.34;
       });
@@ -355,7 +378,7 @@ export class Director {
     const first = spots[0]!, deck = { ...LAYOUT.deck, turn: 0, flip: 0, y: this.top + 0.02 }; cast?.street?.(spots, at);
     made.forEach((card, i) => {
       const y = this.top + i * CARD.thickness * 1.5, home = spots[i]!, start = at + i * 0.015;
-      this.show.add(start, STREET.bring, (t) => card.size(1.2 + (scale - 1.2) * smooth(t))); this.carry(card, deck, { ...first, turn: 0, flip: 0, y }, start, STREET.bring, 0.02, 0, undefined, smooth);
+      this.show.add(start, STREET.bring, (t) => card.size(1.2 + (scale - 1.2) * smooth(t))); this.carry(card, deck, { ...first, turn: 0, flip: 0, y }, start, STREET.bring, 0.02, 0, undefined, smooth, this.offDeck());
       // Turned over together, then drawn across into their places.
       this.carry(card, { ...first, turn: 0, flip: 0, y }, { ...first, turn: 0, flip: 1, y: this.top + (made.length - 1 - i) * CARD.thickness * 1.5 }, at + STREET.turn, STREET.over, 0.014, 0, home.x === first.x ? () => { card.turned = true; } : undefined);
       if (home.x !== first.x) this.carry(card, { ...first, turn: 0, flip: 1, y: this.top + (made.length - 1 - i) * CARD.thickness * 1.5 }, { ...home, turn: wander(this.seed + i, 0.012), flip: 1 }, at + STREET.spread, STREET.across, 0.0, 0, () => { card.turned = true; }, smooth);
@@ -524,29 +547,30 @@ export class Director {
 
   private toss(card: Card, delay: number, to: Point, length: number): void {
     const start = card.mesh.position.clone(), turned = card.mesh.quaternion.clone(), n = this.seed++, target = { position: new Vector3(), rotation: card.mesh.quaternion.clone() }, large = card.scale;
-    lying(to.x + wander(n, 0.022), to.z + wander(n + 9, 0.016), wander(n + 3, 1.2), 0, this.top + 0.001 + (n % 9) * 0.0006, target);
+    // Nobody has thrown these: they keep the way they lie, and slide.
+    const long = new Vector3(0, 1, 0).applyQuaternion(turned); lying(to.x + wander(n, 0.022), to.z + wander(n + 9, 0.016), Math.atan2(-long.x, -long.z) + wander(n + 3, 0.12), 0, this.top + 0.001 + (n % 9) * 0.0006, target);
     card.curl.x = card.curl.y = 0; this.loose.add(card);
     this.show.add(delay, length, (t) => { const p = out(t); card.size(large + (1 - large) * p); card.mesh.position.lerpVectors(start, target.position, p); card.mesh.position.y += Math.sin(p * Math.PI) * 0.014; card.mesh.quaternion.slerpQuaternions(turned, target.rotation, p); }, () => { this.show.at(0.7, () => { card.remove(); this.loose.delete(card); }); });
   }
   /** What cards sliding to the discards would run into. */
   private clutter(chair: number): (Point & { r: number })[] {
     const things: (Point & { r: number })[] = [{ ...LAYOUT.deck, r: 0.06 }]; if (this.chips.get('pot').length) things.push({ ...LAYOUT.pot, r: 0.15 });
-    for (const other of this.last?.view.sitters.keys() ?? []) { if (this.chips.get(`bet:${other}`).length) things.push({ ...this.betAt(other), r: 0.05 }); if (other !== chair && this.holes.get(other)?.length) things.push({ ...reach(this.seat(other), cardsOf(other), -0.035), r: 0.07 }); } return things;
+    for (const other of this.last?.view.sitters.keys() ?? []) { if (this.chips.get(`bet:${other}`).length) things.push({ ...this.betAt(other), r: 0.05 }); if (other !== chair && this.holes.get(other)?.length) things.push({ ...reach(this.seat(other), cardsOf(other), -0.035), r: 0.085 }); } return things;
   }
-  /** Somebody gives their cards up: thrown spinning one way or the other, or pushed where there is room to slide (`slides`), and never the same twice running. */
-  private fold(chair: number, cards = this.holes.get(chair), slides = true): void {
+  /** Somebody gives their cards up: pushed where there is room to slide, past what lies on the table (`ground` is the board), or picked up and thrown. */
+  private fold(chair: number, cards = this.holes.get(chair), ground = this.ground): void {
     const sitter = this.last?.view.sitters.get(chair); if (sitter?.you && sitter.folded) this.threw = true; if (!cards?.length) return;
-    const { show } = this, count = cards.length, seat = this.seat(chair), from = { x: cards.reduce((sum, card) => sum + card.mesh.position.x, 0) / count, z: cards.reduce((sum, card) => sum + card.mesh.position.z, 0) / count }, to = LAYOUT.muck, style = this.lastFold = nextFold(this.lastFold, Math.random(), slides && clearWay(from, to, this.ground, this.clutter(chair)));
-    const facing = this.holeAt(chair, 0, 1).turn, path = { x: to.x - from.x, z: to.z - from.z }, distance = Math.hypot(path.x, path.z), slide = pushing(distance), plan = throwing(distance), push = style === 'push', total = GRAB + (push ? slide.push + slide.glide : plan.total), turns = TURNS[style] * Math.PI * 2, cock = style === 'spin' ? 0.42 : -0.42;
-    if (this.holes.get(chair) === cards) this.holes.delete(chair); this.hooks.cast?.fold?.(chair, 0, style, from, to); show.at(push ? GRAB : GRAB + plan.leave - 0.05, () => this.hooks.cue?.('slide', seat.x * 0.7, seat.z * 0.7, push ? 0.6 : 1)); if (!push) show.at(GRAB + plan.leave + plan.air, () => this.hooks.cue?.('slide', to.x, to.z, 0.5));
+    const { show } = this, count = cards.length, seat = this.seat(chair), from = { x: cards.reduce((sum, card) => sum + card.mesh.position.x, 0) / count, z: cards.reduce((sum, card) => sum + card.mesh.position.z, 0) / count }, to = muckOf(chair), own = this.chips.get(`stack:${chair}`), by = this.hooks.cast?.pushes?.(chair, from, to, own), room = by?.room ?? Infinity, style = nextFold(this.folds, Math.random(), room >= SHORTEST && clearWay(from, to, ground, this.clutter(chair))); this.folds = [style, ...this.folds.slice(0, 1)];
+    const facing = this.holeAt(chair, 0, 1).turn, path = { x: to.x - from.x, z: to.z - from.z }, distance = Math.hypot(path.x, path.z), slide = pushing(distance, room), plan = throwing(distance), push = style === 'push', total = GRAB + (push ? slide.push + slide.glide : plan.total), turns = push ? 0 : (TURNS + wander(this.seed, 0.3)) * Math.PI * 2, ahead = new Vector3(-seat.nx, 0, -seat.nz), pitch = new Vector3().crossVectors(ahead, UP), tipped = new Quaternion();
+    if (this.holes.get(chair) === cards) this.holes.delete(chair); this.hooks.cast?.fold?.(chair, 0, style, from, to, by); show.at(push ? GRAB : GRAB + plan.leave - 0.05, () => this.hooks.cue?.('slide', seat.x * 0.7, seat.z * 0.7, push ? 0.6 : 1)); if (!push) show.at(GRAB + plan.leave + plan.air, () => this.hooks.cue?.('slide', to.x, to.z, 0.5));
     cards.forEach((card, index) => {
-      this.loose.add(card); const n = this.seed++, spread = index - (count - 1) / 2, rest = this.top + 0.001 + (n % 9) * 0.0006, low = this.top + index * CARD.thickness * 1.6, off = { x: wander(n, 0.026), z: wander(n + 9, 0.02), turn: wander(n + 3, push ? 0.12 : 0.9) + (push ? 0 : spread * 0.5) }, pose = { position: new Vector3(), rotation: card.mesh.quaternion.clone() };
+      this.loose.add(card); const n = this.seed++, spread = index - (count - 1) / 2, rest = this.top + 0.001 + (n % 9) * 0.0006, low = this.top + index * CARD.thickness * 1.6, off = { x: wander(n, 0.026), z: wander(n + 9, 0.02), turn: push ? wander(n + 3, 0.12) : wander(n + 3, 0.5) + spread * 0.5 }, pose = { position: new Vector3(), rotation: card.mesh.quaternion.clone() };
       let start: { at: Vector3; turned: Quaternion; curl: number; size: number; over: number } | undefined;
       show.add(0, total, (t) => {
         start ??= { at: card.mesh.position.clone(), turned: card.mesh.quaternion.clone(), curl: card.curl.y, size: card.scale, /* Face up, it has to be turned over on the way. */ over: new Vector3(0, 0, 1).applyQuaternion(card.mesh.quaternion).y > 0.5 ? CARD.width * 0.55 : 0 }; const seconds = t * total - GRAB;
         // Drawn together under the hand, then away with it; once let go they drift apart.
-        const square = smooth((seconds + GRAB * 0.6) / (GRAB * 0.55)), { along, high, wrist, turned } = push ? { along: shoved(slide, seconds), high: 0, wrist: 0, turned: 0 } : flying(plan, seconds), gone = along / distance, apart = push ? smooth(gone) : turned;
-        lying(from.x + path.x * gone + off.x * apart + (1 - apart) * spread * 0.004 * seat.nz, from.z + path.z * gone + off.z * apart - (1 - apart) * spread * 0.004 * seat.nx, facing + cock * wrist * (push ? 0 : 1 - turned) + turns * turned + off.turn * apart, 0, low + (rest - low) * apart + high, pose);
+        const square = smooth((seconds + GRAB * 0.6) / (GRAB * 0.55)), { along, high, wrist, tilt, turned } = push ? { along: shoved(slide, seconds), high: 0, wrist: 0, tilt: 0, turned: 0 } : flying(plan, seconds), gone = along / distance, apart = push ? smooth(gone) : turned;
+        lying(from.x + path.x * gone + off.x * apart + (1 - apart) * spread * 0.004 * seat.nz, from.z + path.z * gone + off.z * apart - (1 - apart) * spread * 0.004 * seat.nx, facing + COCK * wrist * (1 - turned) + turns * turned + off.turn * apart, 0, low + (rest - low) * apart + high, pose); if (tilt > 0) pose.rotation.premultiply(tipped.setFromAxisAngle(pitch, TILT * tilt));
         card.mesh.position.lerpVectors(start.at, pose.position, square); card.mesh.position.y += start.over * Math.sin(Math.PI * square); card.mesh.quaternion.slerpQuaternions(start.turned, pose.rotation, square); card.curl.y = start.curl * (1 - square); card.size(start.size + (1 - start.size) * square);
       }, () => { show.at(0.7, () => { card.remove(); this.loose.delete(card); }); });
     });
@@ -558,10 +582,10 @@ export class Director {
   }
   /** The hand is over: everyone gives back the cards they still have, and the dealer pulls in the board. */
   private clear(delay: number): number {
-    const board = this.boardCards().filter((card) => card.mesh.parent), plan = clearing(this.two), left = [...this.holes].filter(([, cards]) => cards.length), here = this.last?.view; this.board = []; this.second.clear(); this.two = false; this.turnOver();
+    const { ground } = this, board = this.boardCards().filter((card) => card.mesh.parent), plan = clearing(this.two), left = [...this.holes].filter(([, cards]) => cards.length), here = this.last?.view; this.board = []; this.second.clear(); this.two = false; this.turnOver();
     // Whatever was thrown away before goes back to the deck; the hands given up now are still in their owners' fingers.
     for (const card of [...this.loose]) this.show.at(delay + 0.3, () => { if (this.loose.has(card) && card.mesh.position.x > 0.2) this.toss(card, 0, LAYOUT.deck, 0.4); });
-    left.forEach(([chair, cards], index) => { if (!here?.sitters.has(chair)) { this.muck(chair, delay); return; } this.holes.delete(chair); for (const card of cards) this.loose.add(card); this.show.at(delay + index * 0.07, () => this.fold(chair, cards, false)); });
+    left.forEach(([chair, cards], index) => { if (!here?.sitters.has(chair)) { this.muck(chair, delay); return; } this.holes.delete(chair); for (const card of cards) this.loose.add(card); this.show.at(delay + index * 0.07, () => this.fold(chair, cards, ground)); });
     for (const card of board) {
       this.loose.add(card); const at = card.mesh.position.clone(), stroke = plan.strokes.find(({ side }) => (side === 'right') === at.x < 0.02)!, mark = stroke.track.nearest({ x: at.x, z: at.z }), was = stroke.track.at(mark), turned = card.mesh.quaternion.clone(), end = lying(0, 0, wander(this.seed++, 0.5), 1, this.top).rotation.clone(), large = card.scale, n = this.seed, whole = plan.begin + plan.length;
       this.show.add(delay, whole, (t) => { const gone = stroke.track.length * smooth((t * whole - plan.begin) / plan.length); if (gone <= mark) return; const on = stroke.track.at(gone), k = smooth((gone - mark) / (stroke.track.length - mark)); card.size(large + (1 - large) * k); card.mesh.position.set(on.x + (at.x - was.x) * (1 - k), at.y + (n % 5) * 0.0009 * k, on.z + (at.z - was.z) * (1 - k)); card.mesh.quaternion.slerpQuaternions(turned, end, k); }, () => { card.remove(); this.loose.delete(card); });
@@ -569,7 +593,7 @@ export class Director {
     if (board.length) { this.hooks.cast?.clear?.(plan, delay); this.show.at(delay + plan.begin, () => this.hooks.cue?.('sweep', 0, LAYOUT.board.z, 0.4)); }
     this.show.at(delay + 0.05, () => this.stand('pot', this.last?.view.pot ?? 0)); const swept = board.length ? plan.begin + plan.length + 0.1 : left.length ? 0.9 : 0.4;
     if (this.mix > 0) this.hooks.cast?.shuffle?.(delay + swept, this.mix);
-    return delay + swept + (this.mix > 0 && this.mix < 1 ? this.mix : 0);
+    return delay + swept + (this.mix === QUICK_MIX ? this.mix : 0);
   }
 
   /* ---- the dealer button ---- */

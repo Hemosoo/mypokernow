@@ -107,6 +107,12 @@ After 0.3.4 they found that some checks were never acted out and that a hand che
 showdown. Both had one cause, which is worth keeping in mind: the first tests ran against a page of
 our own that shows every step by itself and always writes "check". The real one does neither.
 
+After 0.3.5 they found the dealer's hands inside the deck, two name plates fighting over one
+place, and every fold looking like a push. The deck now lies on the palm of the left hand and
+every gesture touches its real surface (`solid` in `people/crowd.ts`); there are two folds and
+no more, a flat push and a spinning throw (a push needs a clear way to the discards, so the seats
+left of the dealer always throw, and so does yours once there is a board); and `npm run test:salon` measures all of it.
+
 ### Following a hand
 
 `stage/follow.ts` works out what happened from the rules, and uses what the page draws only as
@@ -144,9 +150,31 @@ offer to keep them hidden, when everybody is all in, or when you press PokerNow'
 
 Each has a home on the table's edge behind its owner's chips. Those whose edge cannot be seen
 from your chair are brought in along the line to their seat until they can. Homes are worked
-out for the resting view only, and again only when somebody comes or goes or the window
-changes, so looking around moves them with the table and never past one another. Room for the
-cards somebody may show is kept from the start, on the side towards the middle.
+out for the resting view only, and again only when somebody comes or goes, a plate outgrows its
+room or the window changes. Room for the cards somebody may show is kept from the start, on the
+side towards the middle; PokerNow's badges hang under the plate and count as part of it.
+
+The view is never quite still, so what matters is how plates give way. Until 0.3.5 each looked
+for a free place anew every frame, and two neighbours jumped to and fro between two equally good
+answers. Now any two keep to how they lie at home (`part` in `hud/spread.ts`): the left one
+stays left, the upper one stays above, and the same goes for PokerNow's own controls. There is
+one nearest way to satisfy all of that, and it moves no faster than the view does. When you
+really turn your head, a plate that would leave the window goes out and comes back in a column
+at that side, once its place there is free; it never slides through the others.
+
+### Arms and chips
+
+Chips stand at a player's right hand, and arms have to stay out of them. People push cards and
+knock with the other hand (`pushes` and `check` in `people/crowd.ts`), let go of what they push
+before their hand reaches the stack, and draw a hand back up high before it goes to rest. The
+animation library's `relaxed` pose is not used: it lays an arm where the chips are.
+
+### Who is at the table
+
+`Sitter.away` follows PokerNow's "Away", also when it says "Away (Offline)"; somebody who is only
+offline is still dealt in and stays. Nobody leaves a hand they are in: `census` in
+`people/crowd.ts` lets them go once their cards, their bet and the pot are settled and the word
+has stood for more than a second, and calls them back when it is gone.
 
 ### What may be read, and when
 

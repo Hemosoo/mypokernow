@@ -82,7 +82,7 @@ Ten built-in themes, in the order every list shows them (the most elaborate firs
 
 | Theme | Look | Effects |
 | --- | --- | --- |
-| The Salon | Not a skin but a place: a private card room in first person and in 3D, with a dealer, players in the chairs and your own hands on the felt | The dealer shuffles, pitches, burns, turns and pushes the pot, cutting it into a pile for each winner when it is split; everyone bets, checks and folds by hand, turns their own cards over, and throws them away spinning one way or the other, or pushes them where there is room |
+| The Salon | Not a skin but a place: a private card room in first person and in 3D, with a dealer, players in the chairs and your own hands on the felt | The dealer shuffles, pitches, burns, turns and pushes the pot, cutting it into a pile for each winner when it is split; everyone bets, checks and folds by hand, turns their own cards over, and folds in one of two ways: picks the cards up and throws them in spinning, or, where nothing lies in the way, pushes them in flat without a turn |
 | Anime | Dusk-violet felt with a manga screentone, a hot-pink rail, the Cel Hero deck (anime title-card ranks, cel-shaded suits, a dusk band; sunset-ray backs), drifting petals | 3D cinematic: Afterimage Deal, Skyfall, Thunder Drop, Final Strike |
 | Puppy | Walnut and forest felt with paw prints, puppy deck, the 3D puppy | The puppy deals and reveals every street |
 | Cat Café | Teal felt with cat paws and yarn, warm wood, a strand of yarn round the rail, cat deck, the 3D grey tabby | The cat deals and reveals every street |
@@ -108,10 +108,11 @@ You sit at the table. The game underneath is still PokerNow's: every button, the
 - **Nothing waits for it.** Events are played as they happen, faster when they pile up, and laid out at once if the show falls more than about nine seconds behind. Your controls are never queued.
 - **Players** are cast by name, so the same name gets the same person every time. The cast is assigned by chance and says nothing about who is playing.
 - **The board** is drawn separately at your screen's full resolution, so it stays sharp when the room behind it is drawn at less to keep up.
-- **Name plates** lie on the table's edge behind each player's chips, in the order people sit, and stay there when you look around; those you have turned away from wait at that side of the window. They carry what PokerNow shows about a player: name, stack, status, badges, the emoji they wear and, once everyone is all in, their cards and chances. The button for your own emoji is on your plate.
+- **Name plates** lie on the table's edge behind each player's chips, in the order people sit, and stay there when you look around; those you have turned away from wait at that side of the window. Two plates never lie over each other: who is left of or above whom does not change, so they give way smoothly when the view moves. They carry what PokerNow shows about a player: name, stack, status, badges, the emoji they wear and, once everyone is all in, their cards and chances. The button for your own emoji is on your plate.
 - **A hand shown** at the end lies on a mat with its owner's name, so it is never taken for the board, and the five cards that win are edged in gold. It is read when its cards have been turned over on the table: the small copy beside the name, what it makes and the chances wait for that. PokerNow's own page underneath is not changed.
 - **Whose turn it is** is an arrow of light on the cloth, with the seconds they have left. PokerNow gives a bar and no figure, so the seconds are measured from how fast the bar runs: they can take two or three seconds to appear the first time, and are there at once from then on. Extra time is counted from the moment it is switched on.
-- **Watching a table**, you sit in an empty chair, or stand behind one when every seat is taken.
+- **Away:** somebody PokerNow marks as away gets up once their hand is over. Their chair is empty, their chips and name stay, and they walk back in when they return.
+- **Watching a table**, you sit in an empty chair, or stand behind one when every seat is taken, high enough that nobody's head covers the board.
 - **Sound** is generated on your computer and starts after your first click, as browsers require. Sound and graphics settings stay on that computer, apart from the theme library.
 - **Graphics** are chosen from your graphics card and lower themselves if frames run slow. The room is about 22 MB, inside the extension, and is only read when this theme is on.
 
@@ -216,12 +217,15 @@ npm run typecheck
 npm test
 npm run build
 npm run test:browser
+npm run test:salon
 npm run test:extension
 ```
 
 `npm test` plays thousands of random hands by the rules of poker and checks that every action is noticed once and in order, and acted out to the last chip; `test:browser` plays more of them on the page itself.
 
 `test:browser` uses an installed Chrome binary, native DevTools protocol over a debugging pipe, loopback HTTP fixtures, and no automation service. On macOS it finds `/Applications/Google Chrome.app`; elsewhere set `CHROME_PATH` to a Chrome/Chromium executable. Run `build` first. It writes the studio screenshot and verification results to ignored `artifacts/`. These tests prove local behavior, not live PokerNow compatibility or a universal 60 FPS guarantee.
+
+`test:salon` drives the card room frame by frame, the same way: the dealer's hands never go into the deck, nobody's arms go through their own chips in any way they sit or move, folded cards never pass through anybody, plates do not overlap or jump while the view sways, people who are away are not in their chairs, and nobody's head covers the board. Name a check to run it alone (`npm run test:salon -- plates`).
 
 `test:extension` installs the built extension in Playwright's Chromium and opens The Salon on a page served locally at a PokerNow address under a strict content policy: PokerNow's buttons take their own clicks, settings are remembered, a theme switch leaves nothing behind, a report opened from the room's menu is filled in correctly, and nothing is requested from any other site until its button is pressed.
 

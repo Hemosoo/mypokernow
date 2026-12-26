@@ -38,7 +38,7 @@ export interface ReplicaSeat {
   /** Remaining time as percentages of the action bar: [normal, bank]. */
   timer?: { normal: number; bank: number; red?: boolean };
   chat?: string;
-  /** The badges beside a plate: hands won, and buy-ins. */
+  /** The badges on a plate: hands won, and buy-ins. */
   badges?: { wins?: number; buys?: number };
   /** The emoji a player wears; `null` for the button you choose yours with. */
   emoji?: string | null;
@@ -164,11 +164,11 @@ function seat(player: ReplicaSeat): VNode {
     cards.map((value, index) => card(`hand-${index}`, value, `card-p${index + 1} ${value.sneak ? 'sneak' : ''} ${value.up ? 'up' : value.hide ? 'hide' : ''} med`))));
   if (!renderCards) {
     const status = player.folded ? ['fold', 'Fold'] : player.away ? ['standing-up', 'Away'] : ['waiting', 'Waiting'];
-    children.push(h('p', 'status', `table-player-status-icon ${status[0]}`, status[1]!));
+    children.push(h('p', 'status', `table-player-status-icon ${status[0]}`, `${status[1]}${player.offline ? ' (Offline)' : ''}`));
   }
   if (player.chat) children.push(h('p', 'chat', 'table-player-chat-message', player.chat));
   children.push(h('div', 'signals', 'player-table-signals-container bottom', [
-    ...(player.badges?.wins ? [h('span', 'wins', 'signal', [h('div', 'n', 'numbers-signal green', String(player.badges.wins))])] : []), ...(player.badges?.buys ? [h('span', 'buys', 'signal', [h('div', 'n', 'numbers-signal red', String(player.badges.buys))])] : []),
+    ...(player.badges?.wins ? [h('span', 'wins', 'signal', [h('div', 'n', 'numbers-signal green', [h('i', 'i', 'signal-icon wins'), h('span', 'n', '', String(player.badges.wins))])])] : []), ...(player.badges?.buys ? [h('span', 'buys', 'signal', [h('div', 'n', 'numbers-signal red', [h('i', 'i', 'signal-icon buys'), h('span', 'n', '', String(player.badges.buys))])])] : []),
   ]));
   if (player.emoji !== undefined) children.push(h('div', 'emoji', 'emoji-container', [player.emoji ? h('div', 'mood', 'emoji-mood', player.emoji) : h('button', 'pick', 'emoji-select-button', 'Emoji')]));
   if (player.odds !== undefined) children.push(h('div', 'odds', 'win-odds-container', [h('p', 'n', 'win-odds', `${player.odds}%`)]));

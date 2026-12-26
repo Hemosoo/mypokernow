@@ -1,6 +1,6 @@
 {
   "name": "pokernow-customizer",
-  "version": "0.3.5",
+  "version": "0.3.6",
   "private": true,
   "type": "module",
   "description": "Local presentation and cinematic card animation studio for PokerNow",
@@ -13,6 +13,7 @@
     "check": "npm run typecheck && npm test && npm run build",
     "preview": "vite preview --host 127.0.0.1",
     "test:browser": "node scripts/browser-test.mjs",
+    "test:salon": "node scripts/salon-test.mjs",
     "test:extension": "node scripts/extension-test.mjs"
   },
   "dependencies": {

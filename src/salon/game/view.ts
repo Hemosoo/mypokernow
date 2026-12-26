@@ -6,7 +6,7 @@ import { chairOf } from './seating';
 /** The table as the Salon thinks of it: chairs instead of page rectangles. */
 export interface Sitter {
   chair: number; position: number; name: string; you: boolean;
-  stack: number; /** What their winner's badge says. */ prize?: number; bet: number; checked: boolean; folded: boolean; allIn: boolean; winner: boolean; deciding: boolean; urgent: boolean;
+  stack: number; /** What their winner's badge says. */ prize?: number; bet: number; checked: boolean; folded: boolean; /** Not at the table, only their chips are. Nobody leaves a hand they are still in. */ away: boolean; allIn: boolean; winner: boolean; deciding: boolean; urgent: boolean;
   /** Hole cards in front of them: an identity only where the page is showing the face. */
   hand: (CardIdentity | undefined)[];
   /** Which of them the page has picked out as part of the best hand, or as not part of it. */
@@ -34,7 +34,7 @@ export function viewOf(state: TableState, keep?: number): View {
   const sitters = new Map<number, Sitter>();
   for (const seat of state.seats) {
     const chair = chairOf(seat.position, viewpoint);
-    sitters.set(chair, { chair, position: seat.position, name: seat.name ?? `Seat ${seat.position}`, you: seat.you, stack: Math.max(0, seat.stack ?? 0), bet: Math.max(0, seat.bet ?? 0), checked: seat.check, folded: seat.folded, allIn: seat.allIn, winner: seat.winner, deciding: seat.deciding, urgent: seat.urgent,
+    sitters.set(chair, { chair, position: seat.position, name: seat.name ?? `Seat ${seat.position}`, you: seat.you, stack: Math.max(0, seat.stack ?? 0), bet: Math.max(0, seat.bet ?? 0), checked: seat.check, folded: seat.folded, away: Boolean(seat.away) && !seat.you && !seat.winner && !seat.deciding && !seat.cards.length && !(seat.bet && seat.bet > 0), allIn: seat.allIn, winner: seat.winner, deciding: seat.deciding, urgent: seat.urgent,
       ...(seat.prize !== undefined ? { prize: seat.prize } : {}), hand: seat.hand ?? seat.cards.map(() => undefined), marks: seat.marks ?? [] });
   }
   return { viewpoint, spectator: !you, sitters, board: (state.community ?? []).slice(0, 5), second: new Map((state.second ?? []).map(({ at, card }) => [at, card])), marks: [state.marks ?? [], (state.second ?? []).reduce<Mark[]>((marks, { at, mark }) => { marks[at] = mark; return marks; }, [])], pot: Math.max(0, state.pot ?? 0), button: state.button === undefined ? undefined : chairOf(state.button, viewpoint), open: (state.open ?? []).map((position) => chairOf(position, viewpoint)), fourColour: Boolean(state.fourColor) };

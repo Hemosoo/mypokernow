@@ -17,11 +17,13 @@ export function reach(seat: Spot, inward: number, right = 0): { x: number; z: nu
 }
 
 /** Distances in from the rail, shared by hands, cards and chips so they always meet. */
-export const LAYOUT = { cards: 0.385, cardGap: 0.056, stack: 0.31, stackRight: 0.225, bet: 0.62, button: 0.47, buttonRight: -0.21, board: { z: 0.04, gap: 0.16, scale: 1.6 }, /** Two boards: a little smaller, one row above the other the way the page has them. */ boards: { z: [-0.064, 0.118], gap: 0.136, scale: 1.34 }, pot: { x: 0, z: -0.235 }, deck: { x: 0.12, z: -0.56 }, muck: { x: 0.40, z: -0.47 }, burn: { x: 0.29, z: -0.5 }, /** Where the dealer's own chips come from and go to. */ bank: { x: -0.2, z: -0.60 } } as const;
+export const LAYOUT = { cards: 0.385, cardGap: 0.056, stack: 0.31, stackRight: 0.225, bet: 0.62, button: 0.47, buttonRight: -0.21, board: { z: 0.04, gap: 0.16, scale: 1.6 }, /** Two boards: a little smaller, one row above the other the way the page has them. */ boards: { z: [-0.064, 0.118], gap: 0.136, scale: 1.34 }, pot: { x: 0, z: -0.235 }, deck: { x: 0.12, z: -0.56 }, muck: { x: 0.41, z: -0.43 }, burn: { x: 0.29, z: -0.5 }, /** Where the dealer's own chips come from and go to. */ bank: { x: -0.2, z: -0.60 } } as const;
 /** Chips at a player's right hand, between them and the printed line. Yours are at your left, because PokerNow's buttons have the other lower corner of the screen, and as near the line as they can be without crossing it, because its chat has this one. Whoever sits at your left keeps theirs a little nearer themselves, so that the two are never taken for one. */
 export const stackOf = (chair: number): { inward: number; right: number } => (chair === 0 ? { inward: 0.385, right: -0.262 } : chair === 1 ? { inward: 0.3, right: 0.165 } : { inward: LAYOUT.stack, right: LAYOUT.stackRight });
 /** Where a player's plate belongs: on the table's edge behind their chips, where a drink would stand. `t` brings it in over the cloth, for players whose edge you cannot see from your chair. */
 export const plateSpot = (seat: Spot, chair: number, t = 0): { x: number; z: number } => reach(seat, 0.045 + t * 0.6, stackOf(chair).right * 0.6 * (1 - t * 0.6));
+/** Where somebody's cards go when they give them up. The two who sit beside the discards aim at the far side of them: past their own chips, and past each other's cards. */
+export const muckOf = (chair: number): { x: number; z: number } => (chair === 6 ? { x: LAYOUT.muck.x - 0.02, z: LAYOUT.muck.z + 0.03 } : chair === 7 ? { x: LAYOUT.muck.x - 0.03, z: LAYOUT.muck.z + 0.07 } : LAYOUT.muck);
 /** Your cards lie a little further in than anyone else's, for the same reason. */
 export const cardsOf = (chair: number): number => (chair === 0 ? 0.485 : LAYOUT.cards);
 /** Your bet goes in left of your cards, where your arm does not have to cross them. */
@@ -35,11 +37,13 @@ export const STREET = { bring: 0.42, turn: 0.48, over: 0.32, spread: 0.84, acros
 
 /** The turn and the river, in seconds: a card is burned, the hand comes back for the next, and brings it to its place in one movement, turning it over on the way. */
 export const SNAP = { take: 0.26, burn: 0.24, back: 0.22, bring: 0.64 } as const;
+/** How much a card from the deck still lies the way it did there, by how far it has come, in metres: flat until it is clear of the rest, and then on its own way. */
+export const leaving = (gone: number): number => { const x = Math.min(1, Math.max(0, (gone - 0.05) / 0.16)); return 1 - x * x * (3 - 2 * x); };
 /** That one movement, 0 to 1: how far the card has gone, how high it is held, how far it has turned, and how large it has become. */
 export function snapped(t: number): { along: number; high: number; turned: number } {
   const x = Math.min(1, Math.max(0, t)), ease = (v: number): number => { const k = Math.min(1, Math.max(0, v)); return k * k * (3 - 2 * k); };
-  // Quick away from the deck and long in coming to rest; over by the time it is three quarters there, so that it is laid down, not dropped.
-  return { along: 1 - (1 - ease(x ** 0.86)) ** 1.25, high: Math.sin(Math.PI * x ** 0.8) ** 1.3 * 0.05, turned: ease((x - 0.16) / 0.56) };
+  // Quick away from the deck, flat until it has cleared it, and long in coming to rest; over by the time it is three quarters there, so that it is laid down, not dropped.
+  return { along: 1 - (1 - ease(x ** 0.86)) ** 1.25, high: Math.sin(Math.PI * x ** 0.8) ** 1.3 * 0.05, turned: ease((x - 0.22) / 0.52) };
 }
 
 /** Where a hand lies once it has been turned over: in front of its owner, side by side, and the right way up for you, whoever's it is. */

@@ -29,8 +29,8 @@ export function createSalon(options: SalonOptions): Salon { return new SalonScen
 
 /** The director is built before anyone has arrived, so its cues are passed on to whoever is there by then. */
 const castHooks = (crowd: () => Crowd | undefined): Cast => ({
-  deal: (...of) => crowd()?.deal(...of), street: (...of) => crowd()?.street(...of), snap: (...of) => crowd()?.snap(...of), collect: (...of) => crowd()?.collect(...of), clear: (...of) => crowd()?.clear(...of), cut: (...of) => crowd()?.cut(...of), push: (...of) => crowd()?.push(...of),
-  bet: (...of) => crowd()?.bet(...of), back: (...of) => crowd()?.back(...of), fold: (...of) => crowd()?.fold(...of), show: (...of) => crowd()?.show(...of), check: (...of) => crowd()?.check(...of), win: (...of) => crowd()?.win(...of), allIn: (...of) => crowd()?.allIn(...of), shuffle: (...of) => crowd()?.shuffle(...of), join: (chair) => crowd()?.join(chair), leave: (chair) => crowd()?.leave(chair),
+  topCard: () => crowd()?.topCard(), deal: (...of) => crowd()?.deal(...of), street: (...of) => crowd()?.street(...of), snap: (...of) => crowd()?.snap(...of), collect: (...of) => crowd()?.collect(...of), clear: (...of) => crowd()?.clear(...of), cut: (...of) => crowd()?.cut(...of), push: (...of) => crowd()?.push(...of),
+  bet: (...of) => crowd()?.bet(...of), back: (...of) => crowd()?.back(...of), fold: (...of) => crowd()?.fold(...of), pushes: (...of) => crowd()?.pushes(...of), show: (...of) => crowd()?.show(...of), check: (...of) => crowd()?.check(...of), win: (...of) => crowd()?.win(...of), allIn: (...of) => crowd()?.allIn(...of), shuffle: (...of) => crowd()?.shuffle(...of), join: (chair) => crowd()?.join(chair), leave: (chair) => crowd()?.leave(chair),
 });
 
 /** A tall, narrow window keeps the width of the table in view instead of its height. */
@@ -247,7 +247,7 @@ class SalonScene implements Salon {
       this.reachOut += ((up ? 1 : 0) - this.reachOut) * ease(up ? 8 : 6, dt); this.crowd?.peek(this.reachOut, camera.position, director.hero().length);
       this.peel += ((up && this.reachOut > 0.72 ? 1 : 0) - this.peel) * ease(up ? 8 : 12, dt);
       head.attend(this.peeking ? { yaw: 0, pitch: -0.2, lean: 0.34 } : undefined);
-      this.point(dt, director.view); director.update(dt); this.holdUp(director.hero(), camera.position); this.crowd?.update(dt, camera.position); camera.updateMatrixWorld(); this.speaker?.listen(camera); plates?.update(director.view, camera, this.atRest(head), this.view.innerWidth, this.view.innerHeight, this.time);
+      this.point(dt, director.view); director.update(dt); this.holdUp(director.hero(), camera.position); this.crowd?.update(dt, camera.position); camera.updateMatrixWorld(); this.speaker?.listen(camera); plates?.update(director.view, camera, this.atRest(head), this.view.innerWidth, this.view.innerHeight, this.time, head.turned);
     }
     room.update(this.reduced ? 0 : this.time); if (!visible) return;
     renderer.info.reset();
