@@ -1,5 +1,4 @@
 import { useEffect, useId, useRef, type CSSProperties, type ReactNode, type RefObject } from 'react';
-import type { Theme } from '../types';
 
 export type IconName = 'spark' | 'cards' | 'felt' | 'board' | 'paw' | 'library' | 'settings' | 'play' | 'pause' | 'replay' | 'reset'
   | 'check' | 'plus' | 'upload' | 'download' | 'copy' | 'trash' | 'chevron' | 'down' | 'search' | 'heart' | 'heart-fill' | 'shuffle'
@@ -144,10 +143,4 @@ export function moveFocus(event: React.KeyboardEvent, container: HTMLElement | n
   const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
     : event.key === 'ArrowDown' ? (index + 1) % items.length : (index - 1 + items.length) % items.length;
   items[next]?.focus();
-}
-
-/** A theme that is a place rather than a skin: say plainly which choices it does not use. */
-export function SceneNote({ theme, what }: { theme: Theme; what: string }) {
-  if (!theme.scene) return null;
-  return <p className="scene-note" role="note"><b>{theme.name} has its own {what}.</b> The choices on this page show only while the room loads, or on a computer that can’t draw it. Its sound, graphics and card settings are in the room itself: move the mouse and use the two buttons at the top of the table.</p>;
 }

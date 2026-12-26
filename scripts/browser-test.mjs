@@ -81,16 +81,28 @@ try {
  await evaluate(effectsTab);await until('document.querySelectorAll(".fx-card").length>0&&!!document.querySelector(".live-table.is-ready")',15000);await sleep(500);
  const layout=await evaluate('({width:innerWidth,scroll:document.documentElement.scrollWidth,small:[...document.querySelectorAll("body *")].filter(e=>e.offsetParent!==null&&[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())&&parseFloat(getComputedStyle(e).fontSize)<12).length})');
  assert.ok(layout.scroll<=layout.width,'Desktop horizontal overflow');assert.equal(layout.small,0,'No studio text is smaller than 12px');
- // Every preset plays on the live table, tried from its own moment.
- const streetOf={deal:0,flop:1,turn:2,river:3};
- for(const [name,street] of [['Dealer Flick','deal'],['Orbit Deal','deal'],['House Pitch','deal'],["Dealer's Storm",'deal'],['Puppy Deal','deal'],['Triple Spread','flop'],['Triple Orbit','flop'],['Crystal Spread','flop'],['Silk Cascade','flop'],['Grand Flop','flop'],['Puppy Flop','flop'],['Slam','turn'],['Fragment Assembly','turn'],['Crystallization','turn'],['Velvet Turnover','turn'],['River Squeeze','turn'],['Spotlight','turn'],['Showdown','turn'],['Puppy Fetch','turn'],['Puppy Paw','turn']]) {
-  await evaluate(`document.querySelectorAll('.event-tab')[${streetOf[street]}].click()`);await sleep(150);
-  await evaluate(`document.querySelector('[aria-label="Pause animation"]')&&document.querySelector('[aria-label="Reset the table"]').click()`);await sleep(100);
-  const clicked=await evaluate(`(()=>{const button=document.querySelector('[aria-label="Try ${name.replace(/'/g,"\\'")} on the table"]');if(!button)return false;button.click();return true})()`);
-  if(!clicked)throw new Error('Missing try button: '+name);
-  await sleep(250);
-  await until(`!document.querySelector('[aria-label="Pause animation"]')`,12000);
+ // Every effect plays on the live table: the house's from their own moment in Classic, and each other theme's in the theme it belongs to.
+ const quieten=async()=>{await evaluate(`document.querySelector('[aria-label="Pause animation"]')&&document.querySelector('[aria-label="Reset the table"]').click()`);await sleep(100);};
+ const settled=async()=>{await sleep(250);await until(`!document.querySelector('[aria-label="Pause animation"]')`,12000);};
+ const rail=()=>evaluate(`[...document.querySelectorAll('.rail-main .rail-item span')].map(x=>x.textContent)`),replica='document.querySelector(".live-table-frame").contentWindow.__pncReplica';
+ assert.deepEqual(await rail(),['Discover','Themes','Appearance','Effects']);
+ let tried=0;
+ for(const [index,count] of [[0,4],[1,5],[2,7]]){
+  await evaluate(`document.querySelectorAll('.event-tab')[${index}].click()`);await sleep(150);
+  const offered=await evaluate(`[...document.querySelectorAll('.fx-pick')].map(button=>button.getAttribute('aria-label'))`);assert.equal(offered.length,count);
+  for(const label of offered){await quieten();await evaluate(`document.querySelector(${JSON.stringify(`[aria-label="${label}"]`)}).click()`);await settled();tried++;}
  }
+ for(const [name,extra] of [['Anime'],['Rain District'],['Breach'],['Arcade'],['Puppy','Puppy'],['Cat Café','Cat']]){
+  await quieten();await evaluate(go('Themes'));await sleep(250);await evaluate(`document.querySelector('[aria-label="Use ${name}"]').click()`);await sleep(250);await evaluate(effectsTab);await until(`document.querySelectorAll('.move').length===4`);
+  assert.deepEqual(await rail(),['Discover','Themes','Appearance','Effects',...(extra?[extra]:[])]);assert.equal(await evaluate(`document.querySelectorAll('.fx-card').length`),0,`${name} offers only its own moves`);
+  if(extra)await until(`!!${replica}.runtime.companionDebug?.()?.visible`,20000);
+  for(let i=0;i<4;i++){await quieten();await evaluate(`document.querySelectorAll('.move-media')[${i}].click()`);await settled();tried++;}
+  const page=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});await writeFile(`artifacts/effects-${name.toLowerCase().replace(/[^a-z]+/g,'-')}.png`,Buffer.from(page.data,'base64'));
+ }
+ console.log('Effects tried on the live table:',tried);
+ await evaluate(go('Themes'));await sleep(250);await evaluate(`document.querySelector('[aria-label="Use Classic"]').click()`);await sleep(250);await evaluate(effectsTab);await until('document.querySelectorAll(".fx-card").length>0');
+ // What an effect says about itself, with its buttons, stays whole at the foot of the list.
+ await evaluate(`document.querySelector('.fx-pick').click()`);await sleep(150);assert.ok(await evaluate(`(()=>{const card=document.querySelector('.fx-detail').getBoundingClientRect(),panel=document.querySelector('.panel').getBoundingClientRect();return card.bottom<=panel.bottom&&card.top>panel.top;})()`),'The effect at hand is described in full');await quieten();await settled();
  // A hovered effect card plays its recorded clip.
  const clip=await evaluate(`(async()=>{const tile=document.querySelector('.fx-card');tile.dispatchEvent(new MouseEvent('mouseover',{bubbles:true}));tile.dispatchEvent(new MouseEvent('mouseenter'));
   const t=performance.now();while(performance.now()-t<6000){const v=tile.querySelector('video');if(v&&v.readyState>=2&&v.currentTime>0)return v.videoWidth;await new Promise(r=>setTimeout(r,100));}const v=tile.querySelector('video');return v?'video '+v.readyState+' '+(v.error&&v.error.code)+' '+v.currentSrc:'no video';})()`);
@@ -121,23 +133,21 @@ try {
  await evaluate(`document.querySelector('.stage-banner .ghost-button').click()`);await sleep(300);
  // The companion acts on request on the live table.
  await evaluate(`document.querySelector('[aria-label="Use Puppy"]').click()`);await sleep(300);
- await evaluate(go('Companion'));
- await until(`!!document.querySelector('.live-table-frame')?.contentWindow?.__pncReplica?.runtime.companionDebug?.()?.visible`,20000);await sleep(800);
+ await evaluate(go('Puppy'));
+ await until(`!!${replica}.runtime.companionDebug?.()?.visible`,20000);await sleep(800);
  await evaluate(`[...document.querySelectorAll('.trick')].find(b=>b.textContent==='Celebrate').click()`);
- await until(`document.querySelector('.live-table-frame').contentWindow.__pncReplica.runtime.companionDebug().state!=='IDLE'`,5000);
- // The cat: switching character rebuilds the companion as a cat, which performs its own tricks.
- const replica='document.querySelector(".live-table-frame").contentWindow.__pncReplica';
- await evaluate(`[...document.querySelectorAll('.companion-option')].find(b=>b.querySelector('b')?.textContent==='Cat').click()`);
+ await until(`${replica}.runtime.companionDebug().state!=='IDLE'`,5000);
+ // The cat lives in Cat Café, and performs its own tricks.
+ await evaluate(go('Themes'));await sleep(250);await evaluate(`document.querySelector('[aria-label="Use Cat Café"]').click()`);await sleep(250);await evaluate(go('Cat'));
  await until(`${replica}.theme.companion?.kind==='cat'&&${replica}.runtime.companionDebug?.()?.visible`,20000);await sleep(800);
  await evaluate(`[...document.querySelectorAll('.trick')].find(b=>b.textContent==='Groom').click()`);await sleep(300);
  await evaluate(`[...document.querySelectorAll('.trick')].find(b=>b.textContent==='Celebrate').click()`);
  await until(`${replica}.runtime.companionDebug().state!=='IDLE'`,5000);
  // The yarn-ball flop, performed by the cat on the live table.
- await evaluate(`[...document.querySelectorAll('.secondary-button')].find(b=>b.textContent.trim()==='Use on every street')?.click()`);await sleep(400);
  const catFlop=await evaluate(`(async()=>{const r=${replica};const states=new Set();let handle;r.onAnimation(h=>{handle=h;});r.play('flop');const t=performance.now();while(performance.now()-t<6000){states.add(r.runtime.companionDebug()?.state);await new Promise(x=>setTimeout(x,60));if(handle&&handle.progress>=1)break;}r.onAnimation(undefined);return {states:[...states],finished:handle?.progress};})()`);
  console.log('Cat flop:',catFlop);
  assert.ok(catFlop.states.includes('PUSHING_CARD')&&catFlop.finished===1,'The cat bats the yarn ball through the flop');
- await evaluate(`[...document.querySelectorAll('.companion-option')].find(b=>b.querySelector('b')?.textContent==='Puppy').click()`);await sleep(600);
+ await evaluate(go('Themes'));await sleep(250);await evaluate(`document.querySelector('[aria-label="Use Classic"]').click()`);await sleep(400);
  // Wins: the Win tab plays your own win, and the banner names your hand on the live table.
  await evaluate(effectsTab);await until(`[...document.querySelectorAll('.event-tab')].some(b=>b.textContent.startsWith('Win'))`,5000);
  await evaluate(`[...document.querySelectorAll('.event-tab')].find(b=>b.textContent.startsWith('Win')).click()`);await until(`!!document.querySelector('[aria-label="Play: You won"]')`,5000);
@@ -157,24 +167,37 @@ try {
  console.log('Scrub:',scrub);
  assert.ok(Math.abs(scrub.held-500)<=5&&scrub.held===scrub.still,'Scrubbing holds the effect on the chosen moment');
  assert.ok(scrub.after>scrub.held||await evaluate(`document.querySelector('.scrub').disabled`),'Letting go carries on');
- await evaluate(go('Companion'));await sleep(400);
+ await evaluate(go('Themes'));await sleep(250);await evaluate(`document.querySelector('[aria-label="Use Puppy"]').click()`);await sleep(250);await evaluate(go('Puppy'));await sleep(400);
  await evaluate(`[...document.querySelectorAll('.swatch')].find(b=>b.textContent==='Midnight').click()`);await sleep(400);
  await evaluate(go('Themes'));await sleep(300);
- // Every theme can be watched before it is chosen, in the house order. The Puppy (its collar) and Classic (its turn) have been changed above, so no recording fits them: the real table plays them.
+ // Every theme can be watched before it is chosen, in the house order. The Puppy (its coat) and Classic (its turn) have been changed above, so no recording fits them: the real table plays them.
  const gallery=await evaluate(`[...document.querySelectorAll('.theme-card')].map(card=>[card.querySelector('.theme-info b').textContent,card.querySelector('.thumb-time')?.textContent??'none'])`);
  console.log('Gallery:',gallery.map(([name,length])=>name+' '+length).join(', '));
  assert.deepEqual(gallery.map(([name])=>name),['The Salon','Anime','Puppy','Cat Café','Chrome','Rain District','Breach','Neon','Arcade','Classic']);
- assert.ok(gallery.every(([name,length])=>['Puppy','Classic'].includes(name)?length==='Live':/^0:\d\d$/.test(length)),'Every theme has a preview');
+ assert.ok(gallery.every(([,length])=>/^0:[01]\d$/.test(length)),'Every theme says how long its preview is, recorded or not');
  const puppyCard=`[...document.querySelectorAll('.theme-card')].find(card=>card.querySelector('.theme-info b').textContent==='Puppy')`;
  await evaluate(`${puppyCard}.dispatchEvent(new MouseEvent('mouseover',{bubbles:true}))`);
  await until(`!!${puppyCard}.querySelector('.thumb-live.ready')`,20000);
  const live=`${puppyCard}.querySelector('.thumb-live').contentWindow`;
- assert.equal(await evaluate(`${live}.__pncReplica.theme.companion.collar`),await evaluate(`document.querySelector('.live-table-frame').contentWindow.__pncReplica.theme.companion.collar`),'The live preview shows the theme as it was changed');
- await until(`${live}.__pncReplica.scenario.state.board.length===5`,45000);
+ assert.equal(await evaluate(`${live}.__pncReplica.theme.companion.coat`),'midnight','The live preview shows the theme as it was changed');
+ // Its time counts down to the end of the river's effect, and then starts again.
+ const told=await evaluate(`(async()=>{const card=${puppyCard},left=()=>card.querySelector('.thumb-time').textContent,seen=[],t=performance.now();let river=false;while(performance.now()-t<40000){const now=left();if(seen.at(-1)!==now)seen.push(now);river||=${live}.__pncReplica.scenario.state.board.length===5;if(river&&seen.length>3&&now>seen.at(-2))break;await new Promise(r=>setTimeout(r,60));}return {seen,river,bar:!!card.querySelector('.thumb-progress')};})()`);
+ console.log('Live preview counts down:',told.seen.join(' '));
+ assert.ok(told.river&&told.bar,'The flop and the river are played');const low=told.seen.slice(0,-1);assert.ok(low.every((time,i)=>!i||time<low[i-1])&&['0:00','0:01'].includes(low.at(-1)),'The time on the card is the time it takes');
  await evaluate(`${puppyCard}.dispatchEvent(new MouseEvent('mouseout',{bubbles:true,relatedTarget:document.body}))`);await sleep(200);
  assert.equal(await evaluate(`document.querySelectorAll('.thumb-live').length`),0,'Moving away ends it');
+ // The Salon has a page of its own instead of effects and looks it would not use, and what is set there happens in the room at once.
+ await evaluate(`document.querySelector('[aria-label="Use The Salon"]').click()`);await sleep(300);assert.deepEqual(await rail(),['Discover','Themes','Room']);await evaluate(go('Room'));
+ await until(`!!${replica}.salon()?.ready&&!document.querySelector('.live-table-note')`,60000);assert.equal(await evaluate(`document.querySelectorAll('.compare,.scrub').length`),0);
+ const tip=`(()=>{const d=document.querySelector('.live-table-frame').contentDocument,host=d.querySelector('[data-pnc-overlay="salon-hint"]'),at=/translate\\((-?\\d+)px, ?(-?\\d+)px\\)/.exec(host?.style.transform??'');return !!at&&d.elementFromPoint(Number(at[1])+40,Number(at[2])+16)===host;})()`;
+ await until(tip,20000);const roomPage=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});await writeFile('artifacts/room-page.png',Buffer.from(roomPage.data,'base64'));
+ await evaluate(`document.querySelector('[aria-label="Hold to see your cards hint"]').click()`);await until(`!${tip}`,8000);
+ const drawn=await evaluate(`${replica}.salon().quality`),other=drawn==='low'?'Medium':'Low';await evaluate(`[...document.querySelectorAll('[aria-label="Graphics quality"] [role=radio]')].find(b=>b.textContent===${JSON.stringify(other)}).click()`);
+ await until(`${replica}.salon()?.ready&&${replica}.salon().quality===${JSON.stringify(other.toLowerCase())}`,60000);console.log('The room, from its page:',drawn,'to',other.toLowerCase());
+ assert.equal(await evaluate(tip),false,'The hint stays away when the room opens again');await evaluate(`[...document.querySelectorAll('.room-page .text-button')].find(b=>b.textContent.startsWith('Reset')).click()`);await sleep(200);
+ await evaluate(go('Themes'));await sleep(300);
  await evaluate(`document.querySelector('[aria-label="Use Classic"]').click()`);await sleep(400);
- await call('Page.reload');await until('document.querySelectorAll(".rail-item").length===8');await evaluate(effectsTab);await until('document.querySelectorAll(".fx-card").length>0');await sleep(300);
+ await call('Page.reload');await until('document.querySelectorAll(".rail-item").length===7');await evaluate(effectsTab);await until('document.querySelectorAll(".fx-card").length>0');await sleep(300);
  // Reload selects the studio's initial street, so return to the turn, saved with Shuffle off.
  await evaluate(`document.querySelectorAll('.event-tab')[2].click()`);await sleep(150);
  assert.equal(await evaluate(`document.querySelector('[aria-label="Shuffle the turn"]').getAttribute('aria-checked')`),'false');
@@ -183,7 +206,7 @@ try {
  const settingsTab=go('Settings');
  await evaluate(settingsTab);await sleep(150);
  await evaluate(`document.querySelector('[aria-label="Reduced motion"]').click()`);await sleep(600);
- await call('Page.reload');await until('document.querySelectorAll(".rail-item").length===8');await sleep(500);
+ await call('Page.reload');await until('document.querySelectorAll(".rail-item").length===7');await sleep(500);
  await evaluate(settingsTab);await sleep(150);
  assert.equal(await evaluate(`document.querySelector('[aria-label="Reduced motion"]').getAttribute('aria-checked')`),'true');
  await call('Emulation.setDeviceMetricsOverride',{width:1100,height:900,deviceScaleFactor:1,mobile:false});await sleep(200);

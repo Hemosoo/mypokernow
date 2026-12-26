@@ -31,11 +31,13 @@ export function SettingsPage({ studio }: { studio: Studio }) {
   const settings = library.settings;
   const mode = modeOf(settings.effects);
   const [confirm, setConfirm] = useState(false);
+  // The Salon keeps its own time, sound and picture: what it would not use is not here while it is in use.
+  const flat = !studio.theme.scene;
   return <div className="page settings-page">
-    <header className="page-head"><h2>Settings</h2><p>These apply to every theme.</p></header>
+    <header className="page-head"><h2>Settings</h2><p>{flat ? 'For the whole extension. Your theme’s look and effects have pages of their own.' : <>For the whole extension. Sound, graphics and how your cards are held are on {studio.theme.name}’s <button type="button" className="link-button" onClick={() => studio.goTo('room')}>Room page</button>.</>}</p></header>
 
     <Section title="PokerNow">
-      <Setting title="Customization" description={settings.enabled ? `On: “${studio.theme.name}” and its effects show on every PokerNow table you open.` : 'Off: PokerNow shows its normal table. Your themes are kept.'}>
+      <Setting title="Customization" description={settings.enabled ? `On: “${studio.theme.name}” shows on every PokerNow table you open.` : 'Off: PokerNow shows its normal table. Your themes are kept.'}>
         <Toggle label="Enable customization in settings" checked={settings.enabled} onChange={(value) => studio.setting('enabled', value)} /></Setting>
       <div className="connection">
         {!studio.extensionContext && <p className="hint">This is a browser preview: changes are saved on this website only. Open the studio from the extension’s toolbar icon to apply them to PokerNow.</p>}
@@ -53,13 +55,13 @@ export function SettingsPage({ studio }: { studio: Studio }) {
     </Section>
 
     <Section title="Motion and accessibility">
-      <Setting title="Reduced motion" description="Cards land in place without flying, shaking or flashing. The puppy rests quietly. Also follows your system setting.">
+      <Setting title="Reduced motion" description={flat ? `Cards land in place without flying, shaking or flashing${studio.theme.companion ? `, and the ${studio.theme.companion.kind} rests quietly` : ''}. Also follows your system setting.` : 'The view and the firelight keep still; hands and cards still move. Also follows your system setting.'}>
         <Toggle label="Reduced motion" checked={settings.reducedMotion} onChange={(value) => studio.setting('reducedMotion', value)} /></Setting>
-      <Range label="Animation speed on PokerNow" value={settings.speed} min={0.5} max={2} step={0.1} format={(value) => `${Number(value.toFixed(1))}×`} onChange={(value) => studio.setting('speed', value)}
-        hint="1× is the designed pace. The studio’s preview speed (¼×, ½×) is separate and never saved." />
+      {flat && <Range label="Animation speed on PokerNow" value={settings.speed} min={0.5} max={2} step={0.1} format={(value) => `${Number(value.toFixed(1))}×`} onChange={(value) => studio.setting('speed', value)}
+        hint="1× is the designed pace. The studio’s preview speed (¼×, ½×) is separate and never saved." />}
     </Section>
 
-    <Section title="Performance" note="How much the table does besides the card effects.">
+    {flat && <><Section title="Performance" note="How much the table does besides the card effects.">
       <div className="mode-grid" role="radiogroup" aria-label="Performance mode">
         {(Object.keys(MODES) as Mode[]).map((key) => <button type="button" role="radio" key={key} aria-checked={mode === key} className={`mode ${mode === key ? 'on' : ''}`}
           onClick={() => studio.setting('effects', { ...settings.effects, ...MODES[key].effects })}><b>{MODES[key].name}</b><small>{MODES[key].note}</small></button>)}
@@ -75,11 +77,11 @@ export function SettingsPage({ studio }: { studio: Studio }) {
       <p className="hint">{WIN_NOTES[settings.effects.winSize]}</p>
       <Setting title="Celebrate other players’ wins" description="Off, other players’ wins keep to their chips sliding over; yours are still celebrated.">
         <Toggle label="Celebrate other players’ wins" checked={settings.effects.othersWins} onChange={(othersWins) => studio.setting('effects', { ...settings.effects, othersWins })} /></Setting>
-    </Section>
+    </Section></>}
 
     <Section title="Your data" note="Themes, settings and images stay on this computer, in this browser profile.">
       <div className="button-row">
-        <button type="button" className="secondary-button" onClick={() => studio.exportTheme(studio.theme.id)}><Icon name="download" size={15} />Export “{studio.theme.name}”</button>
+        {!studio.theme.scene && <button type="button" className="secondary-button" onClick={() => studio.exportTheme(studio.theme.id)}><Icon name="download" size={15} />Export “{studio.theme.name}”</button>}
         <button type="button" className="secondary-button" onClick={studio.openImport}><Icon name="upload" size={15} />Import a theme</button>
       </div>
       <Setting title="Reset settings and built-in themes" description="Your own themes are kept. You can undo this.">

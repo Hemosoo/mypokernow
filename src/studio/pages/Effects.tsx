@@ -1,14 +1,13 @@
-import { useMemo, useRef, useState } from 'react';
-import { COMPANION_STAND_IN } from '../../animation/core/coordinator';
-import { getPreset, suits, type AnimationPreset } from '../../animation/registry';
-import { presetSpecies } from '../../animation/presets/puppy';
+import { useEffect, useRef, useState, type FocusEvent } from 'react';
+import { COMPANION_STAND_IN as USUAL } from '../../animation/core/coordinator';
+import { getPreset, type AnimationPreset } from '../../animation/registry';
+import { familyOf } from '../../themes/family';
 import type { Street, TableMotif, WinSize } from '../../types';
 import {
-  EFFECT_FILTERS, MOOD_LABEL, STREETS, assignmentLabel, clipUrl, matchesFilter, moodOf, posterUrl, presetName, presetsFor, seconds, sortEffects,
-  streetLower, streetShort, type EffectFilter, type EffectSort,
+  MOOD_LABEL, STREETS, assignmentLabel, choicesFor, clipUrl, moodOf, posterUrl, presetName, seconds, streetLower, streetShort,
 } from '../catalog';
 import type { Studio } from '../studio-types';
-import { Disclosure, Icon, Range, SceneNote, Segmented, Toggle } from '../ui';
+import { Disclosure, Icon, Range, Section, Segmented, Toggle } from '../ui';
 
 /** React sets `muted` as a property only; Chrome needs the attribute to autoplay before a click. */
 function startMuted(video: HTMLVideoElement | null): void {
@@ -19,40 +18,84 @@ function startMuted(video: HTMLVideoElement | null): void {
   void video.play?.()?.catch(() => { /* The poster stays; nothing else depends on the clip. */ });
 }
 
+/**
+ * Classic, Neon and Chrome share one set of effects and choose among them. Every other theme
+ * plays the moves made for it, so its page shows those and nothing to choose from elsewhere.
+ */
 export function EffectsPage({ studio }: { studio: Studio }) {
+  return familyOf(studio.theme) === 'house' ? <EffectPicker studio={studio} /> : <OwnMoves studio={studio} />;
+}
+
+function OwnMoves({ studio }: { studio: Studio }) {
+  const { theme } = studio, pet = theme.companion?.kind;
+  return <div className="page effects-page">
+    <header className="page-head"><h2>Effects</h2><p>{pet ? `The ${pet} deals and turns every card in ${theme.name}.` : `${theme.name} has moves of its own, made for its cards and table.`}</p></header>
+    <Section title="Cards" id="moves-title"><div className="move-list" aria-labelledby="moves-title">{STREETS.map((street) => <Move key={street} street={street} studio={studio} />)}</div></Section>
+    <Section title="Wins"><WinPanel studio={studio} /></Section>
+  </div>;
+}
+
+/** One street's move: watch it, play it, tune it, and pick between them where the theme has two. */
+function Move({ street, studio }: { street: Street; studio: Studio }) {
+  const { theme } = studio, choices = choicesFor(theme, street), assignment = theme.animations[street], preset = choices.find((item) => item.id === assignment.preset) ?? choices[0]!;
+  const { watching, ready, setReady, bind } = useWatch(studio.motionAllowed);
+  const live = studio.playing && studio.nowPlaying?.street === street && !studio.nowPlaying.win;
+  return <article className={`move ${live ? 'live' : ''}`} {...bind}>
+    <button type="button" className="fx-media move-media" onClick={() => { studio.setStreet(street); studio.playStreet(street); }} aria-label={`Play the ${streetLower(street)}: ${presetName(preset)}`}>
+      <img src={posterUrl(preset.id)} alt="" loading="lazy" decoding="async" draggable={false} />
+      {watching && <video key={preset.id} ref={startMuted} className={ready ? 'ready' : ''} src={clipUrl(preset.id)} autoPlay muted loop playsInline preload="auto" aria-hidden="true" onPlaying={() => setReady(true)} />}
+      <span className="move-play" aria-hidden="true"><Icon name="play" size={14} /></span>
+    </button>
+    <div className="move-text"><span className="eyebrow">{streetShort(street)} · {seconds(preset.duration)}</span><b>{presetName(preset)}</b><small>{preset.description}</small></div>
+    {choices.length > 1 && <Segmented label={`${streetShort(street)} effect`} size="small" value={preset.id} options={choices.map((item) => [item.id, presetName(item)] as const)}
+      onChange={(id) => { studio.equipPreset(id, street); studio.setStreet(street); studio.playStreet(street); }} />}
+    {preset.parameters.length > 0 && <FineTune preset={preset} street={street} studio={studio} />}
+  </article>;
+}
+
+function FineTune({ preset, street, studio }: { preset: AnimationPreset; street: Street; studio: Studio }) {
+  const { parameters } = studio.theme.animations[street];
+  return <Disclosure title="Fine-tune">
+    {preset.parameters.map((parameter) => <Range key={parameter.key} label={parameter.label} value={parameters[parameter.key] ?? parameter.default}
+      min={parameter.min} max={parameter.max} step={parameter.step} unit={parameter.unit} onChange={(value) => studio.setParameter(parameter.key, value, street)} />)}
+    <button type="button" className="text-button" onClick={() => studio.resetParameters(street)}><Icon name="reset" size={14} />Reset to default tuning</button>
+  </Disclosure>;
+}
+
+/** Plays a clip while the pointer or the keyboard rests on its card. */
+function useWatch(motion: boolean) {
+  const [watching, setWatching] = useState(false), [ready, setReady] = useState(false), timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const watch = (): void => { clearTimeout(timer.current); timer.current = setTimeout(() => setWatching(true), 140); };
+  const stop = (): void => { clearTimeout(timer.current); setWatching(false); setReady(false); };
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return { watching: watching && motion, ready, setReady, bind: { onMouseEnter: watch, onMouseLeave: stop, onFocus: watch,
+    onBlur: (event: FocusEvent<HTMLElement>) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) stop(); } } };
+}
+
+function EffectPicker({ studio }: { studio: Studio }) {
   const { theme, street, library } = studio;
   const favorites = library.settings.favorites;
-  const [filter, setFilter] = useState<EffectFilter>('all');
-  const [sort, setSort] = useState<EffectSort>('featured');
-  const [query, setQuery] = useState('');
   const [focused, setFocused] = useState<string | undefined>();
   const [winTab, setWinTab] = useState(false);
   // What each street ran before Shuffle took over, to restore it when Shuffle is turned off.
   const before = useRef<Partial<Record<Street, string>>>({});
   const assignment = theme.animations[street];
   const shuffle = assignment.preset === 'random';
-  // A room's own companion only performs its own moves, so the other character's are left out here.
-  const available = presetsFor(street).filter((preset) => !(preset.companion && theme.companion && presetSpecies(preset.id) !== theme.companion.kind));
-  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const list = useMemo(() => sortEffects(available.filter((preset) => matchesFilter(preset, filter, favorites)
-    && words.every((word) => `${presetName(preset)} ${preset.description} ${MOOD_LABEL[moodOf(preset)]}`.toLowerCase().includes(word))), sort),
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  [available, filter, favorites, query, sort]);
+  const available = choicesFor(theme, street);
   const detail = getPreset(focused && available.some((preset) => preset.id === focused) ? focused : shuffle ? '' : assignment.preset);
-  const fitting = available.filter((preset) => suits(preset, theme)), pool = fitting.filter((preset) => favorites.includes(preset.id));
+  const pool = available.filter((preset) => favorites.includes(preset.id));
 
   const chooseStreet = (item: Street): void => { setWinTab(false); setFocused(undefined); studio.setStreet(item); studio.playStreet(item); };
   const setShuffle = (on: boolean): void => {
     const current = theme.animations[street].preset;
     if (on && current !== 'random') before.current[street] = current;
-    studio.equipPreset(on ? 'random' : before.current[street] ?? COMPANION_STAND_IN[street], street);
+    studio.equipPreset(on ? 'random' : before.current[street] ?? USUAL[street], street);
   };
   const tryOn = (preset: AnimationPreset): void => { setFocused(preset.id); studio.tryPreset(preset.id, street); };
   const equip = (preset: AnimationPreset): void => { setFocused(preset.id); studio.equipPreset(preset.id, street); studio.playStreet(street); };
 
   return <div className="page effects-page">
     <header className="page-head"><h2>Effects</h2><p>How the cards arrive at each moment of the hand.</p></header>
-    <SceneNote theme={studio.theme} what="dealer, who deals every card by hand"/>
 
     <div className="event-tabs" role="tablist" aria-label="Moment of the hand">
       {STREETS.map((item) => {
@@ -60,7 +103,7 @@ export function EffectsPage({ studio }: { studio: Studio }) {
         const on = !winTab && street === item;
         return <button type="button" role="tab" key={item} aria-selected={on} className={`event-tab ${on ? 'on' : ''}`} onClick={() => chooseStreet(item)}>
           <span className="event-name">{streetShort(item)}</span>
-          <span className="event-effect">{label.shuffle ? <><Icon name="shuffle" size={13} />Shuffle</> : label.name}</span>
+          <span className="event-effect" title={label.name}>{label.shuffle ? <><Icon name="shuffle" size={13} />Shuffle</> : <i>{label.name}</i>}</span>
         </button>;
       })}
       <button type="button" role="tab" aria-selected={winTab} className={`event-tab ${winTab ? 'on' : ''}`} onClick={() => setWinTab(true)}>
@@ -73,34 +116,14 @@ export function EffectsPage({ studio }: { studio: Studio }) {
 
     <div className="shuffle-line">
       <Icon name="shuffle" size={18} />
-      <span><b>Shuffle the {streetLower(street)}</b><small>{pool.length ? `A random pick from your ${pool.length} favorite${pool.length === 1 ? '' : 's'}, each hand` : 'A different effect each hand, from those that suit this theme. Heart some to choose from those.'}</small></span>
+      <span><b>Shuffle the {streetLower(street)}</b><small>{pool.length ? `A random pick from your ${pool.length} favorite${pool.length === 1 ? '' : 's'}, each hand` : 'A different effect each hand. Heart some to choose from those.'}</small></span>
       <Toggle label={`Shuffle the ${streetLower(street)}`} checked={shuffle} onChange={setShuffle} />
     </div>
 
-    <div className="fx-toolbar">
-      <label className="search-field"><Icon name="search" size={16} /><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Search ${available.length} effects`} aria-label="Search effects" /></label>
-      <label className="sort"><span className="visually-hidden">Sort effects</span>
-        <select value={sort} onChange={(event) => setSort(event.target.value as EffectSort)} aria-label="Sort effects">
-          <option value="featured">Featured</option><option value="shortest">Shortest first</option><option value="longest">Longest first</option><option value="name">A to Z</option>
-        </select></label>
-    </div>
-    <div className="filters" role="radiogroup" aria-label="Filter effects">
-      {EFFECT_FILTERS.map((item) => {
-        const count = available.filter((preset) => matchesFilter(preset, item.id, favorites)).length;
-        return <button type="button" role="radio" key={item.id} aria-checked={filter === item.id} className={`filter ${filter === item.id ? 'on' : ''}`} disabled={!count && item.id !== 'all'}
-          onClick={() => setFilter(item.id)}>{item.id === 'favorites' && <Icon name="heart" size={13} />}{item.label}<span>{count}</span></button>;
-      })}
-    </div>
-
-    {list.length ? <div className="fx-grid">{list.map((preset) => <EffectCard key={preset.id} preset={preset} studio={studio} focused={detail?.id === preset.id}
+    <div className="fx-grid">{available.map((preset) => <EffectCard key={preset.id} preset={preset} studio={studio} focused={detail?.id === preset.id}
       equipped={assignment.preset === preset.id} onTry={() => tryOn(preset)} onEquip={() => equip(preset)} />)}</div>
-      : <div className="empty"><Icon name={filter === 'favorites' ? 'heart' : 'search'} size={22} /><p>{filter === 'favorites' ? `No favorites for the ${streetLower(street)} yet. Heart an effect to keep it here.` : 'Nothing matches. Try another word or filter.'}</p>
-        <button type="button" className="text-button" onClick={() => { setQuery(''); setFilter('all'); }}>Show all effects</button></div>}
 
-    {detail ? <EffectDetail preset={detail} studio={studio} equipped={assignment.preset === detail.id} onTry={() => tryOn(detail)} onEquip={() => equip(detail)} />
-      : <div className="fx-detail"><div className="fx-detail-main"><div className="fx-detail-art shuffle-art"><Icon name="shuffle" size={26} /></div>
-        <div><span className="eyebrow">{streetShort(street)} · Shuffle</span><h3>A different effect each hand</h3>
-          <p>{pool.length ? `Picks from your ${pool.length} hearted effect${pool.length === 1 ? '' : 's'} that suit${pool.length === 1 ? 's' : ''} this theme’s ${streetLower(street)}.` : `Picks from the ${fitting.length} effects that suit this theme’s ${streetLower(street)}: ${fitting.map(presetName).join(', ')}.`}</p></div></div></div>}
+    {detail && <EffectDetail preset={detail} studio={studio} equipped={assignment.preset === detail.id} onTry={() => tryOn(detail)} onEquip={() => equip(detail)} />}
     </>}
   </div>;
 }
@@ -152,20 +175,15 @@ function WinPanel({ studio }: { studio: Studio }) {
 }
 
 function EffectCard({ preset, studio, focused, equipped, onTry, onEquip }: { preset: AnimationPreset; studio: Studio; focused: boolean; equipped: boolean; onTry: () => void; onEquip: () => void }) {
-  const [watching, setWatching] = useState(false);
-  const [ready, setReady] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const { watching, ready, setReady, bind } = useWatch(studio.motionAllowed);
   const favorite = studio.library.settings.favorites.includes(preset.id);
   const live = studio.playing && studio.nowPlaying?.presetId === preset.id;
   const name = presetName(preset);
-  const watch = (): void => { clearTimeout(timer.current); timer.current = setTimeout(() => setWatching(true), 140); };
-  const stop = (): void => { clearTimeout(timer.current); setWatching(false); setReady(false); };
-  return <article className={`fx-card ${equipped ? 'equipped' : ''} ${focused ? 'focused' : ''} ${live ? 'live' : ''}`} onMouseEnter={watch} onMouseLeave={stop}
-    onFocus={watch} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) stop(); }}>
+  return <article className={`fx-card ${equipped ? 'equipped' : ''} ${focused ? 'focused' : ''} ${live ? 'live' : ''}`} {...bind}>
     <button type="button" className="fx-pick" aria-pressed={focused} aria-label={`Try ${name} on the table`} aria-describedby={`fx-${preset.id}`} onClick={onTry} onDoubleClick={onEquip}>
       <span className="fx-media">
         <img src={posterUrl(preset.id)} alt="" loading="lazy" decoding="async" draggable={false} />
-        {watching && studio.motionAllowed && <video ref={startMuted} className={ready ? 'ready' : ''} src={clipUrl(preset.id)} autoPlay muted loop playsInline preload="auto" aria-hidden="true" onPlaying={() => setReady(true)} />}
+        {watching && <video ref={startMuted} className={ready ? 'ready' : ''} src={clipUrl(preset.id)} autoPlay muted loop playsInline preload="auto" aria-hidden="true" onPlaying={() => setReady(true)} />}
         {equipped && <span className="fx-badge"><Icon name="check" size={12} />Equipped</span>}
         {live && <span className="fx-live" aria-hidden="true"><i /><i /><i /></span>}
       </span>
@@ -179,7 +197,6 @@ function EffectCard({ preset, studio, focused, equipped, onTry, onEquip }: { pre
 function EffectDetail({ preset, studio, equipped, onTry, onEquip }: { preset: AnimationPreset; studio: Studio; equipped: boolean; onTry: () => void; onEquip: () => void }) {
   const { street } = studio;
   const favorite = studio.library.settings.favorites.includes(preset.id);
-  const assignment = studio.theme.animations[street];
   const name = presetName(preset);
   return <div className="fx-detail" aria-label={`${name} details`}>
     <div className="fx-detail-main">
@@ -197,10 +214,6 @@ function EffectDetail({ preset, studio, equipped, onTry, onEquip }: { preset: An
       <button type="button" className={`icon-toggle ${favorite ? 'on' : ''}`} aria-pressed={favorite} aria-label={favorite ? `Remove ${name} from favorites` : `Add ${name} to favorites`} onClick={() => studio.toggleFavorite(preset.id)}>
         <Icon name={favorite ? 'heart-fill' : 'heart'} size={17} /></button>
     </div>
-    {equipped && preset.parameters.length > 0 && <Disclosure title="Fine-tune">
-      {preset.parameters.map((parameter) => <Range key={parameter.key} label={parameter.label} value={assignment.parameters[parameter.key] ?? parameter.default}
-        min={parameter.min} max={parameter.max} step={parameter.step} unit={parameter.unit} onChange={(value) => studio.setParameter(parameter.key, value)} />)}
-      <button type="button" className="text-button" onClick={studio.resetParameters}><Icon name="reset" size={14} />Reset to default tuning</button>
-    </Disclosure>}
+    {equipped && preset.parameters.length > 0 && <FineTune preset={preset} street={street} studio={studio} />}
   </div>;
 }

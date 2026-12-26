@@ -93,12 +93,14 @@ export function Stage(props: Props) {
   useEffect(() => { (preview.current as LiveTableHandle | null)?.zoom?.(zoomed ? ZOOM : 1); }, [zoomed, preview]);
   const scrubbing = useRef(false);
   // Only once the effect is under way: before its first frame there is nothing to hold.
-  const canScrub = playing && !nowPlaying?.win && previewMode === 'live' && progress > 0 && progress < 1;
+  const canScrub = playing && !shown.scene && !nowPlaying?.win && previewMode === 'live' && progress > 0 && progress < 1;
   const seek = (value: number): void => { (preview.current as LiveTableHandle | null)?.seek?.(value); };
 
   const assigned = nowPlaying ? assignmentLabel(studio.theme, nowPlaying.street) : assignmentLabel(studio.theme, studio.street);
   const trialPreset = nowPlaying?.trial && nowPlaying.presetId ? getPreset(nowPlaying.presetId) : undefined;
-  const effectName = nowPlaying?.win ? WIN_NAMES[nowPlaying.win]! : nowPlaying?.hand ? 'Your whole hand' : trialPreset ? presetName(trialPreset)
+  // The Salon is dealt by a dealer, not by effects: there is nothing to scrub, slow down or compare with.
+  const scene = Boolean(shown.scene);
+  const effectName = scene ? nowPlaying?.hand ? 'Your whole hand' : 'By the dealer’s hand' : nowPlaying?.win ? WIN_NAMES[nowPlaying.win]! : nowPlaying?.hand ? 'Your whole hand' : trialPreset ? presetName(trialPreset)
     : nowPlaying?.presetId && nowPlaying.presetId !== 'random' ? presetName(getPreset(nowPlaying.presetId) ?? presets[0]!) : assigned.name;
   const eventName = nowPlaying?.win ? 'Win' : nowPlaying ? (nowPlaying.hand ? `Now: ${streetName(nowPlaying.street)}` : streetName(nowPlaying.street)) : streetName(studio.street);
 
@@ -151,7 +153,7 @@ export function Stage(props: Props) {
       </div>}
       {original && <span className="compare-tag">Without your theme</span>}
 
-      {previewMode === 'live' && <button type="button" className={`compare ${original ? 'on' : ''}`} aria-pressed={original} aria-keyshortcuts="C" title="Hold to see the table without your theme"
+      {previewMode === 'live' && !scene && <button type="button" className={`compare ${original ? 'on' : ''}`} aria-pressed={original} aria-keyshortcuts="C" title="Hold to see the table without your theme"
         onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); props.setOriginal(true); }} onPointerUp={() => props.setOriginal(false)} onPointerCancel={() => props.setOriginal(false)}
         onKeyDown={(event) => { if ((event.key === ' ' || event.key === 'Enter') && !event.repeat) { event.preventDefault(); props.setOriginal(true); } }}
         onKeyUp={(event) => { if (event.key === ' ' || event.key === 'Enter') props.setOriginal(false); }} onBlur={() => props.setOriginal(false)}>
@@ -166,22 +168,22 @@ export function Stage(props: Props) {
         <button type="button" className="icon-button" title="Reset the table" aria-label="Reset the table" onClick={props.onReset}><Icon name="reset" size={17} /></button>
       </div>
       <div className="player-now"><small>{eventName}</small><b>{effectName}</b>
-        <span className="player-track" aria-hidden="true"><span style={{ transform: `scaleX(${playing || progress === 1 ? progress : 0})` }} /></span>
+        {!scene && <span className="player-track" aria-hidden="true"><span style={{ transform: `scaleX(${playing || progress === 1 ? progress : 0})` }} /></span>}
         {/* Drag to hold the effect on any moment; let go and it carries on. */}
-        <input type="range" className="scrub" min={0} max={1000} step={1} value={Math.round((playing ? progress : 0) * 1000)} disabled={!canScrub}
+        {!scene && <input type="range" className="scrub" min={0} max={1000} step={1} value={Math.round((playing ? progress : 0) * 1000)} disabled={!canScrub}
           aria-label="Scrub through the effect" title={canScrub ? 'Drag to see any moment of the effect' : 'Play an effect to scrub through it'}
           onPointerDown={() => { scrubbing.current = true; preview.current?.pause(); }}
           onPointerUp={() => { scrubbing.current = false; if (!paused) preview.current?.resume(); }}
           onPointerCancel={() => { scrubbing.current = false; if (!paused) preview.current?.resume(); }}
-          onChange={(event) => seek(Number(event.target.value) / 1000)} /></div>
+          onChange={(event) => seek(Number(event.target.value) / 1000)} />}</div>
       <div className="player-streets" role="group" aria-label="Play a moment">
         {STREETS.map((item, index) => <button type="button" key={item} className={`${studio.street === item ? 'on' : ''} ${playing && nowPlaying?.street === item ? 'live' : ''}`}
           aria-keyshortcuts={String(index + 1)} aria-pressed={studio.street === item} title={`${streetName(item)} (${index + 1})`} onClick={() => props.onPlay(item)}>{streetShort(item)}</button>)}
         <button type="button" className={`hand ${nowPlaying?.hand && playing ? 'live' : ''}`} title="A whole hand (H)" onClick={props.onHand}><Icon name="hand" size={15} />Hand</button>
       </div>
-      <button type="button" className={`rate ${rate < 1 ? 'on' : ''}`} onClick={() => props.setRate(RATES[(RATES.findIndex(([value]) => value === rate) + RATES.length - 1) % RATES.length]![0])}
+      {!scene && <button type="button" className={`rate ${rate < 1 ? 'on' : ''}`} onClick={() => props.setRate(RATES[(RATES.findIndex(([value]) => value === rate) + RATES.length - 1) % RATES.length]![0])}
         aria-label={`Preview speed ${RATES.find(([value]) => value === rate)?.[1] ?? '1×'}. Change preview speed`} title="Preview speed only, never saved. Your PokerNow speed is in Settings.">
-        <Icon name="slow" size={15} />{RATES.find(([value]) => value === rate)?.[1] ?? '1×'}</button>
+        <Icon name="slow" size={15} />{RATES.find(([value]) => value === rate)?.[1] ?? '1×'}</button>}
     </div>
   </section>;
 }

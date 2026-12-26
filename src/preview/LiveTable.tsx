@@ -25,6 +25,8 @@ interface ReplicaControl {
   companionAt(): { x: number; y: number } | undefined;
   companionZoom(factor: number): void;
   win(step: WinStep): Promise<void>;
+  /** Where The Salon is: 'off', 'loading', 'ready', or 'failed' and why. */
+  salonState(): string;
 }
 /** One step of the win celebration: 1–3 a small, medium or big pot, 4 an all-in won, 5 your own win. */
 export type WinStep = 1 | 2 | 3 | 4 | 5;
@@ -74,6 +76,7 @@ export const LiveTable = forwardRef<LiveTableHandle, Props>(function LiveTable(p
   const current = useRef(props);
   current.current = props;
   const [ready, setReady] = useState(false);
+  const [room, setRoom] = useState('off');
 
   const settingsFor = (override?: Partial<Settings>): Settings => {
     const { settings, rate, original } = current.current;
@@ -108,6 +111,13 @@ export const LiveTable = forwardRef<LiveTableHandle, Props>(function LiveTable(p
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [ready, props.theme, props.settings, props.rate, props.original]);
   useEffect(() => { if (ready) control.current?.setPlayers(props.players); }, [ready, props.players]);
+  // A room takes a moment to open, and cannot everywhere: say which, instead of showing a plain table without a word.
+  const scene = Boolean(props.theme.scene) && props.settings.enabled;
+  useEffect(() => {
+    if (!ready || !scene) { setRoom('off'); return; }
+    const look = (): void => setRoom(control.current?.salonState?.() ?? 'off'); look();
+    const timer = window.setInterval(look, 250); return () => window.clearInterval(timer);
+  }, [ready, scene]);
 
   function finish(version: number): void {
     if (version !== generation.current) return;
@@ -239,5 +249,7 @@ export const LiveTable = forwardRef<LiveTableHandle, Props>(function LiveTable(p
   return <div className={`live-table ${ready ? 'is-ready' : ''}`} data-testid="live-table">
     <iframe ref={frame} className="live-table-frame" src="./preview.html?embed=1" title="Live table preview" tabIndex={-1} />
     {!ready && <div className="live-table-loading">Setting the table…</div>}
+    {room.startsWith('failed') ? <p className="live-table-note" role="status">This computer can’t draw the 3D room, so {props.theme.name} shows as a flat table. {room.split(': ')[1] ?? ''}</p>
+      : ready && scene && room !== 'ready' && <p className="live-table-note" role="status"><i aria-hidden="true" />Opening the room…</p>}
   </div>;
 });

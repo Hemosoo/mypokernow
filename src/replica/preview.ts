@@ -9,7 +9,7 @@ import { builtInThemes, createDefaultLibrary, createDefaultTheme } from '../them
 import { validateTheme } from '../themes/schema';
 import type { CompanionAction, Settings, Theme } from '../types';
 import type { AnimationHandle } from '../animation/core/coordinator';
-import type { VisualEvent } from '../types';
+import { streetForEvent, type VisualEvent } from '../types';
 
 /**
  * Room rehearsal: the replica table dressed by the very same Runtime the
@@ -69,9 +69,11 @@ async function play(street: Street): Promise<void> {
 }
 
 /** What a theme's recording shows, live and over and over: the flop, then the river. For a frame of its own; it ends with the frame. */
-async function tour(): Promise<void> {
+async function tour(again?: () => void): Promise<void> {
   for (;;) for (const street of ['flop', 'river'] as const) {
-    const started = new Promise<AnimationHandle | undefined>((resolve) => { const late = setTimeout(() => resolve(undefined), 2400); animationListener = (handle) => { clearTimeout(late); resolve(handle); }; });
+    if (street === 'flop') again?.();
+    // The turn is on the table already when the river comes, and is reported first: only this street's own effect is waited for.
+    const started = new Promise<AnimationHandle | undefined>((resolve) => { const late = setTimeout(() => resolve(undefined), 2400); animationListener = (handle, event) => { if (event && streetForEvent(event.type) === street) { clearTimeout(late); resolve(handle); } }; });
     await play(street);
     const handle = await started; animationListener = undefined;
     await handle?.finished.catch(() => undefined);

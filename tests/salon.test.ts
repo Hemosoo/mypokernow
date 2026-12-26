@@ -1,10 +1,5 @@
 import { readFileSync } from 'node:fs';
 import { riffle } from '../src/salon/game/riffle';
-import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { SceneNote } from '../src/studio/ui';
-import { builtInThemes } from '../src/themes/defaults';
-import type { Theme } from '../src/types';
 import { bed, SOUNDS, strike } from '../src/salon/audio/foley';
 import { part, type Box, type Tag } from '../src/salon/hud/spread';
 import { castFor } from '../src/salon/game/casting';
@@ -236,12 +231,6 @@ test('plates side by side that sway into each other, or into a control of the pa
       const drift = Math.max(...tags.map((tag, k) => Math.hypot(tag.x - (was?.[k]![0] ?? tag.x), tag.y - (was?.[k]![1] ?? tag.y)))); if (before) at.forEach((now, k) => { const leap = Math.hypot(now.x - before![k]!.x, now.y - before![k]!.y); assert.ok(leap <= drift * 2.5 + 0.6, `a leap of ${leap.toFixed(1)} px at ${i} where the view moved ${drift.toFixed(1)}`); }); before = at.map(({ x, y }) => ({ x, y })); was = tags.map(({ x, y }) => [x, y]);
     }
   }
-});
-
-test('the studio says which choices a room of its own does not use, and says nothing on other themes', () => {
-  const words = (theme: Theme): string => renderToStaticMarkup(createElement(SceneNote, { theme, what: 'cards, chips and table' }));
-  assert.match(words(builtInThemes.find((theme) => theme.id === 'room-salon')!), /The Salon has its own cards, chips and table/);
-  for (const theme of builtInThemes) if (!theme.scene) assert.equal(words(theme), '');
 });
 
 test('cards that vanish without a fold are taken in, and only then', () => {

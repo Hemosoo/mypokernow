@@ -4,7 +4,7 @@ import { puppyPresets } from '../presets/puppy';
 import { roomPresets } from '../presets/rooms';
 import { animePresets } from '../presets/anime';
 import type { Street, Theme } from '../../types';
-import { suits } from './suits';
+import { suits } from '../../themes/family';
 import type { AnimationPreset } from '../core/types';
 import { dealerFlick } from '../presets/deal/dealer-flick';
 import { orbitDeal } from '../presets/deal/orbit';
@@ -20,11 +20,11 @@ const byId = new Map(presets.map(preset => [preset.id, preset]));
 export const getPreset = (id: string): AnimationPreset | undefined => byId.get(id);
 export const presetsForStreet = (street: Street): AnimationPreset[] => presets.filter(preset => preset.supportedEvents.includes(street));
 
-/** Resolve once per event. Random picks among effects for that street that suit the theme, and among the hearted ones if any of those do. */
-export function resolvePreset(id: string, street: Street, random: () => number = Math.random, favorites: readonly string[] = [], theme?: Pick<Theme, 'table' | 'companion'>): AnimationPreset | undefined {
+/** Resolve once per event. Random picks among the effects the theme can play on that street, and among the hearted ones if any of those are. */
+export function resolvePreset(id: string, street: Street, random: () => number = Math.random, favorites: readonly string[] = [], theme?: Pick<Theme, 'table' | 'companion' | 'scene'>): AnimationPreset | undefined {
   const compatible = presetsForStreet(street);
   if (id === 'random') {
-    const pool = compatible.filter((preset) => suits(preset, theme));
+    const pool = compatible.filter((preset) => suits(preset, theme, street));
     const hearted = pool.filter((preset) => favorites.includes(preset.id));
     const from = hearted.length ? hearted : pool;
     return from[Math.floor(random() * from.length)];

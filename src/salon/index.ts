@@ -153,7 +153,7 @@ class SalonScene implements Salon {
     if (!this.options.document.hidden) this.run();
   }
 
-  configure(_theme: Theme, settings: Settings): void { this.reduced = settings.reducedMotion; if (this.head) this.head.still = this.reduced || !this.prefs.sway; }
+  configure(_theme: Theme, settings: Settings): void { this.reduced = settings.reducedMotion || Boolean(this.view.matchMedia?.('(prefers-reduced-motion: reduce)').matches); if (this.head) this.head.still = this.reduced || !this.prefs.sway; }
   private prefer(next: Preferences): void { this.options.preferences?.write(next); this.adopt(next); }
   /** Live by these settings from now on, whoever chose them. */
   private adopt(next: Preferences): void {

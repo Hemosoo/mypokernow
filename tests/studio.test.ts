@@ -7,7 +7,9 @@ import { AnimationCoordinator } from '../src/animation/core/coordinator';
 import { getPreset, presets, resolvePreset } from '../src/animation/registry';
 import { presetName } from '../src/studio/catalog';
 import { validateLibrary } from '../src/themes/schema';
-import { createDefaultLibrary } from '../src/themes/defaults';
+import { builtInThemes, createDefaultLibrary } from '../src/themes/defaults';
+import { choicesFor } from '../src/studio/catalog';
+import { suits } from '../src/themes/family';
 const wait=(ms:number)=>new Promise(resolve=>setTimeout(resolve,ms));
 const KEY='pokernow-customizer.library.v1';
 
@@ -16,7 +18,7 @@ test('Shuffle prefers hearted effects that suit the street and never summons the
  assert.deepEqual([...pick(['flop.grand','reveal.slam'])],['flop.grand']);
  assert.deepEqual([...pick(['flop.grand','flop.cascade'])].sort(),['flop.cascade','flop.grand']);
  assert.ok(![...pick(['flop.puppy'])].includes('flop.puppy'),'A hearted puppy effect is chosen deliberately, never by Shuffle');
- assert.ok(pick([]).size>2,'With no hearted effect, Shuffle uses every effect that suits any table');
+ assert.ok(pick([]).size>2,'With no hearted effect, Shuffle uses every effect the house shares');
  assert.deepEqual(validateLibrary({...createDefaultLibrary(),settings:{...createDefaultLibrary().settings,favorites:undefined}}).settings.favorites,[],'Older libraries gain an empty favourites list');
 });
 
@@ -63,13 +65,14 @@ test('Studio plays every effect through the engine, saves choices, and manages t
 
   // Effects: event tabs, then cards for that moment, each with its own poster.
   await nav('Effects');
-  const flopEffects=presets.filter(p=>p.supportedEvents.includes('flop'));
+  const house=presets.filter(p=>suits(p)),flopEffects=house.filter(p=>p.supportedEvents.includes('flop'));
+  assert.deepEqual(flopEffects.map(p=>p.id).sort(),['flop.cascade','flop.crystal-spread','flop.grand','flop.triple-orbit','flop.triple-spread'],'Classic offers the house’s flops, and nobody else’s');
   assert.equal(document.querySelectorAll('.fx-card').length,flopEffects.length,'Every flop effect has a card');
   assert.equal(document.querySelectorAll('.player-seat').length,6);
   assert.equal(new Set([...document.querySelectorAll<HTMLImageElement>('.fx-media img')].map(i=>i.getAttribute('src'))).size,flopEffects.length,'No two cards share a poster');
 
-  // Every effect, tried from its own moment, through the shared engine.
-  for(const preset of presets) {
+  // Every effect of the house, tried from its own moment, through the shared engine.
+  for(const preset of house) {
    await clickText('.event-tab .event-name',{deal:'Deal',flop:'Flop',turn:'Turn',river:'River'}[preset.supportedEvents[0]!]);
    await click(tryLabel(preset.id));
    assert.equal(runs.at(-1),preset.id,`${preset.id} did not reach the shared engine`);
@@ -79,18 +82,18 @@ test('Studio plays every effect through the engine, saves choices, and manages t
   await save();
   assert.equal(stored().themes.find((theme:any)=>theme.id==='room-monte-carlo')!.animations.flop.preset,'random','Classic surprises on the flop');
   await clickText('.event-tab .event-name','Deal');
-  await click(tryLabel('deal.puppy'));
-  assert.equal(runs.at(-1),'deal.puppy');
+  await click(tryLabel('deal.orbit'));
+  assert.equal(runs.at(-1),'deal.orbit');
   assert.match(document.querySelector('.stage-banner.trial')!.textContent!,/Not equipped/,'The table says a tried effect is not equipped');
   await save();assert.equal(stored().themes.find((theme:any)=>theme.id==='room-monte-carlo')!.animations.deal.preset,'deal.storm');
   await clickText('.fx-detail .primary-button','Equip for the deal');
-  await save();assert.equal(stored().themes.find((theme:any)=>theme.id==='room-monte-carlo')!.animations.deal.preset,'deal.puppy');
+  await save();assert.equal(stored().themes.find((theme:any)=>theme.id==='room-monte-carlo')!.animations.deal.preset,'deal.orbit');
   assert.ok(!document.querySelector('.stage-banner.trial'),'Equipping clears the try-on banner');
 
   // Shuffle on the turn, replayed, and saved.
   await clickText('.event-tab .event-name','Turn');
   const shuffled=()=>document.querySelector('[aria-label="Shuffle the turn"]')?.getAttribute('aria-checked');
-  assert.equal(shuffled(),'true','Classic starts on Shuffle');assert.match(document.querySelector('.effects-page, .panel')!.textContent!,/suit this theme/);
+  assert.equal(shuffled(),'true','Classic starts on Shuffle');assert.match(document.querySelector('.shuffle-line')!.textContent!,/A different effect each hand/);assert.equal(document.querySelector('.fx-detail'),null,'Nothing is chosen, so there is nothing to describe');
   await click('[aria-label="Shuffle the turn"]');assert.equal(shuffled(),'false');
   await save();assert.equal(stored().themes.find((theme:any)=>theme.id==='room-monte-carlo')!.animations.turn.preset,'reveal.spotlight','Switched off, it settles on the house effect');
   await click('[aria-label="Shuffle the turn"]');assert.equal(shuffled(),'true');
@@ -98,25 +101,19 @@ test('Studio plays every effect through the engine, saves choices, and manages t
   assert.equal(runs.at(-1),'random','Replay must use the current shuffle assignment');
   await save();assert.equal(stored().themes.find((theme:any)=>theme.id==='room-monte-carlo')!.animations.turn.preset,'random');
 
-  // Hearts are saved, change what Shuffle describes, and feed the Favorites filter.
+  // Hearts are saved, change what Shuffle describes, and narrow Shuffle's picks; there is nothing to search or filter in so short a list.
   await click('[aria-label="Add Slam to favorites"]');
   await save();assert.deepEqual(stored().settings.favorites,['reveal.slam']);
   assert.match(document.querySelector('.shuffle-line')!.textContent!,/your 1 favorite\b/);
-  await clickText('.filter','Favorites1');
-  assert.equal(document.querySelectorAll('.fx-card').length,1,'Favorites shows only hearted effects');
-  await clickText('.filter',`All${presets.filter(p=>p.supportedEvents.includes('turn')).length}`);
-  const searchEffects=document.querySelector<HTMLInputElement>('.search-field input')!;
+  assert.equal(document.querySelectorAll('.fx-card').length,7);assert.ok(!document.querySelector('.effects-page input[type=search], .effects-page select'));
   const type=async(input:HTMLInputElement,value:string)=>{await act(async()=>{Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype,'value')!.set!.call(input,value);input.dispatchEvent(new dom.window.Event('input',{bubbles:true}));});await settle();};
-  await type(searchEffects,'crystal');
-  assert.equal(document.querySelectorAll('.fx-card').length,1,'Search narrows the effects');
-  await type(searchEffects,'');
 
   // Keyboard: a number plays that street; ] tries the next effect.
   const before=runs.length;
   await key({key:'2'});
   assert.equal(runs.length,before+1);assert.equal(runs.at(-1),'random');
   await key({key:']'});
-  const flopOrder=flopEffects.map(p=>p.id);
+  const flopOrder=choicesFor(builtInThemes.find(t=>t.id==='room-monte-carlo')!,'flop').map(p=>p.id);assert.ok(['flop.triple-orbit','flop.crystal-spread','flop.grand'].includes(flopOrder[0]!),'Cinematic ones come first');
   assert.equal(runs.at(-1),flopOrder[0],'From Shuffle, ] starts at the first effect');
   await key({key:']'});assert.equal(runs.at(-1),flopOrder[1]);
 
@@ -131,6 +128,43 @@ test('Studio plays every effect through the engine, saves choices, and manages t
   assert.equal(inUse(),'Neon');
   await click('[aria-label="Undo"]');assert.equal(inUse(),'Classic','Undo restores the previous theme');
   await click('[aria-label="Redo"]');assert.equal(inUse(),'Neon','Redo applies it again');
+  await act(async()=>{await wait(600);});
+
+  // A theme with moves of its own shows those, plays them, and offers nothing from elsewhere; what there is to open follows the theme.
+  const rail=()=>[...document.querySelectorAll('.rail-main .rail-item span')].map(s=>s.textContent);
+  const use=async(name:string)=>{await nav('Themes');await click(`[aria-label="Use ${name}"]`);};
+  assert.deepEqual(rail(),['Discover','Themes','Appearance','Effects']);
+  for(const [name,own,extra] of [['Arcade',['deal.pixel','flop.pixel','reveal.pixel','reveal.pixel'],[]],['Rain District',['deal.dealer-flick','flop.hologram','reveal.hologram','reveal.hologram'],[]],['Breach',['deal.packet','flop.decrypt','reveal.decrypt','reveal.decrypt'],[]],
+    ['Anime',['deal.afterimage','flop.skyfall','reveal.thunder','reveal.final-strike'],[]],['Puppy',['deal.puppy','flop.puppy','turn.puppy','river.puppy'],['Puppy']],['Cat Café',['deal.cat','flop.cat','turn.cat','river.cat'],['Cat']]] as [string,string[],string[]][]) {
+   await use(name);assert.deepEqual(rail(),['Discover','Themes','Appearance','Effects',...extra],name);await nav('Effects');
+   assert.ok(!document.querySelector('.fx-card, .filters, .fx-heart, [aria-label^="Shuffle"]'),`${name} has nothing to choose from elsewhere`);
+   const moves=[...document.querySelectorAll<HTMLElement>('.move-media')];assert.equal(moves.length,4);
+   for(const [index,preset] of own.entries()){await act(async()=>{moves[index]!.click();});await settle();assert.equal(runs.at(-1),preset,`${name} plays its own`);}
+   const heard=runs.length;await key({key:']'});if(name!=='Anime')assert.equal(runs.length,heard,`${name} has no other effect to step to`);
+   await nav('Appearance');const worn=await save().then(()=>stored().themes.find(t=>t.name===name)!);
+   assert.equal(document.querySelectorAll('.face-option').length,2,`${name}: its own deck, or PokerNow’s`);assert.ok(document.querySelector('.face-option.on b'));assert.ok(document.querySelectorAll('.back-option').length<=2);
+   await clickText('.subtabs button','Table');assert.ok(!document.querySelector('.palette, .mood, .metal'),`${name} keeps to its own colours, changed one at a time`);assert.equal(document.querySelectorAll('.choice').length,2);
+   assert.deepEqual(Object.values(worn.animations).map(a=>a.preset),own);await clickText('.subtabs button','Cards');
+  }
+  // Anime has two endings, and either can go on the turn or the river.
+  await use('Anime');await nav('Effects');await clickText('[aria-label="Turn effect"] button','Final Strike');assert.equal(runs.at(-1),'reveal.final-strike');
+  await save();assert.equal(stored().themes.find(t=>t.id==='room-anime')!.animations.turn.preset,'reveal.final-strike');
+  // The Salon is a room: no effects, decks or colours, only settings that work.
+  await use('The Salon');assert.deepEqual(rail(),['Discover','Themes','Room']);assert.ok(!document.querySelector('.current')!.textContent!.includes('Duplicate'));
+  await clickText('.current .primary-button','Room settings');assert.equal(document.querySelector('.rail-item[aria-current="page"]')!.textContent!.trim(),'Room');
+  assert.ok(!document.querySelector('.compare'),'Nothing to compare a room with');
+  const room=()=>JSON.parse(localStorage.getItem('pnc.salon')??'null');
+  await click('[aria-label="Hold to see your cards hint"]');assert.equal(room().hint,false);await click('[aria-label="Graphics quality"] [role="radio"]:nth-child(2)');assert.equal(room().quality,'low');
+  await click('[aria-label="Sound"]');assert.equal(room().muted,true);assert.ok(!document.querySelector('.room-page input[type=range]'),'No volumes while it is silent');
+  await act(async()=>{localStorage.setItem('pnc.salon',JSON.stringify({...room(),show:true}));window.dispatchEvent(new dom.window.StorageEvent('storage',{key:'pnc.salon',newValue:localStorage.getItem('pnc.salon')}));});
+  assert.equal(document.querySelector('[aria-label="Keep my cards up"]')!.getAttribute('aria-checked'),'true','A change made at the table shows here');
+  await clickText('.room-page .text-button','Reset the room’s settings');assert.deepEqual(room(),{quality:'auto',sound:0.7,ambience:0.45,muted:false,sway:true,show:false,hint:true});
+  await nav('Settings');
+  assert.ok(!document.querySelector('.mode-grid, [aria-label="Win size"], [aria-label="Animation speed on PokerNow"]'),'Settings leaves out what the room does not use');assert.ok(document.querySelector('[aria-label="Reduced motion"]'));
+  await clickText('.settings-page .link-button','Room page');assert.ok(document.querySelector('.room-page'));
+  // Leaving it from its own page lands on one the next theme has.
+  await click('.switcher-button');await act(async()=>{[...document.querySelectorAll<HTMLElement>('.switcher-item')].find(b=>b.textContent!.startsWith('Neon'))!.click();});await settle();
+  assert.equal(document.querySelector('.rail-item[aria-current="page"]')!.textContent!.trim(),'Appearance');
   await act(async()=>{await wait(600);});
 
   // Themes: preview without applying, then apply; new, duplicate, delete with confirmation; built-ins cannot be deleted.
@@ -161,7 +195,7 @@ test('Studio plays every effect through the engine, saves choices, and manages t
 
   // Appearance: faces, backs and table colours reach the preview artwork; undo puts them back.
   await nav('Appearance');
-  assert.equal(document.querySelectorAll('.face-option').length,13,'Thirteen decks, Pixel, Hologram, Cipher, Cat, Cel Hero and Couture included');
+  assert.equal(document.querySelectorAll('.face-option').length,7,'The house’s decks, and PokerNow’s own');
   const faceBefore=document.querySelector<HTMLImageElement>('[data-board="0"] img')!.src;
   await clickText('.face-option b','Neon');
   assert.notEqual(document.querySelector<HTMLImageElement>('[data-board="0"] img')!.src,faceBefore,'Face selection did not update the table artwork');
@@ -170,6 +204,7 @@ test('Studio plays every effect through the engine, saves choices, and manages t
   assert.notEqual(document.querySelector<HTMLImageElement>('[data-hole="1-0"] img')!.src,backBefore,'Back selection did not update opponent artwork');
   await clickText('.subtabs button','Table');
   const felt=()=>document.querySelector<HTMLElement>('.table-felt')!.style.getPropertyValue('--felt');const feltBefore=felt();
+  assert.deepEqual([...document.querySelectorAll('.palette span')].filter(s=>/Arcade|asphalt|Café|Walnut|rig/.test(s.textContent!)),[],'No palettes from other themes');
   await clickText('.palette span','Plum');
   assert.notEqual(felt(),feltBefore,'A palette did not change the felt');
   assert.equal([...document.querySelectorAll('.palette')].find(p=>p.textContent==='Plum')!.getAttribute('aria-checked'),'true','The chosen palette shows as selected');
@@ -181,30 +216,26 @@ test('Studio plays every effect through the engine, saves choices, and manages t
   await clickText('.choice','Petals');
   await save();assert.equal(stored().themes.find(t=>t.id===stored().settings.activeThemeId)!.table.motif,'sakura');
 
-  // Companion: choose the puppy, recolour it; tricks explain when they cannot play.
-  await nav('Companion');
-  await clickText('.companion-option b','Puppy');
+  // The puppy lives in Puppy: recolour it, send it away and call it back; tricks explain when they cannot play.
+  await use('Puppy');await nav('Puppy');
   await clickText('.swatch','Chocolate');
-  await save();assert.deepEqual(stored().themes.find(t=>t.id===stored().settings.activeThemeId)!.companion,{kind:'puppy',animations:true,intensity:'normal',scale:'medium',coat:'chocolate',collar:'ruby'});
+  await save();const puppy={kind:'puppy',animations:true,intensity:'normal',scale:'medium',coat:'chocolate',collar:'ruby'};
+  const active=()=>stored().themes.find(t=>t.id===stored().settings.activeThemeId)!;
+  assert.deepEqual(active().companion,puppy);
   await clickText('.trick','Celebrate');
   assert.match(document.querySelector('.companion-page')!.textContent!,/busy or still settling in/,'A trick that cannot play says so');
-  // Switch to the cat: its own coat, eyes and moves; the puppy's coat is kept for later.
-  const active=()=>stored().themes.find(t=>t.id===stored().settings.activeThemeId)!;
-  await clickText('.companion-option b','Cat');
-  await clickText('.swatch','Calico');
-  await clickText('.secondary-button','Use on every street');
-  await save();
-  assert.equal(active().companion!.kind,'cat');assert.equal(active().companion!.catCoat,'calico');assert.equal(active().companion!.coat,'chocolate','The puppy’s coat is kept');
-  assert.deepEqual(Object.values(active().animations).map(a=>a.preset),['deal.cat','flop.cat','turn.cat','river.cat']);
+  await click('[aria-label="Puppy stays at the table"]');await save();assert.equal(active().companion,undefined);assert.ok(!document.querySelector('.trick'));assert.equal(active().animations.deal.preset,'deal.puppy','It still comes over to deal');
+  await click('[aria-label="Puppy stays at the table"]');await save();assert.deepEqual(active().companion,puppy,'Called back, it looks as it did');
+  await use('Cat Café');await nav('Cat');await clickText('.swatch','Calico');await save();
+  assert.equal(active().companion!.kind,'cat');assert.equal(active().companion!.catCoat,'calico');
   assert.ok([...document.querySelectorAll('.trick')].some(b=>b.textContent==='Meow'),'The cat meows rather than barks');
-  await clickText('.companion-option b','Puppy');
-  await save();
-  assert.deepEqual(Object.values(active().animations).map(a=>a.preset),['deal.puppy','flop.puppy','turn.puppy','river.puppy'],'Switching character swaps its moves');
+  await use('Classic');
   // Effects: the Win tab lists the five steps of a win.
   await nav('Effects');await clickText('.event-tab .event-name','Win');
   assert.equal(document.querySelectorAll('.win-step').length,5);
   assert.match(document.querySelector('.win-panel')!.textContent!,/You won.*names your hand/);
-  await nav('Companion');
+  // Reports describe a theme somebody made without naming it.
+  await use('My theme copy');
 
   // Reports: written here, shown in full, and opened as a filled-in form. Keys typed there play nothing.
   await nav('Report');
@@ -218,7 +249,7 @@ test('Studio plays every effect through the engine, saves choices, and manages t
   await write('The river card stays blank');
   const sent=()=>Object.fromEntries(new URL(dialog().querySelector<HTMLAnchorElement>('a.primary-button')!.href).searchParams);
   assert.equal(sent().template,'problem.yml');assert.equal(sent().what,'The river card stays blank');
-  assert.equal(sent().details,dialog().querySelector('pre')!.textContent,'What is sent is what is shown');assert.match(sent().details!,/^Version .*browser preview[^]*Theme: their own, with a puppy/);
+  assert.equal(sent().details,dialog().querySelector('pre')!.textContent,'What is sent is what is shown');assert.match(sent().details!,/^Version .*browser preview[^]*Theme: their own$/m);
   await click('[aria-label="Include technical details"]');assert.ok(!('details' in sent()),'Details are left out when switched off');
   await click('[aria-label="Close"]');assert.ok(!dialog());
   await nav('Report');assert.equal(area().value,'The river card stays blank','Closing by accident loses nothing');
@@ -284,7 +315,7 @@ test('Studio plays every effect through the engine, saves choices, and manages t
   root=createRoot(document.getElementById('root')!);await act(async()=>{root.render(createElement(App));});await save();
   assert.ok(document.querySelector('.recovery-banner'));assert.equal(localStorage.getItem(KEY),broken,'Invalid data was overwritten without recovery');
   await click('.recovery-banner .primary-button');await save();
-  assert.ok(!document.querySelector('.recovery-banner'));assert.equal(stored().version,13);
+  assert.ok(!document.querySelector('.recovery-banner'));assert.equal(stored().version,14);
 
   // Uploaded assets can take longer than a frame. A preview waits for the exact resolved theme, then plays.
   await act(async()=>root.unmount());

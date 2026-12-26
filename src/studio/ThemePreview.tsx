@@ -47,6 +47,8 @@ export const ThemePreview = memo(function ThemePreview({ theme, detail = 'full',
     '--room-hi': lighten(theme.table.backgroundColor, 0.12),
     '--light': rgba(theme.table.trimColor, 0.2),
   } as CSSProperties;
+  // A room you sit in has no such table: this is a frame of it.
+  if (theme.scene) return <span className={`tp ${className}`} style={style} aria-hidden="true"><img className="tp-photo" src={`./media/theme-room-${theme.scene}.webp`} alt="" decoding="async" draggable={false} /></span>;
   return <span className={`tp ${detail === 'table' ? 'tp-mini' : ''} ${className}`} style={style} aria-hidden="true">
     <span className="tp-stage">
       <img className="tp-table" src={table} alt="" decoding="async" draggable={false} />
