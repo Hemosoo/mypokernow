@@ -134,7 +134,7 @@ test('Studio plays every effect through the engine, saves choices, and manages t
   const rail=()=>[...document.querySelectorAll('.rail-main .rail-item span')].map(s=>s.textContent);
   const use=async(name:string)=>{await nav('Themes');await click(`[aria-label="Use ${name}"]`);};
   assert.deepEqual(rail(),['Discover','Themes','Appearance','Effects']);
-  for(const [name,own,extra] of [['Arcade',['deal.pixel','flop.pixel','reveal.pixel','reveal.pixel'],[]],['Rain District',['deal.dealer-flick','flop.hologram','reveal.hologram','reveal.hologram'],[]],['Breach',['deal.packet','flop.decrypt','reveal.decrypt','reveal.decrypt'],[]],
+  for(const [name,own,extra] of [['Arcade',['deal.pixel','flop.pixel','reveal.pixel','reveal.pixel'],[]],['Rain District',['deal.hologram','flop.hologram','reveal.hologram','reveal.hologram'],[]],['Breach',['deal.packet','flop.decrypt','reveal.decrypt','reveal.decrypt'],[]],
     ['Anime',['deal.afterimage','flop.skyfall','reveal.thunder','reveal.final-strike'],[]],['Puppy',['deal.puppy','flop.puppy','turn.puppy','river.puppy'],['Puppy']],['Cat Café',['deal.cat','flop.cat','turn.cat','river.cat'],['Cat']]] as [string,string[],string[]][]) {
    await use(name);assert.deepEqual(rail(),['Discover','Themes','Appearance','Effects',...extra],name);await nav('Effects');
    assert.ok(!document.querySelector('.fx-card, .filters, .fx-heart, [aria-label^="Shuffle"]'),`${name} has nothing to choose from elsewhere`);
@@ -315,7 +315,7 @@ test('Studio plays every effect through the engine, saves choices, and manages t
   root=createRoot(document.getElementById('root')!);await act(async()=>{root.render(createElement(App));});await save();
   assert.ok(document.querySelector('.recovery-banner'));assert.equal(localStorage.getItem(KEY),broken,'Invalid data was overwritten without recovery');
   await click('.recovery-banner .primary-button');await save();
-  assert.ok(!document.querySelector('.recovery-banner'));assert.equal(stored().version,14);
+  assert.ok(!document.querySelector('.recovery-banner'));assert.equal(stored().version,15);
 
   // Uploaded assets can take longer than a frame. A preview waits for the exact resolved theme, then plays.
   await act(async()=>root.unmount());

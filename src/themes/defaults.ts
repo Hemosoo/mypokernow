@@ -100,7 +100,7 @@ export const builtInThemes: Theme[] = [
     motif: 'arcade', animations: ['deal.pixel', 'flop.pixel', 'reveal.pixel', 'reveal.pixel'], radius: 0 }),
   room({ id: 'room-rain', name: 'Rain District', description: 'Wet asphalt, sign light in the puddles and holographic cards.', felt: '#17181f', rail: '#33343d', trim: '#ff3d8b', room: '#07060c',
     back: '#141a2a', backStyle: 'holo', face: 'holo', paper: '#0f1a22', red: '#ff5c9d', black: '#a8f4ff', edge: '#2f6b78', emblem: 'sigil', glow: '#ffb84a',
-    motif: 'rain', animations: ['deal.dealer-flick', 'flop.hologram', 'reveal.hologram', 'reveal.hologram'], radius: 5 }),
+    motif: 'rain', animations: ['deal.hologram', 'flop.hologram', 'reveal.hologram', 'reveal.hologram'], radius: 5 }),
   room({ id: 'room-breach', name: 'Breach', description: 'A hacker’s rig: circuit traces, glitches and cards that decrypt.', felt: '#1b1d20', rail: '#0c0d0e', trim: '#b7ff3c', room: '#040505',
     back: '#0b0c0d', backStyle: 'glyph', face: 'cipher', paper: '#0b0c0d', red: '#ff4646', black: '#b7ff3c', edge: '#30353a', emblem: 'chip', glow: '#c8ff6a',
     motif: 'breach', animations: ['deal.packet', 'flop.decrypt', 'reveal.decrypt', 'reveal.decrypt'], radius: 2 }),
@@ -217,7 +217,7 @@ export function createDefaultTheme(): Theme { return structuredClone(builtInThem
 /** The theme that takes over when the one in use has gone: Classic, else any flat theme, else whatever is left. */
 export const fallbackTheme = (themes: readonly Theme[]): Theme | undefined => themes.find((theme) => theme.id === DEFAULT_THEME_ID) ?? themes.find((theme) => !theme.scene) ?? themes[0];
 export function createDefaultLibrary(): Library {
-  return { version: 14, settings: { enabled: true, reducedMotion: false, speed: 1, activeThemeId: DEFAULT_THEME_ID, effects: defaultEffects(), favorites: [], recent: [] }, themes: structuredClone(builtInThemes) };
+  return { version: 15, settings: { enabled: true, reducedMotion: false, speed: 1, activeThemeId: DEFAULT_THEME_ID, effects: defaultEffects(), favorites: [], recent: [] }, themes: structuredClone(builtInThemes) };
 }
 
 /** Identifiers and timestamp of the three themes shipped before the rooms existed. */

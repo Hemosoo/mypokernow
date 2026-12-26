@@ -5,7 +5,8 @@ import { partitionArtwork, polygonArea, semanticRegions } from '../src/animation
 import { cubic, cubicTangent, formationAt, peelFrom, point } from '../src/animation/primitives/motion';
 import { presets } from '../src/animation/registry';
 import { cardObject } from '../src/animation/primitives/objects';
-import { createDefaultTheme } from '../src/themes/defaults';
+import { builtInThemes, createDefaultTheme } from '../src/themes/defaults';
+import type { AnimationPreset } from '../src/animation/core/types';
 import { eventForStreet } from '../src/types';
 import type { CardIdentity, Rank, VisualCard, VisualEvent } from '../src/types';
 
@@ -36,7 +37,7 @@ test('motion endpoints and peel derivatives preserve continuity and zero landing
 test('every composition stays finite across extreme schema values and 2/10-player layouts, and ends on the resting boxes',()=>{
  const {JSDOM}=createRequire(import.meta.url)('jsdom');const dom=new JSDOM('<!doctype html><body></body>');
  Object.assign(globalThis,{document:dom.window.document,HTMLElement:dom.window.HTMLElement,DOMParser:dom.window.DOMParser,XMLSerializer:dom.window.XMLSerializer});
- const theme=createDefaultTheme();assert.equal(presets.length,36);assert.equal(new Set(presets.map(p=>p.id)).size,36);
+ const theme=createDefaultTheme();assert.equal(presets.length,37);assert.equal(new Set(presets.map(p=>p.id)).size,37);
  for(const preset of presets)for(const extreme of ['min','default','max'] as const)for(const seats of [2,10]) {
   const street=preset.supportedEvents[0];const length=street==='deal'?seats*2:street==='flop'?3:1;
   const cards:VisualCard[]=Array.from({length},(_,i)=>({id:`card-${i}`,seatId:`seat-${i%seats}`,round:Math.floor(i/seats),identity:street==='deal'&&i%seats!==0?undefined:{rank:i%2?'K':'8',suit:'hearts'} as CardIdentity,target:{x:250+i*25,y:350,width:65,height:91}}));
@@ -57,6 +58,32 @@ test('every composition stays finite across extreme schema values and 2/10-playe
   }
   for(const track of tracks)track.cleanup?.();layer.remove();
  }
+ dom.window.close();
+});
+
+test('the hologram deal keeps every card a secret until its time, and every deal fits a full Omaha table', () => {
+ const {JSDOM}=createRequire(import.meta.url)('jsdom');const dom=new JSDOM('<!doctype html><body></body>');
+ Object.assign(globalThis,{document:dom.window.document,HTMLElement:dom.window.HTMLElement,DOMParser:dom.window.DOMParser,XMLSerializer:dom.window.XMLSerializer});
+ const theme=builtInThemes.find(t=>t.id==='room-rain')!;
+ const table=(seats:number,each:number):VisualEvent=>({id:'deal',type:eventForStreet.deal,timestamp:0,origin:point(640,300),cards:Array.from({length:seats*each},(_,i)=>{const seat=i%seats,round=Math.floor(i/seats),a=seat/seats*Math.PI*2+Math.PI/2;
+  return {id:`c${i}`,seatId:`s${seat}`,round,rotation:round%2?5:-5,...(seat===0?{identity:{rank:'A',suit:'spades'} as CardIdentity}:{}),target:{x:600+Math.cos(a)*460+round*18,y:330+Math.sin(a)*240,width:52,height:73}};})});
+ const known=new Set<Element>();
+ const play=(preset:AnimationPreset,event:VisualEvent)=>{const layer=document.createElement('div');document.body.append(layer);const parameters=Object.fromEntries(preset.parameters.map(p=>[p.key,p.default]));
+  const tracks=preset.build({event,theme,parameters,layer,intensity:1,center:point(640,330),card:card=>{const visual=cardObject(card,theme,layer);if(card.identity)known.add(visual.element);return visual;}});return {layer,tracks,at:(t:number)=>{for(const track of tracks)track.update(Math.max(0,Math.min(1,(t-track.start)/(track.end-track.start))));}};};
+ // The player drops an effect with more than this, so the cards would simply appear.
+ for(const preset of presets.filter(p=>p.category==='deal'&&!p.companion)){const {layer,tracks}=play(preset,table(10,4));assert.ok(tracks.length<=512&&layer.querySelectorAll('*').length<=600,`${preset.id}: ${tracks.length} tracks, ${layer.querySelectorAll('*').length} elements`);layer.remove();}
+ const event=table(6,2),{layer,at}=play(presets.find(p=>p.id==='deal.hologram')!,event);
+ /** Whether a face can be seen: it was drawn with one, and is not turned over. */
+ const open=(node:HTMLElement):boolean=>known.has(node)&&(node.children[0] as HTMLElement).style.visibility!=='hidden';
+ let hidden=0,part=0;
+ for(let t=0;t<=1.0001;t+=.01){at(Math.min(1,t));for(const node of layer.querySelectorAll<HTMLElement>(':scope > [data-pnc-card]')){if(Number(node.style.opacity)===0)continue;const mine=event.cards.find(c=>c.id===node.dataset.pncCard)!.identity;
+  if(!mine)assert.ok(!open(node),'Other players’ cards only ever show their backs');
+  else if(!open(node))hidden++;
+  else if(t<.99&&node.style.clipPath!=='none'){part++;assert.match(node.style.clipPath,/^inset\(-20% -20% [\d.]+% -20%\)$/,'Your card shows its face only down to the scan line');}}}
+ assert.ok(hidden>20&&part>10,`Yours is first seen face down, and is then rewritten line by line (${hidden}, ${part})`);
+ // At rest: each card once, face up only if it is yours, nothing left lit.
+ const seen=[...layer.children].filter(node=>Number((node as HTMLElement).style.opacity)!==0) as HTMLElement[];assert.equal(seen.length,event.cards.length);
+ for(const node of seen){assert.equal(open(node),Boolean(event.cards.find(c=>c.id===node.dataset.pncCard)!.identity));assert.ok(!node.style.clipPath||node.style.clipPath==='none');}
  dom.window.close();
 });
 
