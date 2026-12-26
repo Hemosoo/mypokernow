@@ -258,9 +258,10 @@ class SalonScene implements Salon {
     if (director) {
       if (!director.hero().length) { this.peeking = false; this.lowered = false; }
       const up = !director.showing && (this.peeking || (this.prefs.show && !this.lowered && director.hero().length > 0 && director.show.idle));
-      // The hands arrive first, then the cards come up between them.
-      this.reachOut += ((up ? 1 : 0) - this.reachOut) * ease(up ? 8 : 6, dt); this.crowd?.peek(this.reachOut, camera.position, director.hero().length);
-      this.peel += ((up && this.reachOut > 0.72 ? 1 : 0) - this.peel) * ease(up ? 8 : 12, dt);
+      // The hands take hold first and bring the cards up; on the way down they let go once the cards are back on the cloth.
+      const holding = up || (this.peel > 0.05 && !director.showing && director.hero().length > 0);
+      this.reachOut += ((holding ? 1 : 0) - this.reachOut) * ease(holding ? 13 : 7, dt); this.peel += ((up && this.reachOut > 0.86 ? 1 : 0) - this.peel) * ease(up ? 9 : 12, dt);
+      this.crowd?.peek(this.reachOut, this.peel, camera.position, director.hero().length, director.heroSpot());
       head.attend(this.peeking ? { yaw: 0, pitch: -0.2, lean: 0.34 } : undefined);
       this.point(dt, director.view); director.update(dt); this.holdUp(director.hero(), camera.position); this.crowd?.update(dt, camera.position); camera.updateMatrixWorld(); this.speaker?.listen(camera); plates?.update(director.view, camera, this.atRest(head), this.view.innerWidth, this.view.innerHeight, this.time, head.turned); if (plates) this.advise(dt, director, plates, head, up);
     }
