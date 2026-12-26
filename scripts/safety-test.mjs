@@ -57,7 +57,8 @@ const CHECKS = {
     await Promise.all(pages.map(async ({ id, page, clean }) => {
       await page.evaluate(() => { __pncReplica.stop(); const was = []; for (const seat of document.querySelectorAll('.table-player,.table-player-seat')) { was.push([seat, seat.className]); seat.className = 'seat-of-another-kind'; } globalThis.__undo = () => { for (const [seat, name] of was) seat.className = name; }; });
       await wait(4000); assert.notEqual(await traces(page), clean, `${id} is not taken off for a moment's trouble`);
-      await page.waitForFunction(() => !document.documentElement.hasAttribute('data-pnc-skin'), null, { timeout: 20000 }); await wait(300); assert.equal(await traces(page), clean, `${id}: the page is exactly as PokerNow made it`);
+      // It takes 15 seconds. Without a graphics card a frame of the Salon lasts about a second, and the countdown waits its turn between them.
+      await page.waitForFunction(() => !document.documentElement.hasAttribute('data-pnc-skin'), null, { timeout: id === 'room-salon' ? 45000 : 20000 }); await wait(300); assert.equal(await traces(page), clean, `${id}: the page is exactly as PokerNow made it`);
       await page.evaluate(() => __undo()); await page.waitForFunction(() => document.documentElement.hasAttribute('data-pnc-skin'), null, { timeout: 5000 }); if (id === 'room-salon') await page.waitForFunction(() => document.documentElement.hasAttribute('data-pnc-scene'), null, { timeout: 40000 }); await page.close();
     }));
   },
